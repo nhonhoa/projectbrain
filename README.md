@@ -225,6 +225,19 @@ A knowledge repo is an ordinary pbrain project: `pbrain.toml`, a wiki, optionall
 catalog. Projects list it under `extends`. `pbrain reuse` shows the project's own results
 first, then the shared ones. Keep it in a private repository if it describes private systems.
 
+## Claude Code plugin
+
+This repository also publishes a Claude Code plugin, `subagent-model-routing`: a skill that picks a
+model and effort for each subagent by task. It is independent of pbrain: neither needs the other,
+and pbrain does not install it.
+
+```
+/plugin marketplace add nhonhoa/projectbrain
+/plugin install subagent-model-routing@projectbrain
+```
+
+Details: [plugins/subagent-model-routing/README.md](plugins/subagent-model-routing/README.md).
+
 ## Design rules
 
 1. Knowledge outlives source code.
