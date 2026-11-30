@@ -1,0 +1,12 @@
+{
+  "name": "projectbrain",
+  "owner": { "name": "nhonhoa" },
+  "metadata": { "description": "Claude Code plugins published with pbrain." },
+  "plugins": [
+    {
+      "name": "subagent-model-routing",
+      "source": "./plugins/subagent-model-routing",
+      "description": "Pick the right model and effort for every subagent instead of inheriting the session's most expensive one."
+    }
+  ]
+}
