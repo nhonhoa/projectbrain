@@ -27,7 +27,6 @@ import urllib.error
 import urllib.request
 import webbrowser
 from datetime import datetime, timezone
-from importlib import resources
 from pathlib import Path
 
 from . import __version__, registry
@@ -528,25 +527,6 @@ def _serve(args, config) -> int:
         return 2
 
 
-def install_agy_skills(home: Path | None = None) -> str:
-    """Install the ``agy`` subagent-model-routing skill globally when Antigravity is present."""
-    root = home or Path.home()
-    gemini_dir = root / ".gemini"
-    if not gemini_dir.is_dir() and shutil.which("agy") is None:
-        return "agy skill: skipped (agy not detected)"
-    content = (
-        resources.files("pbrain._agy_plugin")
-        .joinpath("skills", "subagent-model-routing", "SKILL.md")
-        .read_text(encoding="utf-8")
-    )
-    dest = gemini_dir / "config" / "skills" / "subagent-model-routing" / "SKILL.md"
-    if dest.is_file() and dest.read_text(encoding="utf-8") == content:
-        return f"agy skill: up to date ({dest})"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(content, encoding="utf-8")
-    return f"agy skill: installed {dest}"
-
-
 def _setup(args, config) -> int:
     if args.uninstall:
         removed = uninstall_autostart()
@@ -555,7 +535,6 @@ def _setup(args, config) -> int:
         print("daemon stopped" if stopped else "daemon could not be stopped")
         return 0
     print(install_autostart())
-    print(install_agy_skills())
     if registry.has_config(config.root):
         entry, added = registry.add(config.root, config.project)
         print(f"registered {entry['name']}: {entry['root']}" if added else
