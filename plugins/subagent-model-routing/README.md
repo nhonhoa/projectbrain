@@ -21,3 +21,14 @@ Add to `~/.claude/CLAUDE.md`:
 
 The routing table uses model aliases (`haiku`, `sonnet`, `opus`, `fable`). Prices are dated in the
 skill. License: MIT.
+
+## Antigravity (`agy`)
+
+An adapted `agy` version (using `invoke_subagent`, `Model`: `flash_lite`/`flash`/`pro`/`inherit`,
+`Workspace`, and `send_message`) lives in
+`plugins/subagent-model-routing/agy/skills/subagent-model-routing/SKILL.md` (and is mirrored to
+`.agents/skills/subagent-model-routing/SKILL.md` for this workspace).
+
+Running `pbrain setup` on a machine with Antigravity (`~/.gemini` or `agy` on `PATH`) automatically
+installs it globally to `~/.gemini/config/skills/subagent-model-routing/SKILL.md`, or you can copy
+`agy/skills/subagent-model-routing/` there manually.

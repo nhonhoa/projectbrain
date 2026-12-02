@@ -225,16 +225,23 @@ A knowledge repo is an ordinary pbrain project: `pbrain.toml`, a wiki, optionall
 catalog. Projects list it under `extends`. `pbrain reuse` shows the project's own results
 first, then the shared ones. Keep it in a private repository if it describes private systems.
 
-## Claude Code plugin
+## Subagent model routing (Claude Code & Antigravity)
 
-This repository also publishes a Claude Code plugin, `subagent-model-routing`: a skill that picks a
-model and effort for each subagent by task. It is independent of pbrain: neither needs the other,
-and pbrain does not install it.
+This repository also publishes `subagent-model-routing`: a skill that picks the right model for
+each subagent by task instead of inheriting the session's most expensive model.
+
+- **Claude Code:** install as a plugin (independent of `pbrain`, not installed automatically):
 
 ```
 /plugin marketplace add nhonhoa/projectbrain
 /plugin install subagent-model-routing@projectbrain
 ```
+
+- **Antigravity (`agy`):** an `agy`-adapted version lives in
+  [plugins/subagent-model-routing/agy/skills/subagent-model-routing/SKILL.md](plugins/subagent-model-routing/agy/skills/subagent-model-routing/SKILL.md)
+  (and in this workspace's `.agents/skills/subagent-model-routing/SKILL.md`). Running
+  `pbrain setup` on a machine with Antigravity (`~/.gemini` or `agy` on `PATH`) automatically
+  installs it globally to `~/.gemini/config/skills/subagent-model-routing/SKILL.md`.
 
 Details: [plugins/subagent-model-routing/README.md](plugins/subagent-model-routing/README.md).
 
