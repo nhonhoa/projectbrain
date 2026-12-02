@@ -221,32 +221,3 @@ def test_standby_takes_over_when_port_frees(page_server):
 def test_status_lines(run_cli):
     code, out, _ = run_cli("serve", "--status", "--port", free_port())
     assert code == 0 and "daemon: not running" in out and "registry:" in out
-
-
-def test_install_agy_skills_skips_when_agy_missing(tmp_path, monkeypatch):
-    monkeypatch.setattr(serve.shutil, "which", lambda _name: None)
-    result = serve.install_agy_skills(home=tmp_path)
-    assert result == "agy skill: skipped (agy not detected)"
-    assert not (tmp_path / ".gemini").exists()
-
-
-def test_install_agy_skills_installs_and_is_idempotent(tmp_path):
-    (tmp_path / ".gemini").mkdir()
-    first = serve.install_agy_skills(home=tmp_path)
-    dest = tmp_path / ".gemini" / "config" / "skills" / "subagent-model-routing" / "SKILL.md"
-    assert first.startswith("agy skill: installed ")
-    assert dest.is_file()
-    assert "invoke_subagent" in dest.read_text(encoding="utf-8")
-
-    second = serve.install_agy_skills(home=tmp_path)
-    assert second.startswith("agy skill: up to date ")
-
-
-def test_agy_workspace_skill_matches_bundled_template():
-    root = Path(__file__).resolve().parents[1]
-    workspace_skill = root / ".agents" / "skills" / "subagent-model-routing" / "SKILL.md"
-    template_skill = (
-        root / "plugins" / "subagent-model-routing" / "agy"
-        / "skills" / "subagent-model-routing" / "SKILL.md"
-    )
-    assert workspace_skill.read_text(encoding="utf-8") == template_skill.read_text(encoding="utf-8")

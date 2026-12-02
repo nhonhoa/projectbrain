@@ -22,10 +22,8 @@ pbrain setup                                                  # once per machine
 cd some-project && pbrain init                                # per project
 ```
 
-`pbrain setup` installs the autostart, installs the global `agy` `subagent-model-routing` skill
-when Antigravity (`~/.gemini` or `agy`) is present, registers the current project if it has a
-`pbrain.toml`, starts the daemon and waits until the page answers. pip has no post-install hook,
-which is why
+`pbrain setup` installs the autostart, registers the current project if it has a `pbrain.toml`,
+starts the daemon and waits until the page answers. pip has no post-install hook, which is why
 this is a command. Without `setup` the page still comes up: every pbrain command (except `serve`,
 `setup`, `review` and `hook`) ends with a cheap check (one lock attempt, no network) that starts
 the daemon if none is alive, and the session-start hook does the same at the start of each agent

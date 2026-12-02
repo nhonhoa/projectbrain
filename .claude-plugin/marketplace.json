@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "subagent-model-routing",
-      "source": "./plugins/subagent-model-routing",
+      "source": "./plugins/skills/subagent-model-routing/claude",
       "description": "Pick the right model and effort for every subagent instead of inheriting the session's most expensive one."
     }
   ]
