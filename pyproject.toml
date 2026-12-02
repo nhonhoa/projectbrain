@@ -15,11 +15,16 @@ dependencies = []
 [project.scripts]
 pbrain = "pbrain.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+packages = ["pbrain", "pbrain.reuse", "pbrain._agy_plugin"]
+
+[tool.setuptools.package-dir]
+"" = "src"
+"pbrain._agy_plugin" = "plugins/subagent-model-routing/agy"
 
 [tool.setuptools.package-data]
 pbrain = ["templates/*", "templates/**/*"]
+"pbrain._agy_plugin" = ["skills/*", "skills/**/*"]
 
 [tool.ruff]
 line-length = 100
