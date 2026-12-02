@@ -1,6 +1,6 @@
 {
   "name": "subagent-model-routing",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pick the right model and effort for every subagent instead of inheriting the session's most expensive one.",
   "author": { "name": "nhonhoa" },
   "license": "MIT",
