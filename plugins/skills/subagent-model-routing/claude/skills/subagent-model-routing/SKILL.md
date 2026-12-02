@@ -29,15 +29,20 @@ is only twice Sonnet. Subscription limits may weigh models differently.
 | Classification, extraction, reading clear images/OCR, with an independent check | `haiku` | low |
 | Hard images (handwriting, blur) with no check; whatever Haiku failed on its check | `sonnet` | medium |
 | Multi-file survey needing judgment; implement from a brief/checklist; tests from a template; docs | `sonnet` | medium |
-| New module-level code with business logic; bug with a clear repro | `sonnet` | high |
-| Multi-step plans, architecture, cross-module refactors, PR review, vague or conflicting requirements | `opus` | medium |
-| Security, bugs without a repro, hard-to-reverse decisions | `opus` | high |
-| Opus at high effort failed, or the user asks for it | `fable` | high |
+| New module-level code with business logic; bug with a clear repro | `sonnet` | medium (high only with no tests) |
+| Multi-step plans, architecture, cross-module refactors, PR review, vague or conflicting requirements, hard-to-reverse decisions | `opus` | medium |
+| Security, bugs without a repro | `opus` | high |
+| Opus failed, or the user asks for it | `fable` | medium (high only after fable medium failed, or if the user asks) |
 | Needs the session's full context | `fork` | (inherited) |
 
+Effort rule: **`high` is only for work whose result has no check outside the model** (no tests, no
+repro, no validator). When such a check exists, use `medium`: the check catches mistakes more cheaply
+than extra thinking tokens.
+
 When unsure: `sonnet` medium. Move up one tier after **one** failed round (do not retry the same
-model); with tests or a validator, rerun only the failed part one tier up. Count cost per completed
-task.
+model); when moving up a model, reset effort to `medium` unless the table row says `high`. Never raise
+model and effort in the same step. With tests or a validator, rerun only the failed part one tier up.
+Count cost per completed task.
 
 The table is a starting point derived from prices and documentation, not a benchmark. Adjust it to
 your own measurements, and always check Haiku's mechanical edits with tests or a diff.
