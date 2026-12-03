@@ -23,7 +23,10 @@ What it does (`scripts/herdr-comm.ps1`, Windows PowerShell 5.1 or PowerShell 7+)
 
 Layout:
 
-- `claude/` — Claude Code plugin; the skill itself is `claude/skills/herdr/` (also the `agy` copy)
+- `src/` — the only source; edit here, then run `skillkit build`
+  ([skillkit](../../../packages/skillkit/README.md))
+- `claude/` — generated Claude Code plugin; the skill is `claude/skills/herdr/`
+- `agy/` — generated `agy` skill, `agy/skills/herdr/`
 
 ## Install for Claude Code
 
@@ -36,14 +39,17 @@ Or copy `claude/skills/herdr/` into `~/.claude/skills/`.
 
 ## Install for Antigravity (`agy`)
 
-Copy the same folder into `~/.gemini/config/skills/` (global) or `.agents/skills/` (project-only):
+Copy `agy/skills/herdr` into `~/.gemini/config/skills/` (global) or `.agents/skills/` (project-only):
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\.gemini\config\skills" | Out-Null
-Copy-Item -Recurse -Force plugins\skills\herdr\claude\skills\herdr "$HOME\.gemini\config\skills\"
+Copy-Item -Recurse -Force plugins\skills\herdr\agy\skills\herdr "$HOME\.gemini\config\skills\"
 ```
 
 An `agy` caller can choose the model of a Claude or `agy` peer the same way.
+
+With a clone of this repository, `skillkit install herdr` does both installs and keeps them in step
+with the source.
 
 ## Recommended
 

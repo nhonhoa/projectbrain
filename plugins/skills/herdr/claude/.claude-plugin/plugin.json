@@ -1,8 +1,17 @@
 {
   "name": "herdr",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Let coding agents in herdr panes ask each other for work: pick an idle peer, send a self-contained prompt with a reply marker, choose the peer's Claude model per task, and collect the reply.",
-  "author": { "name": "nhonhoa" },
+  "author": {
+    "name": "nhonhoa"
+  },
   "license": "MIT",
-  "keywords": ["herdr", "multi-agent", "cross-workspace", "claude", "agy", "model"]
+  "keywords": [
+    "herdr",
+    "multi-agent",
+    "cross-workspace",
+    "claude",
+    "agy",
+    "model"
+  ]
 }

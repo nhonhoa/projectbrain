@@ -30,3 +30,5 @@ select = ["E", "F", "W", "B", "I"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+# Packages under packages/ run their own tests from their folder.
+testpaths = ["tests"]
