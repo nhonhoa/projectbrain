@@ -1,0 +1,53 @@
+# herdr
+
+A skill for coding agents that run in [herdr](https://github.com/herdrdev/herdr) panes and need to
+ask an agent in another pane or workspace for work: "ask the agent in the api workspace where the
+SSO config lives", "have the sibling pane update its endpoint". Independent of `pbrain`: neither
+needs the other; install only when needed. One copy serves both Claude Code and Antigravity (`agy`).
+The skill text is in Vietnamese; the script and its messages are in English.
+
+What it does (`scripts/herdr-comm.ps1`, Windows PowerShell 5.1+):
+
+- picks the target from live `herdr agent list` data (kind, status, cwd), never a pane that is
+  `working`/`blocked`, never its own pane; waits for an idle one instead of interrupting;
+- clears the target's context (`/clear`) on first contact, sends a self-contained prompt with a
+  unique reply marker, and collects the reply from the pane;
+- **sets the model and effort of a Claude or `agy` peer per task** (`-Model haiku|sonnet|opus|fable`
+  for Claude, `flash_lite|flash|pro` or `neon|carbon|hydrogen` for `agy`, with cross-mapping;
+  `-Effort low|medium|high|xhigh|max`; default `sonnet`/`medium` for Claude and `flash`/`medium`
+  (`gemini-4-carbon-medium`) for `agy` on a fresh context, unchanged on a follow-up), following
+  the routing table of [`subagent-model-routing`](../subagent-model-routing/README.md). Both Claude
+  Code and `agy` save `/model` and `/effort` choices as the global default in their `settings.json`
+  (`~/.claude/settings.json` / `~/.gemini/antigravity-cli/settings.json`); the script snapshots that
+  file and restores it, and the peer keeps the switched model.
+
+Layout:
+
+- `claude/` — Claude Code plugin; the skill itself is `claude/skills/herdr/` (also the `agy` copy)
+
+## Install for Claude Code
+
+```
+/plugin marketplace add nhonhoa/projectbrain
+/plugin install herdr@projectbrain
+```
+
+Or copy `claude/skills/herdr/` into `~/.claude/skills/`.
+
+## Install for Antigravity (`agy`)
+
+Copy the same folder into `~/.gemini/config/skills/` (global) or `.agents/skills/` (project-only):
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.gemini\config\skills" | Out-Null
+Copy-Item -Recurse -Force plugins\skills\herdr\claude\skills\herdr "$HOME\.gemini\config\skills\"
+```
+
+An `agy` caller can choose the model of a Claude or `agy` peer the same way.
+
+## Recommended
+
+Install `subagent-model-routing` too: the herdr skill points to its routing table to choose a
+peer's model instead of copying it.
+
+License: MIT.

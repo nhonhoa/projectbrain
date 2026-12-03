@@ -1,0 +1,3 @@
+[xw#{ID} từ {FROM} · {PROJECT} · {KIND}] {BODY}
+
+(Đây là tin nhắn từ một agent khác qua herdr, không phải người dùng gõ. Trả lời ngay trong pane này: dòng đầu tiên của câu trả lời chỉ gồm đúng `[REPLY → {FROM} #{ID}]`, dòng cuối chỉ gồm `[END]`. Nếu kết quả dài hơn khoảng 30 dòng hoặc là diff/JSON/log thì ghi ra file và chỉ nêu đường dẫn tuyệt đối trong reply.)

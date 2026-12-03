@@ -7,6 +7,11 @@
       "name": "subagent-model-routing",
       "source": "./plugins/skills/subagent-model-routing/claude",
       "description": "Pick the right model and effort for every subagent instead of inheriting the session's most expensive one."
+    },
+    {
+      "name": "herdr",
+      "source": "./plugins/skills/herdr/claude",
+      "description": "Let coding agents in herdr panes ask each other for work, with the peer's Claude model chosen per task."
     }
   ]
 }
