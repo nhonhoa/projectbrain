@@ -16,7 +16,7 @@ sources:
   - README.md
   - setup.py
 verified: 2026-12-03
-verified_hash: 273b7625ac08f8e1
+verified_hash: 088f222862e80ec1
 ---
 ## Ý định
 Chủ dự án chốt ngày 03/12/2026: cài skill là một tool riêng, chạy song song với pbrain. Repo phải hỗ
@@ -36,7 +36,7 @@ mà máy chưa có herdr thì phải hỏi lại người dùng về việc cài
 
 ## Thực tế
 `packages/skillkit/` là package riêng, chỉ dùng thư viện chuẩn, có các lệnh `build`, `check`,
-`install`, `status`. Repo khai `skillkit.toml` ở gốc (`skills_dir = "plugins/skills"`).
+`install`, `status`, `port` (alias và gợi ý port: [skill hướng tới các agent phổ biến](quyet-dinh-skill-ho-tro-agent-pho-bien.md)). Repo khai `skillkit.toml` ở gốc (`skills_dir = "plugins/skills"`).
 `tests/test_skills_built.py` của pbrain gọi skillkit để kiểm bản sinh khớp nguồn. Đây là test của repo,
 không phải code của pbrain.
 

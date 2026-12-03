@@ -22,13 +22,61 @@ class Agent:
     # "copy": a real folder refreshed by every `skillkit build`; for agents that cannot load links.
     mode: str
     plugin_manifest: bool = False
+    # Folder whose existence shows the agent is installed on this machine.
+    home: Path | None = None
+    # Extra front matter for the generated alias skills of this agent.
+    alias_front_matter: dict = field(default_factory=dict)
+    # Placeholder for the user's arguments in an alias body ("" when the agent has none).
+    arguments: str = ""
 
 
 # agy is a Go program; on Windows it does not load a skill folder reached through a junction, and a
 # hard link cannot cross drives, so it gets a refreshed copy.
 DEFAULT_AGENTS = {
-    "claude": {"install_dir": "~/.claude/skills", "mode": "link", "plugin_manifest": True},
-    "agy": {"install_dir": "~/.gemini/config/skills", "mode": "copy"},
+    "claude": {
+        "install_dir": "~/.claude/skills",
+        "mode": "link",
+        "plugin_manifest": True,
+        "home": "~/.claude",
+        # The alias stays user-invocable as /alias but its description is not loaded into context.
+        "alias_front_matter": {"disable-model-invocation": True},
+        "arguments": "$ARGUMENTS",
+    },
+    "agy": {"install_dir": "~/.gemini/config/skills", "mode": "copy", "home": "~/.gemini"},
+}
+
+# Agents skillkit can detect but does not build for. Not buildable on purpose: a real port is done
+# and tested by the agent itself, guided by `skillkit port`. "home" lists candidate folders; an
+# entry like "$CODEX_HOME" is skipped when the variable is unset.
+KNOWN_AGENTS = {
+    "codex": {
+        "home": ["$CODEX_HOME", "~/.codex"],
+        "skills_dir": "~/.agents/skills",
+        "docs": "https://learn.chatgpt.com/docs/build-skills",
+        "note": "Reads AGENTS.md. Also reads ~/.agents/skills, which may already reach Claude "
+        "builds, but those name Claude-specific tools: a port is still needed.",
+    },
+    "copilot": {
+        "home": ["$COPILOT_HOME", "~/.copilot"],
+        "skills_dir": "~/.copilot/skills",
+        "docs": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills",
+        "note": "Reads AGENTS.md and ~/.agents/skills (Claude builds may reach it with "
+        "Claude-specific tool names).",
+    },
+    "opencode": {
+        "home": ["~/.config/opencode"],
+        "skills_dir": "~/.config/opencode/skills",
+        "docs": "https://opencode.ai/docs/skills/",
+        "note": "Reads AGENTS.md, ~/.claude/skills and ~/.agents/skills, so Claude builds may "
+        "already reach it, with Claude-specific tool names.",
+    },
+    "grok": {
+        "home": ["~/.grok"],
+        "skills_dir": "~/.grok/skills",
+        "docs": "https://docs.grok.com/build/agents-window/skills",
+        "note": "Grok Build (formerly Cursor). Reads AGENTS.md, ~/.claude/skills and "
+        "~/.agents/skills, so Claude builds may already reach it, with Claude-specific tool names.",
+    },
 }
 
 
@@ -75,6 +123,9 @@ def load(root: Path | None = None) -> Repo:
             install_dir=_expand(spec["install_dir"], root),
             mode=mode,
             plugin_manifest=bool(spec.get("plugin_manifest", False)),
+            home=_expand(spec["home"], root) if spec.get("home") else None,
+            alias_front_matter=dict(spec.get("alias_front_matter", {})),
+            arguments=str(spec.get("arguments", "")),
         )
     return Repo(
         root=root,

@@ -9,7 +9,7 @@
 - **Hook và tự động hoá** (4) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
 - **Behavior case** (1) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
-- **Skill cho agent** (3) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
+- **Skill cho agent** (4) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
 
@@ -80,6 +80,7 @@
 ### Quyết định
 
 - [Cài skill bằng skillkit, một tool độc lập với pbrain](quyet-dinh-skillkit-doc-lap-voi-pbrain.md) - Việc sinh và cài skill cho agent do skillkit làm; pbrain và skillkit không import nhau. Ngoại lệ - pbrain setup cài skill herdr khi máy có herdr. `skillkit` `cai-dat`
+- [Skill hướng tới các agent coding phổ biến, port bởi chính agent đó, alias là skill nhỏ](quyet-dinh-skill-ho-tro-agent-pho-bien.md) - Skill trong repo nhắm tới mọi agent coding phổ biến; agent mới được phát hiện trên máy và tự port, test rồi chia sẻ qua git; alias như /sam là một skill nhỏ sinh kèm. `skillkit` `agent` `alias` `port`
 
 ### Gotcha
 

@@ -14,7 +14,7 @@ covers:
 sources:
   - packages/skillkit/README.md
 verified: 2026-12-03
-verified_hash: 37b7f5bdd155e605
+verified_hash: 9553023387349aae
 ---
 ## Ý định
 Một skill phục vụ nhiều agent (Claude Code, agy) chỉ có một nguồn. Cái gì dùng chung được (nguyên tắc,
@@ -46,5 +46,6 @@ thấy dòng này (tốn vài token), bù lại agent không sửa nhầm vào b
 - xem thêm: [Cài skill bằng skillkit, một tool độc lập với pbrain](quyet-dinh-skillkit-doc-lap-voi-pbrain.md)
 
 <!-- pbrain:refs -->
+- được trỏ tới bởi: [Skill hướng tới các agent coding phổ biến, port bởi chính agent đó, alias là skill nhỏ](quyet-dinh-skill-ho-tro-agent-pho-bien.md) (phụ thuộc)
 - cùng code: [agy không nạp skill qua junction](gotcha-agy-khong-nap-junction.md) (`packages/skillkit/skillkit/config.py`)
 <!-- /pbrain:refs -->

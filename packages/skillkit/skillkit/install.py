@@ -102,32 +102,57 @@ class State:
     path: Path
     kind: str  # linked | link-elsewhere | copy | copy-stale | foreign | missing
     note: str = ""
+    name: str = ""  # folder name: the skill's own, or an alias
 
     @property
     def ok(self) -> bool:
         return self.kind in ("linked", "copy")
 
+    @property
+    def label(self) -> str:
+        if self.name and self.name != self.skill:
+            return f"{self.name} (alias of {self.skill})"
+        return self.skill
 
-def state(skill: Skill, agent: Agent) -> State:
-    dest = agent.install_dir / skill.name
-    built = skill.output(agent.name)
+
+def _label(skill: Skill, name: str) -> str:
+    return skill.name if name == skill.name else f"{name} (alias of {skill.name})"
+
+
+def _built(skill: Skill, agent: Agent, name: str) -> Path:
+    return skill.alias_output(agent.name, name) if name != skill.name else skill.output(agent.name)
+
+
+def state(skill: Skill, agent: Agent, name: str | None = None) -> State:
+    name = name or skill.name
+    dest = agent.install_dir / name
+    built = _built(skill, agent, name)
+
+    def mk(kind: str, note: str = "") -> State:
+        return State(skill.name, agent.name, dest, kind, note, name)
+
     if is_link(dest):
         target = link_target(dest)
         if target is not None and same_path(target, built):
-            kind = "linked" if agent.mode == "link" else "link-elsewhere"
-            note = "" if agent.mode == "link" else f"{agent.name} needs a copy, not a link"
-            return State(skill.name, agent.name, dest, kind, note)
-        return State(skill.name, agent.name, dest, "link-elsewhere", f"-> {target}")
+            if agent.mode == "link":
+                return mk("linked")
+            return mk("link-elsewhere", f"{agent.name} needs a copy, not a link")
+        return mk("link-elsewhere", f"-> {target}")
     if not dest.exists():
-        return State(skill.name, agent.name, dest, "missing")
+        return mk("missing")
     marker = read_marker(dest)
     if marker is None or not same_path(Path(marker.get("source", "")), built):
-        return State(skill.name, agent.name, dest, "foreign", "not installed by skillkit")
+        return mk("foreign", "not installed by skillkit")
     if agent.mode == "link":
-        return State(skill.name, agent.name, dest, "copy-stale", f"{agent.name} should be linked")
+        return mk("copy-stale", f"{agent.name} should be linked")
     if _files(dest) != _files(built):
-        return State(skill.name, agent.name, dest, "copy-stale", "differs from the build")
-    return State(skill.name, agent.name, dest, "copy")
+        return mk("copy-stale", "differs from the build")
+    return mk("copy")
+
+
+def states(skill: Skill, agent: Agent) -> list[State]:
+    """State of the skill and of each of its aliases for one agent."""
+    return [state(skill, agent, name) for name, _ in skill.outputs(agent.name)]
 
 
 # ------------------------------------------------------------------ install
@@ -141,14 +166,23 @@ def _backup(repo: Repo, agent: Agent, dest: Path) -> Path:
     return target
 
 
-def install(repo: Repo, skill: Skill, agent: Agent, dry_run: bool = False) -> str:
-    """Bring one skill for one agent to its wanted state; returns a one-line report."""
-    current = state(skill, agent)
-    dest, built = current.path, skill.output(agent.name)
+def install_all(repo: Repo, skill: Skill, agent: Agent, dry_run: bool = False) -> list[str]:
+    """Install the skill and its aliases for one agent; one report line each."""
+    return [install(repo, skill, agent, dry_run, name) for name, _ in skill.outputs(agent.name)]
+
+
+def install(
+    repo: Repo, skill: Skill, agent: Agent, dry_run: bool = False, name: str | None = None
+) -> str:
+    """Bring one skill (or one of its aliases) for one agent to its wanted state; one line."""
+    name = name or skill.name
+    label = _label(skill, name)
+    current = state(skill, agent, name)
+    dest, built = current.path, _built(skill, agent, name)
     if current.ok:
-        return f"ok        {skill.name} [{agent.name}] {current.kind} {dest}"
+        return f"ok        {label} [{agent.name}] {current.kind} {dest}"
     if not built.is_dir():
-        return f"skipped   {skill.name} [{agent.name}] not built: run skillkit build"
+        return f"skipped   {label} [{agent.name}] not built: run skillkit build"
     steps = []
     if current.kind == "link-elsewhere":
         steps.append("remove link")
@@ -157,7 +191,7 @@ def install(repo: Repo, skill: Skill, agent: Agent, dry_run: bool = False) -> st
     elif current.kind == "foreign":
         steps.append(f"move to {repo.backup_dir / agent.name}")
     steps.append("link" if agent.mode == "link" else "copy")
-    plan = f"{skill.name} [{agent.name}] {dest}: {', '.join(steps)}"
+    plan = f"{label} [{agent.name}] {dest}: {', '.join(steps)}"
     if dry_run:
         return f"would     {plan}"
     if current.kind == "link-elsewhere":
@@ -181,7 +215,73 @@ def refresh_copies(repo: Repo, skill: Skill) -> list[str]:
         agent = repo.agents[name]
         if agent.mode != "copy":
             continue
-        current = state(skill, agent)
-        if current.kind == "copy-stale":
-            reports.append(install(repo, skill, agent))
+        for current in states(skill, agent):
+            if current.kind == "copy-stale":
+                reports.append(install(repo, skill, agent, name=current.name))
     return reports
+
+
+# ------------------------------------------------------------------ port detection
+
+
+def _present(home: Path | None) -> bool:
+    return home is not None and home.exists()
+
+
+def known_home(spec: dict, home: Path, env) -> Path | None:
+    """First existing home folder of a KNOWN_AGENTS entry; ``$VAR`` candidates need the variable."""
+    for candidate in spec["home"]:
+        if candidate.startswith("$"):
+            value = env.get(candidate[1:])
+            if not value:
+                continue
+            path = Path(value)
+        elif candidate.startswith("~"):
+            path = home / candidate[2:]
+        else:
+            path = Path(candidate)
+        if path.exists():
+            return path
+    return None
+
+
+def unported(repo: Repo, home: Path | None = None, env=None) -> list[tuple[str, str, list[str]]]:
+    """Agents present on this machine that some skill has no build for.
+
+    Returns (agent name, reason, skills). ``reason`` names the agent's home folder.
+    """
+    from skillkit import build
+    from skillkit.config import KNOWN_AGENTS
+
+    home = Path.home() if home is None else home
+    env = os.environ if env is None else env
+    skills = build.discover(repo)
+    found = []
+    for name, spec in KNOWN_AGENTS.items():
+        if name in repo.agents:
+            continue
+        where = known_home(spec, home, env)
+        if where is not None and skills:
+            found.append((name, f"{_tilde(where, home)}", sorted(s.name for s in skills)))
+    for name, agent in repo.agents.items():
+        if not _present(agent.home):
+            continue
+        missing = sorted(s.name for s in skills if name not in s.agents)
+        if missing:
+            found.append((name, _tilde(agent.home, home), missing))
+    return found
+
+
+def _tilde(path: Path, home: Path) -> str:
+    try:
+        return "~/" + path.relative_to(home).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def port_lines(repo: Repo, home: Path | None = None, env=None) -> list[str]:
+    return [
+        f"port     {name} is installed ({where}) but has no build of: {', '.join(skills)}"
+        f"; run: skillkit port <skill> --agent {name}"
+        for name, where, skills in unported(repo, home, env)
+    ]
