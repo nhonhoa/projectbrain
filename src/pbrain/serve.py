@@ -167,8 +167,9 @@ def probe(port=None, host=HOST, timeout=1.0) -> dict | None:
             return {"app": "other"}
     except urllib.error.HTTPError as error:  # a pbrain review page older than /api/health
         server = error.headers.get("Server", "") if error.headers else ""
-        return {"app": "pbrain", "version": "old"} if "pbrain-review" in server else {
-            "app": "other"}
+        return (
+            {"app": "pbrain", "version": "old"} if "pbrain-review" in server else {"app": "other"}
+        )
     except (OSError, ValueError):
         return None
 
@@ -344,9 +345,7 @@ def uninstall_autostart() -> list[str]:
         import winreg
 
         try:
-            with winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE
-            ) as key:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
                 winreg.DeleteValue(key, RUN_VALUE)
             removed.append(f"HKCU\\{RUN_KEY}\\{RUN_VALUE}")
         except OSError:
@@ -407,15 +406,16 @@ def _bind(configs, host, port, state, standby):
     warned = None
     while True:
         try:
-            return review.ReviewServer(
-                (host, port), configs, state_path=state, use_registry=True
-            )
+            return review.ReviewServer((host, port), configs, state_path=state, use_registry=True)
         except OSError as error:
             if not standby:
                 raise
             holder = probe(port, host)
-            who = "another pbrain server" if holder and holder.get("app") == "pbrain" else (
-                "another program" if holder else f"an error ({error})")
+            who = (
+                "another pbrain server"
+                if holder and holder.get("app") == "pbrain"
+                else ("another program" if holder else f"an error ({error})")
+            )
             if who != warned:
                 _say(f"{url(port, host)} is held by {who}; waiting to take over")
                 warned = who
@@ -441,9 +441,15 @@ def fixed_projects(config, roots, roots_file, include_current) -> list:
 
 
 def _record(status, port, host) -> None:
-    _write_state(pid=os.getpid(), status=status, port=port, host=host, version=__version__,
-                 url=url(port, host),
-                 since=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    _write_state(
+        pid=os.getpid(),
+        status=status,
+        port=port,
+        host=host,
+        version=__version__,
+        url=url(port, host),
+        since=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    )
 
 
 def run(configs, host, port, state=None, standby=False, open_browser=False, daemon=False) -> int:
@@ -542,8 +548,11 @@ def _setup(args, config) -> int:
         print(line)
     if registry.has_config(config.root):
         entry, added = registry.add(config.root, config.project)
-        print(f"registered {entry['name']}: {entry['root']}" if added else
-              f"already registered: {entry['name']}")
+        print(
+            f"registered {entry['name']}: {entry['root']}"
+            if added
+            else f"already registered: {entry['name']}"
+        )
     outcome = ensure_server(force=True)
     deadline = time.monotonic() + 10
     while outcome != "failed" and not daemon_alive() and time.monotonic() < deadline:
@@ -553,8 +562,10 @@ def _setup(args, config) -> int:
     if found and found.get("pid") is not None and found.get("pid") == state.get("pid"):
         print(f"review page: {url()} (pbrain {found.get('version')}, background daemon)")
     elif found:
-        print(f"review page: {url()} is served by another pbrain server (version "
-              f"{found.get('version')}); the daemon waits and takes over when that one stops")
+        print(
+            f"review page: {url()} is served by another pbrain server (version "
+            f"{found.get('version')}); the daemon waits and takes over when that one stops"
+        )
     else:
         print(f"review page: {outcome}; not answering yet on {url()} - see {log_path()}")
     if not autoserve_enabled():
@@ -576,17 +587,27 @@ def add_parser(subparsers) -> None:
     )
     parser.add_argument("roots", nargs="*", help="Extra project roots, besides the registry.")
     parser.add_argument("--roots-file", help="File with one project root per line (# comments).")
-    parser.add_argument("--port", type=int, default=default_port(),
-                        help="Port (default 8765 or $PBRAIN_PORT).")
+    parser.add_argument(
+        "--port", type=int, default=default_port(), help="Port (default 8765 or $PBRAIN_PORT)."
+    )
     parser.add_argument("--host", default=HOST)
     parser.add_argument("--state", help="Scan state file (default as `pbrain scan`).")
     parser.add_argument("--open", action="store_true", help="Open the page in the browser.")
-    parser.add_argument("--no-current", action="store_true",
-                        help="Do not add the current project (only registry and roots).")
-    parser.add_argument("--standby", action="store_true",
-                        help="If the port is taken, wait and take over when it is free.")
-    parser.add_argument("--daemon", action="store_true",
-                        help="Background singleton (what autostart runs); logs to ~/.pbrain.")
+    parser.add_argument(
+        "--no-current",
+        action="store_true",
+        help="Do not add the current project (only registry and roots).",
+    )
+    parser.add_argument(
+        "--standby",
+        action="store_true",
+        help="If the port is taken, wait and take over when it is free.",
+    )
+    parser.add_argument(
+        "--daemon",
+        action="store_true",
+        help="Background singleton (what autostart runs); logs to ~/.pbrain.",
+    )
     parser.add_argument("--status", action="store_true", help="Show page, daemon and autostart.")
     parser.add_argument("--stop", action="store_true", help="Stop the background daemon.")
     parser.set_defaults(func=_serve)
@@ -596,8 +617,9 @@ def add_parser(subparsers) -> None:
         help="One-time install: start the review page now and at every login; install the "
         "herdr agent skill when herdr is on this machine.",
     )
-    setup.add_argument("--uninstall", action="store_true",
-                       help="Remove the autostart entry, stop the daemon, remove skills pbrain "
-                       "installed.")
+    setup.add_argument(
+        "--uninstall",
+        action="store_true",
+        help="Remove the autostart entry, stop the daemon, remove skills pbrain installed.",
+    )
     setup.set_defaults(func=_setup)
-

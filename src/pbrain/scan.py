@@ -110,9 +110,7 @@ def _format(entry: dict) -> list[str]:
     fresh = new_by_kind(entry)
     total = sum(counts.values())
     lines = [f"{entry['name']}  ({entry['root']})"]
-    lines.append(
-        f"  total {total}, new {len(entry['new'])}, resolved {len(entry['resolved'])}"
-    )
+    lines.append(f"  total {total}, new {len(entry['new'])}, resolved {len(entry['resolved'])}")
     for kind, count in counts.items():
         extra = f"  (+{fresh[kind]} new)" if fresh[kind] else ""
         lines.append(f"  {kind}: {count}{extra}")
@@ -156,24 +154,34 @@ def _command(args, config) -> int:
     for item in configs:
         key = project_key(item)
         prev = previous.get(key)
-        entries[key] = scan_project(item, prev if isinstance(prev, dict) else None,
-                                    not args.no_sync, warnings)
+        entries[key] = scan_project(
+            item, prev if isinstance(prev, dict) else None, not args.no_sync, warnings
+        )
     scanned_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
-        save_state(state_path, {"version": STATE_VERSION, "scanned_at": scanned_at,
-                                "projects": entries})
+        save_state(
+            state_path, {"version": STATE_VERSION, "scanned_at": scanned_at, "projects": entries}
+        )
     except OSError as error:
         warnings.append(f"cannot write state {state_path}: {error}")
 
-    blocking = sum(n for e in entries.values()
-                   for kind, n in new_by_kind(e).items() if kind in BLOCKING)
+    blocking = sum(
+        n for e in entries.values() for kind, n in new_by_kind(e).items() if kind in BLOCKING
+    )
     if args.json:
-        payload = {"scanned_at": scanned_at, "warnings": warnings, "new_blocking": blocking,
-                   "projects": [
-                       {**e, "counts": {k: len(v) for k, v in e["ids"].items()},
-                        "new_counts": new_by_kind(e)}
-                       for e in entries.values()
-                   ]}
+        payload = {
+            "scanned_at": scanned_at,
+            "warnings": warnings,
+            "new_blocking": blocking,
+            "projects": [
+                {
+                    **e,
+                    "counts": {k: len(v) for k, v in e["ids"].items()},
+                    "new_counts": new_by_kind(e),
+                }
+                for e in entries.values()
+            ],
+        }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         for entry in entries.values():

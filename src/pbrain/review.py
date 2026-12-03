@@ -727,8 +727,15 @@ class ProjectSet:
         slot = next((s for s in self.slots if s["key"] == key), None)
         if slot is None:
             toml = Path(root) / config_module.CONFIG_NAME
-            slot = {"key": key, "root": Path(root), "origin": origin, "config": config,
-                    "mtime": None, "status": "ok", "error": ""}
+            slot = {
+                "key": key,
+                "root": Path(root),
+                "origin": origin,
+                "config": config,
+                "mtime": None,
+                "status": "ok",
+                "error": "",
+            }
             if config is not None and toml.is_file():
                 slot["mtime"] = toml.stat().st_mtime
             self.slots.append(slot)
@@ -874,7 +881,12 @@ class ReviewServer(ThreadingHTTPServer):
         super().server_bind()
 
     def __init__(
-        self, address, configs, token=None, state_path=None, use_registry=False,
+        self,
+        address,
+        configs,
+        token=None,
+        state_path=None,
+        use_registry=False,
         registry_file=None,
     ):
         host = address[0]
@@ -952,10 +964,16 @@ class ReviewHandler(BaseHTTPRequestHandler):
         if route == "/api/health":
             from . import __version__
 
-            return self._json(200, {
-                "ok": True, "app": "pbrain", "version": __version__, "pid": os.getpid(),
-                "registry": self.server.projects.use_registry,
-            })
+            return self._json(
+                200,
+                {
+                    "ok": True,
+                    "app": "pbrain",
+                    "version": __version__,
+                    "pid": os.getpid(),
+                    "registry": self.server.projects.use_registry,
+                },
+            )
         if route == "/api/projects":
             state = scan_state(self.server.state_path)
             return self._json(
@@ -1057,7 +1075,9 @@ def _command(args, config) -> int:
             return 0
     try:
         server = ReviewServer(
-            (args.host, args.port), configs, state_path=args.state,
+            (args.host, args.port),
+            configs,
+            state_path=args.state,
             use_registry=not args.no_registry,
         )
     except OSError as error:

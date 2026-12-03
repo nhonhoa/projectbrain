@@ -125,7 +125,8 @@ def test_health_and_registry_read_live(page_server, tmp_path):
     registry.add(a)
     projects = get(port, "/api/projects")[1]["projects"]
     assert [(p["name"], p["status"], p["origin"]) for p in projects] == [
-        ("alpha", "ok", "registry")]
+        ("alpha", "ok", "registry")
+    ]
     assert get(port, "/api/queue?project=0")[0] == 200
 
     b = make_project(tmp_path / "b", "beta")
@@ -200,7 +201,11 @@ def test_daemon_is_a_singleton_and_stops(tmp_path):
 def test_standby_takes_over_when_port_frees(page_server):
     server, port = page_server()
     waiting = pbrain_process(
-        "serve", "--standby", "--no-current", "--port", port,
+        "serve",
+        "--standby",
+        "--no-current",
+        "--port",
+        port,
         env_extra={"PBRAIN_STANDBY_POLL": "0.2"},
     )
     try:
@@ -209,9 +214,7 @@ def test_standby_takes_over_when_port_frees(page_server):
         assert get(port, "/api/health")[1]["pid"] == os.getpid()
         server.shutdown()
         server.server_close()
-        health = wait_for(
-            lambda: (serve.probe(port, timeout=0.5) or {}).get("pid") == waiting.pid
-        )
+        health = wait_for(lambda: (serve.probe(port, timeout=0.5) or {}).get("pid") == waiting.pid)
         assert health
     finally:
         waiting.kill()
