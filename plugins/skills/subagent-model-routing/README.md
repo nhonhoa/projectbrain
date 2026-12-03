@@ -26,6 +26,11 @@ Add to `~/.claude/CLAUDE.md`:
     Before EVERY Agent tool call, apply the `subagent-model-routing` skill and pass `model` and
     `effort` explicitly from its table.
 
+Delegate-first mode: when you invoke the skill by name (`/subagent-model-routing`) or ask to hand
+work to subagents, save the main context or run agents in parallel, the main session only
+orchestrates and delegates everything that can be split off. It is not on by default; the line above
+only asks for explicit `model`/`effort`.
+
 The routing table uses model aliases (`haiku`, `sonnet`, `opus`, `fable`). Prices are dated in the
 skill.
 
