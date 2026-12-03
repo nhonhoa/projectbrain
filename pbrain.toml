@@ -1,0 +1,24 @@
+# pbrain configuration. Every key is optional.
+project = "projectbrain"
+
+# Shared knowledge repos (git URLs or local paths), searched after this project.
+# extends = ["https://github.com/you/your-knowledge"]
+
+[wiki]
+dir = "docs/wiki"
+# Wiki viết tiếng Việt: xem docs/wiki/quyet-dinh-wiki-viet-tieng-viet.md
+lang = "vi"
+sections = ["## Ý định", "## Thực tế", "## Chỗ lệch", "## Liên quan"]
+
+[reuse]
+# Python file exposing REUSE_CATALOG; leave empty until the project has shared components.
+catalog = ""
+# Directories to index for `pbrain reuse` and duplicate detection.
+roots = ["src"]
+
+[wiki.topics]
+nguyen-tac = { title = "Nguyên tắc thiết kế", summary = "pbrain được làm gì, không được làm gì, và viết tri thức ra sao" }
+wiki = { title = "Wiki và đồ thị liên kết", summary = "front matter, index theo chủ đề, khối ref, drift" }
+hooks = { title = "Hook và tự động hoá", summary = "hook của Claude Code và agy: khi nào chạy, được phép chặn gì" }
+cases = { title = "Behavior case", summary = "cặp vào/ra của hàm thuần, ghi lại hay quyết định" }
+review = { title = "Trang review", summary = "trang web cục bộ cho người duyệt tri thức" }

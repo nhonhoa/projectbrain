@@ -1,0 +1,38 @@
+{
+  "pbrain": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python hooks/pbrain_run.py hook pre-tool-use"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python hooks/pbrain_run.py hook post-tool-use"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python hooks/pbrain_run.py hook session-start"
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python hooks/pbrain_run.py hook stop"
+      }
+    ]
+  }
+}
