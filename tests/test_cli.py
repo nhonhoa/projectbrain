@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -105,25 +106,83 @@ def test_runner_propagates_failure_exit_code(tmp_path, helpers):
 def test_runner_exits_zero_when_no_interpreter_has_pbrain(tmp_path, helpers):
     helpers.write(tmp_path, "pbrain.toml", "")
     runner = helpers.write(tmp_path, ".claude/hooks/pbrain_run.py", RUNNER.read_text("utf-8"))
-    env = dict(os.environ)
-    env.pop("PYTHONPATH", None)
-    env["PBRAIN_PYTHON"] = str(tmp_path / "does-not-exist")
-    # -I (isolated) ignores PYTHONPATH and user site, so the running interpreter cannot import
-    # pbrain unless it is installed system-wide; an installed pbrain only makes the probe pass,
-    # in which case the runner legitimately runs it, so build a script that cannot reach it.
-    probe = subprocess.run(
-        [sys.executable, "-I", "-c", "import pbrain"], capture_output=True, env=env
-    )
-    if probe.returncode == 0:
-        pytest.skip("pbrain is installed in this interpreter, cannot simulate its absence")
+    # -I (isolated) ignores PYTHONPATH and user site, and PATH is empty, so no pbrain is reachable.
     done = subprocess.run(
         [sys.executable, "-I", str(runner), "--version"],
         capture_output=True,
         encoding="utf-8",
-        env=env,
+        env=_isolated_env(tmp_path),
     )
     assert done.returncode == 0
     assert done.stdout == ""
+
+
+def _isolated_env(tmp_path, path_dirs=()):
+    """Environment where no interpreter can import pbrain and PATH holds only ``path_dirs``."""
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    env["PBRAIN_PYTHON"] = str(tmp_path / "does-not-exist")
+    env["PATH"] = os.pathsep.join(str(d) for d in path_dirs)
+    probe = subprocess.run([sys.executable, "-I", "-c", "import pbrain"], capture_output=True, env=env)
+    if probe.returncode == 0:
+        pytest.skip("pbrain is installed in this interpreter, cannot simulate its absence")
+    return env
+
+
+def test_runner_falls_back_to_pbrain_on_path(tmp_path, helpers):
+    helpers.write(tmp_path, "pbrain.toml", "")
+    runner = helpers.write(tmp_path, ".agents/hooks/pbrain_run.py", RUNNER.read_text("utf-8"))
+    tools = tmp_path / "tools"
+    if os.name == "nt":
+        helpers.write(tools, "pbrain.cmd", "@echo from-path %*\r\n")
+    else:
+        fake = helpers.write(tools, "pbrain", '#!/bin/sh\necho from-path "$@"\n')
+        fake.chmod(0o755)
+    done = subprocess.run(
+        [sys.executable, "-I", str(runner), "--version"],
+        capture_output=True,
+        encoding="utf-8",
+        env=_isolated_env(tmp_path, [tools]),
+    )
+    assert done.returncode == 0
+    assert "from-path" in done.stdout and "--version" in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("event", "payload", "expected"),
+    [
+        ("pre-tool-use", {"hookEventName": "PreToolUse", "toolCall": {}}, {"decision": "allow"}),
+        ("post-tool-use", {"hookEventName": "PostToolUse", "toolCall": {}}, {}),
+        ("pre-tool-use", {"tool_name": "Write", "tool_input": {}}, None),  # Claude Code
+    ],
+)
+def test_runner_without_pbrain_lets_agy_go_on(tmp_path, helpers, event, payload, expected):
+    helpers.write(tmp_path, "pbrain.toml", "")
+    runner = helpers.write(tmp_path, ".agents/hooks/pbrain_run.py", RUNNER.read_text("utf-8"))
+    done = subprocess.run(
+        [sys.executable, "-I", str(runner), "hook", event],
+        input=json.dumps(payload),
+        capture_output=True,
+        encoding="utf-8",
+        env=_isolated_env(tmp_path),
+    )
+    assert done.returncode == 0
+    assert (json.loads(done.stdout) if done.stdout.strip() else None) == expected
+
+
+def test_runner_passes_hook_payload_to_pbrain(tmp_path, helpers):
+    helpers.write(tmp_path, "pbrain.toml", "")
+    runner = helpers.write(tmp_path, ".agents/hooks/pbrain_run.py", RUNNER.read_text("utf-8"))
+    payload = {"hookEventName": "PreToolUse", "toolCall": {"name": "write_file", "args": {}}}
+    done = subprocess.run(
+        [sys.executable, str(runner), "hook", "pre-tool-use"],
+        input=json.dumps(payload),
+        capture_output=True,
+        encoding="utf-8",
+        env=pbrain_env(PBRAIN_PYTHON=sys.executable),
+    )
+    assert done.returncode == 0
+    assert json.loads(done.stdout) == {"decision": "allow"}
 
 
 def test_invalid_config_reports_error(tmp_path, run_cli):

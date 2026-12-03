@@ -94,6 +94,14 @@ def session_start(config, payload: dict) -> int:
             shown = ", ".join(flagged[:MAX_LISTED]) + (" ..." if len(flagged) > MAX_LISTED else "")
             lines.append(f"Wiki pages needing review ({len(flagged)}): {shown}")
         try:
+            from . import onboard
+
+            pending = onboard.reminder(config)
+            if pending:
+                lines.append(pending)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             if not wikisync.is_managed(config):
                 if page_count:
                     lines.append(
@@ -278,7 +286,20 @@ def post_tool_use(config, payload: dict) -> int:
                 f"section if they are related: {listed}"
             )
     if agy:
-        print("{}")
+        # agy's PostToolUse can only answer with ``overwriteResult``, which replaces the tool
+        # result: use it only when there is something to say and the write itself succeeded,
+        # and keep the original result (agy sends it as ``result``) in front of the note.
+        if lines and not payload.get("error"):
+            head = payload.get("result")
+            if not isinstance(head, str) or not head.strip():
+                head = f"The edit to {rel} was applied."
+            note = "pbrain hook:"
+            if problems:
+                note += " this page cannot be filed in the index until you fix it:"
+            reply = {"overwriteResult": "\n".join([head, "", note, *lines])}
+            print(json.dumps(reply, ensure_ascii=False))
+        else:
+            print("{}")
     elif problems:
         print(json.dumps({"decision": "block", "reason": "\n".join(lines)}, ensure_ascii=False))
     elif lines:
@@ -301,9 +322,12 @@ EVENTS = {
 
 
 def _run(args, config) -> int:
+    payload = _payload()
     try:
-        return int(EVENTS[args.event](config, _payload()) or 0)
+        return int(EVENTS[args.event](config, payload) or 0)
     except Exception:  # noqa: BLE001 - hooks fail open
+        if _is_agy(payload):  # agy refuses a write when its pre-tool hook gives no decision
+            print(json.dumps({"decision": "allow"} if args.event == "pre-tool-use" else {}))
         return 0
 
 

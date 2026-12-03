@@ -28,4 +28,5 @@ dùng trong `src/pbrain/wikisync.py::find`.
 
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Behavior case: observed mô tả, decided là yêu cầu](quy-tac-case-observed-va-decided.md) (xem thêm)
+- được trỏ tới bởi: [Onboarding dự án có sẵn bằng subagent rẻ, kiểm bằng trích dẫn nguyên văn](quyet-dinh-onboard-bang-subagent-re.md) (phụ thuộc)
 <!-- /pbrain:refs -->
