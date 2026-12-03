@@ -72,6 +72,8 @@ def pbrain_home(tmp_path_factory, monkeypatch):
     home = tmp_path_factory.mktemp("pbrain-home")
     monkeypatch.setenv("PBRAIN_HOME", str(home))
     monkeypatch.setenv("PBRAIN_AUTOSERVE", "0")
+    user = tmp_path_factory.mktemp("user-home")
+    monkeypatch.setattr("pbrain.agentmemory._home", lambda: user)
     return home
 
 

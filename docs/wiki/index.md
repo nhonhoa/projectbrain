@@ -6,7 +6,7 @@
 
 - **Nguyên tắc thiết kế** (3) - pbrain được làm gì, không được làm gì, và viết tri thức ra sao
 - **Wiki và đồ thị liên kết** (6) - front matter, index theo chủ đề, khối ref, drift
-- **Hook và tự động hoá** (3) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
+- **Hook và tự động hoá** (4) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
 - **Behavior case** (1) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
 - **Skill cho agent** (3) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
@@ -44,6 +44,10 @@
 ### Quy tắc
 
 - [Hook luôn fail-open](quy-tac-hook-fail-open.md) - Lỗi bất kỳ trong hook thì thoát 0 và không chặn; với agy phải in câu trả lời cho đi tiếp, vì im lặng bị coi là từ chối. `hook`
+
+### Quyết định
+
+- [Chia việc giữa wiki và agentmemory, báo qua hook khi máy có agentmemory](quyet-dinh-chia-viec-voi-agentmemory.md) - Máy có agentmemory thì session-start nhắc agent: tri thức của dự án vào wiki, agentmemory giữ lịch sử phiên và bài học chung; không có thì im lặng. `agentmemory` `session-start`
 
 ### Tính năng
 
