@@ -7,6 +7,7 @@ Steps, in order:
 3. Likely duplicates of existing code among the changed symbols (warning).
 4. Wiki lint; wiki pages whose covered code changed (warning).
 5. Behavior cases.
+6. Agent rule files: dead links in the moved block (error), files over the token budget (warning).
 
 Errors make the command exit 1. Warnings are printed and leave the exit code at 0.
 """
@@ -52,7 +53,7 @@ def run(
     config, paths: list[str], everything: bool = False, strict: bool = False
 ) -> tuple[list, list]:
     """Run every step; return ``(errors, warnings)`` as lists of printable lines."""
-    from . import cases, wiki
+    from . import cases, rules, wiki
     from .reuse import catalog, duplicates, guard
 
     errors: list[str] = []
@@ -92,7 +93,8 @@ def run(
             warnings.append(
                 f"cases: {case_warnings} decided case(s) not yet implemented (details above)"
             )
-    return errors, warnings
+    rule_errors, rule_warnings = rules.check_rule_files(config, paths, everything)
+    return errors + rule_errors, warnings + rule_warnings
 
 
 def _run(args, config) -> int:

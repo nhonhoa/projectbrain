@@ -80,6 +80,12 @@ class CheckConfig:
 
 
 @dataclass(frozen=True)
+class RulesConfig:
+    # Token budget of one agent rule file (CLAUDE.md, AGENTS.md, GEMINI.md) plus its `@` imports.
+    max_tokens: int = 2500
+
+
+@dataclass(frozen=True)
 class Config:
     root: Path
     project: str = ""
@@ -89,6 +95,7 @@ class Config:
     cases: CasesConfig = field(default_factory=CasesConfig)
     reuse: ReuseConfig = field(default_factory=ReuseConfig)
     check: CheckConfig = field(default_factory=CheckConfig)
+    rules: RulesConfig = field(default_factory=RulesConfig)
 
     @property
     def wiki_dir(self) -> Path:
@@ -162,4 +169,5 @@ def load(root: Path | None = None) -> Config:
         cases=_section(CasesConfig, raw.get("cases", {})),
         reuse=_section(ReuseConfig, raw.get("reuse", {})),
         check=_section(CheckConfig, raw.get("check", {})),
+        rules=_section(RulesConfig, raw.get("rules", {})),
     )

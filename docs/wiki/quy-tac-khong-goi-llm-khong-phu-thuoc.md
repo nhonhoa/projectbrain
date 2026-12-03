@@ -29,5 +29,6 @@ dùng trong `src/pbrain/wikisync.py::find`.
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Behavior case: observed mô tả, decided là yêu cầu](quy-tac-case-observed-va-decided.md) (xem thêm)
 - được trỏ tới bởi: [Chia việc giữa wiki và agentmemory, báo qua hook khi máy có agentmemory](quyet-dinh-chia-viec-voi-agentmemory.md)
+- được trỏ tới bởi: [Giảm tải file quy tắc của agent khi onboard, để lại khối link đọc khi cần](quyet-dinh-giam-tai-file-quy-tac-agent.md) (phụ thuộc)
 - được trỏ tới bởi: [Onboarding dự án có sẵn bằng subagent rẻ, kiểm bằng trích dẫn nguyên văn](quyet-dinh-onboard-bang-subagent-re.md) (phụ thuộc)
 <!-- /pbrain:refs -->

@@ -350,6 +350,7 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
     """Ask what to install; return ``(args-like choices, config)``. Defaults are the common case."""
     facts = detect(config.root)
     docs = _onboard_documents(config)
+    big = _oversized_rule_files(config)
     choice = {
         "config": True,
         "wiki": True,
@@ -358,7 +359,7 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
         "rules": facts["rules"],
         "roots": facts["roots"],
         "extends": None,
-        "onboard": bool(docs),
+        "onboard": bool(docs) or bool(big),
     }
     if assume_yes:
         return choice
@@ -372,12 +373,27 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
         if answer:
             choice["roots"] = [part.strip() for part in answer.split(",") if part.strip()]
     choice["wiki"] = _ask(f"Create the wiki skeleton ({config.wiki.dir}/)?")
+    what = []
+    if docs:
+        what.append(f"has {len(docs)} document(s) and the wiki is empty")
+    if big:
+        what.append(f"{', '.join(f['path'] for f in big)} is over its token budget")
     choice["onboard"] = (
-        bool(docs)
+        bool(docs or big)
         and choice["wiki"]
         and _ask(
-            f"The project has {len(docs)} document(s) and the wiki is empty. "
-            "Seed the wiki from them? "
+            f"The project {' and '.join(what)}. "
+            + " and ".join(
+                part
+                for part in (
+                    "Seed the wiki from the documents" if docs else "",
+                    "move knowledge out of the long rule files (a block of links stays behind)"
+                    if big
+                    else "",
+                )
+                if part
+            )
+            + "? "
             "pbrain plans the reading now; your agent does it in its next session with cheap "
             "subagents, and asks you before anything costly."
         )
@@ -624,11 +640,24 @@ def _onboard_documents(config) -> list[str]:
         return []
 
 
+def _oversized_rule_files(config) -> list[dict]:
+    """Agent rule files over the ``[rules]`` token budget."""
+    from . import rules
+
+    try:
+        return rules.over_budget(config)
+    except OSError:
+        return []
+
+
 def request_onboarding(config) -> list[str]:
     from . import onboard
 
-    if not _onboard_documents(config):
-        return ["skipped  onboarding: no documents to read, or the wiki already has pages"]
+    if not _onboard_documents(config) and not _oversized_rule_files(config):
+        return [
+            "skipped  onboarding: no documents to read (or the wiki already has pages), "
+            "and no agent rule file over its token budget"
+        ]
     result = onboard.request(config)
     return [
         f"planned  onboarding: about {result['tokens']:,} tokens in "
@@ -640,8 +669,17 @@ def request_onboarding(config) -> list[str]:
 
 def onboard_hint(config) -> list[str]:
     """Point to onboarding when the wiki is still empty but the project has documents."""
-    if not config.wiki_dir.is_dir() or not _onboard_documents(config):
+    if not config.wiki_dir.is_dir():
         return []
+    big = _oversized_rule_files(config)
+    if not _onboard_documents(config):
+        if not big:
+            return []
+        names = ", ".join(f["path"] for f in big)
+        return [
+            f"next     {names} is over its token budget: `pbrain init --onboard` asks your agent "
+            "to move knowledge out into linked files (`pbrain onboard guide`)"
+        ]
     return [
         "next     the wiki is empty but the project has documents: `pbrain init --onboard` "
         "asks your agent to seed the wiki from them (`pbrain onboard guide`)"
