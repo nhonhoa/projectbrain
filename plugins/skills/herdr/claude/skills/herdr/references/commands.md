@@ -7,7 +7,7 @@
 ```bash
 herdr pane current                     # pane của chính bạn (pane_id, cwd, workspace_id)
 herdr workspace list                   # label, agent_status, pane_count từng workspace
-herdr agent list                       # MỌI agent: pane_id, agent kind, agent_status, cwd, terminal_title
+herdr agent list                       # MỌI agent: pane_id, agent kind, agent_status, cwd, terminal_id, terminal_title
 herdr agent get <target>               # chi tiết một agent
 herdr pane list --workspace w5         # panes trong một workspace (kể cả pane không phải agent)
 herdr agent explain <target>           # vì sao trạng thái detect ra như vậy
