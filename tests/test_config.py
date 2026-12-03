@@ -63,3 +63,27 @@ def test_find_root_falls_back_to_git_toplevel(tmp_path, helpers):
 
 def test_find_root_without_config_or_git_returns_start(tmp_path):
     assert config.find_root(tmp_path).resolve() == tmp_path.resolve()
+
+
+def test_wiki_topics_and_lang(tmp_path):
+    (tmp_path / "pbrain.toml").write_text(
+        '[wiki]\nlang = "vi"\n\n[wiki.topics]\n'
+        'billing = "Billing"\n'
+        'ops = { title = "Vận hành", summary = "Deploy and run" }\n'
+        'bare = { summary = "no title" }\n',
+        encoding="utf-8",
+    )
+    cfg = config.load(tmp_path)
+    assert cfg.wiki.lang == "vi"
+    assert cfg.wiki.topics == (
+        ("billing", "Billing", ""),
+        ("ops", "Vận hành", "Deploy and run"),
+        ("bare", "bare", "no title"),
+    )
+
+
+def test_wiki_topics_default_empty(tmp_path):
+    cfg = config.load(tmp_path)
+    assert cfg.wiki.topics == () and cfg.wiki.lang == ""
+    (tmp_path / "pbrain.toml").write_text("[wiki]\nmax_lines = 5\n", encoding="utf-8")
+    assert config.load(tmp_path).wiki.topics == ()

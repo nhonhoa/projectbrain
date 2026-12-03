@@ -48,6 +48,7 @@ AGY_PRE_TOOL_MATCHER = (
 
 HOOKS = {
     "PreToolUse": {"matcher": "Write|Edit|MultiEdit", "command": f"{RUN} hook pre-tool-use"},
+    "PostToolUse": {"matcher": "Write|Edit|MultiEdit", "command": f"{RUN} hook post-tool-use"},
     "SessionStart": {"matcher": "", "command": f"{RUN} hook session-start"},
     "Stop": {"matcher": "", "command": f"{RUN} hook stop"},
 }
@@ -57,6 +58,12 @@ AGY_HOOKS_SPEC = {
         {
             "matcher": AGY_PRE_TOOL_MATCHER,
             "hooks": [{"type": "command", "command": f"{AGY_RUN} hook pre-tool-use"}],
+        }
+    ],
+    "PostToolUse": [
+        {
+            "matcher": AGY_PRE_TOOL_MATCHER,
+            "hooks": [{"type": "command", "command": f"{AGY_RUN} hook post-tool-use"}],
         }
     ],
     "SessionStart": [{"type": "command", "command": f"{AGY_RUN} hook session-start"}],

@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from pbrain import review, wiki
+from pbrain import review, wiki, wikisync
 from pbrain.config import load
 
 INBOX_TEXT = """Preamble line, not an item.
@@ -374,3 +374,143 @@ def test_inbox_draft_discard_and_section_files_refused(cfg):
     raw(cfg.wiki_dir / "_inbox" / "notes.md", INBOX_TEXT)
     with pytest.raises(review.ReviewError):
         review.inbox_promote(cfg, "notes.md")
+
+
+# ---------------------------------------------------------------- managed wiki (wikisync)
+
+
+def managed_page(title, body="x", topic="billing", status="active"):
+    text = page_text(status=status, title=title)
+    meta = f"type: concept\ntopic: {topic}\nsummary: x\n" if topic else "type: concept\n"
+    return text.replace("type: concept\n", meta).replace("## Intent\nx", f"## Intent\n{body}")
+
+
+@pytest.fixture
+def managed(tmp_path):
+    raw(tmp_path / "pbrain.toml", 'project = "demo"\n[wiki.topics]\nbilling = "Billing"\n')
+    config = load(tmp_path)
+    raw(config.wiki_dir / "totals.md", managed_page("Totals"))
+    raw(config.wiki_dir / "other.md", managed_page("Other"))
+    raw(config.wiki_dir / "log.md", "# log\n")
+    wikisync.sync(config, migrate=True)
+    assert wikisync.is_managed(config)
+    return config
+
+
+def test_managed_set_status_moves_page_to_retired(managed):
+    result = review.run_action(
+        managed, {"action": "set_status", "page": "other.md", "status": "deprecated"}
+    )
+    assert "index and references updated" in result["message"]
+    index = (managed.wiki_dir / "index.md").read_text(encoding="utf-8")
+    retired = index.split("## Superseded and deprecated")[1]
+    assert "(other.md)" in retired and "(other.md)" not in index.split("## Superseded")[0]
+
+
+def test_managed_save_returns_sha_of_disk_after_sync(managed):
+    wd = managed.wiki_dir
+    first = review.read_page(managed, "totals.md")
+    linked = first["text"].replace("## Intent\nx", "## Intent\n[Other](other.md)")
+    result = review.run_action(
+        managed, {"action": "save_page", "page": "totals.md", "text": linked, "sha": first["sha"]}
+    )
+    assert result["sha"] == review._sha((wd / "totals.md").read_text(encoding="utf-8"))
+    other = review.read_page(managed, "other.md")
+    assert "pbrain:refs" in other["text"]  # the reference block was added by sync
+    again = review.run_action(
+        managed,
+        {"action": "save_page", "page": "other.md", "text": other["text"], "sha": other["sha"]},
+    )
+    assert again["ok"]
+    # A page whose own reference block is removed by the editor is rewritten by sync.
+    page = review.read_page(managed, "other.md")
+    stripped = wikisync.apply_refs(page["text"], [], "## Related")
+    assert stripped != page["text"]
+    saved = review.run_action(
+        managed,
+        {"action": "save_page", "page": "other.md", "text": stripped, "sha": page["sha"]},
+    )
+    disk = (wd / "other.md").read_text(encoding="utf-8")
+    assert "pbrain:refs" in disk and saved["sha"] == review._sha(disk)
+    final = review.read_page(managed, "other.md")
+    assert review.run_action(
+        managed,
+        {"action": "save_page", "page": "other.md", "text": final["text"], "sha": saved["sha"]},
+    )["ok"]
+
+
+def test_managed_inbox_to_page_with_topic(managed):
+    raw(managed.wiki_dir / "_inbox" / "n.md", INBOX_TEXT)
+    result = review.run_action(
+        managed,
+        {
+            "action": "inbox_to_page", "file": "n.md", "heading": "First idea", "name": "idea",
+            "title": "New idea", "type": "decision", "trust": "requested", "topic": "billing",
+        },
+    )  # fmt: skip
+    meta = wiki.parse_front_matter((managed.wiki_dir / result["page"]).read_text(encoding="utf-8"))
+    assert meta["topic"] == "billing" and meta["summary"] == "Body one."
+    index = (managed.wiki_dir / "index.md").read_text(encoding="utf-8")
+    assert index.count("(idea.md)") == 1
+    assert index.index("## Billing") < index.index("(idea.md)")
+    findings, _ = wiki.lint_wiki(managed)
+    assert not [f for f in findings if f[0] == "ERROR"]
+
+
+def test_managed_inbox_to_page_invalid_or_empty_topic(managed):
+    raw(managed.wiki_dir / "_inbox" / "n.md", INBOX_TEXT)
+    with pytest.raises(review.ReviewError):
+        review.inbox_to_page(
+            managed, "n.md", "First idea", "idea", "New", "concept", "inferred", "nope"
+        )
+    assert not (managed.wiki_dir / "idea.md").exists()
+    review.inbox_to_page(managed, "n.md", "First idea", "idea", "New", "concept", "inferred", "")
+    text = (managed.wiki_dir / "idea.md").read_text(encoding="utf-8")
+    assert "\ntopic:\n" in text and "summary: Body one." in text
+
+
+def test_managed_promote_adds_summary_and_indexes(managed):
+    draft = DRAFT.replace("type:", "topic: billing\ntype:", 1)
+    raw(managed.wiki_dir / "_inbox" / "draft.md", draft)
+    review.run_action(managed, {"action": "inbox_promote", "file": "draft.md"})
+    meta = wiki.parse_front_matter((managed.wiki_dir / "draft.md").read_text(encoding="utf-8"))
+    assert meta["summary"] == "Why."
+    index = (managed.wiki_dir / "index.md").read_text(encoding="utf-8")
+    assert index.count("(draft.md)") == 1
+
+
+def test_unmanaged_to_page_has_no_topic_or_summary(cfg):
+    raw(cfg.wiki_dir / "_inbox" / "n.md", INBOX_TEXT)
+    review.run_action(
+        cfg,
+        {
+            "action": "inbox_to_page", "file": "n.md", "heading": "First idea", "name": "idea",
+            "title": "New", "type": "concept", "trust": "inferred", "topic": "billing",
+        },
+    )  # fmt: skip
+    text = (cfg.wiki_dir / "idea.md").read_text(encoding="utf-8")
+    assert "topic:" not in text and "summary:" not in text
+    assert "(idea.md)" in (cfg.wiki_dir / "index.md").read_text(encoding="utf-8")
+
+
+def test_queue_payload_managed_and_topics(managed):
+    payload = review.queue_payload(managed)
+    assert payload["managed"] is True
+    assert payload["topics"] == [{"slug": "billing", "title": "Billing", "summary": ""}]
+    assert any(p["topic"] == "billing" for p in payload["library"])
+
+
+def test_sync_failure_does_not_fail_action(managed, monkeypatch):
+    def boom(config, *a, **k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(wikisync, "sync", boom)
+    result = review.run_action(
+        managed, {"action": "set_trust", "page": "totals.md", "trust": "inferred"}
+    )
+    assert result["ok"] and "updated" not in result["message"]
+
+
+def test_queue_payload_unmanaged(cfg):
+    payload = review.queue_payload(cfg)
+    assert payload["managed"] is False and payload["topics"] == []

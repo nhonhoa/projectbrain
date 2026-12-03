@@ -2,7 +2,7 @@ import os
 import subprocess
 from datetime import date
 
-from pbrain import wiki
+from pbrain import wiki, wikisync
 from pbrain.config import Config, WikiConfig
 
 PAGE = """---
@@ -408,3 +408,128 @@ def test_verified_hash_is_not_a_lint_problem(tmp_path):
     wiki.confirm(config, ["invoice.md"], today=date(2026, 1, 2))
     findings, _ = wiki.lint_wiki(config, today=date(2026, 1, 3))
     assert findings == []
+
+
+# ---------------------------------------------------------------- managed index (wikisync)
+
+
+def managed_wiki(tmp_path, topics=(("billing", "Billing", ""),), **wiki_args):
+    from pbrain import wikisync
+
+    config = make_config(tmp_path, topics=topics, **wiki_args)
+    (tmp_path / "wiki" / "log.md").write_text("# log\n", encoding="utf-8")
+    (tmp_path / "wiki" / "index.md").write_text("<!-- pbrain:index -->\n", encoding="utf-8")
+    return config, wikisync
+
+
+def synced_page(tmp_path, name="invoice.md", extra=""):
+    path = write_page(tmp_path, name)
+    text = path.read_text(encoding="utf-8")
+    added = "type: concept\ntopic: billing\nsummary: Totals\n" + extra
+    text = text.replace("type: concept\n", added)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path
+
+
+def test_managed_clean_wiki_has_no_findings(tmp_path):
+    config, wikisync = managed_wiki(tmp_path)
+    synced_page(tmp_path)
+    wikisync.sync(config)
+    findings, count = wiki.lint_wiki(config, today=date(2026, 1, 2))
+    assert (findings, count) == ([], 1)
+
+
+def test_managed_lint_reports_topic_summary_and_stale_index(tmp_path):
+    config, wikisync = managed_wiki(tmp_path)
+    write_page(tmp_path)  # no topic, no summary
+    findings, _ = wiki.lint_wiki(config, today=date(2026, 1, 2))
+    errors = messages(findings, "ERROR")
+    assert any(m.startswith("missing field `topic`") for m in errors)
+    assert any(m.startswith("missing field `summary`") for m in errors)
+    assert ("ERROR", "index.md") in [(lv, n) for lv, n, m in findings if "out of date" in m]
+    assert not any("ORPHAN" in m for m in errors)
+
+
+def test_managed_lint_undeclared_topic(tmp_path):
+    config, wikisync = managed_wiki(tmp_path)
+    path = synced_page(tmp_path)
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("topic: billing", "topic: other"),
+        encoding="utf-8",
+        newline="\n",
+    )
+    wikisync.sync(config)
+    errors = messages(wiki.lint_wiki(config, today=date(2026, 1, 2))[0], "ERROR")
+    assert any("`topic: other` is not declared" in m for m in errors)
+
+
+def test_managed_lint_reference_block_out_of_date(tmp_path):
+    config, wikisync = managed_wiki(tmp_path)
+    synced_page(tmp_path, "a.md")
+    b = synced_page(tmp_path, "b.md")
+    path = tmp_path / "wiki" / "a.md"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("## Related\nx", "## Related\n- uses: [B](b.md)"),
+        encoding="utf-8",
+        newline="\n",
+    )
+    findings, _ = wiki.lint_wiki(config, today=date(2026, 1, 2))
+    assert ("ERROR", "b.md", "reference block out of date: run `pbrain wiki sync`") in findings
+    wikisync.sync(config)
+    assert wiki.lint_wiki(config, today=date(2026, 1, 2))[0] == []
+    assert "pbrain:refs" in b.read_text(encoding="utf-8")
+
+
+def test_generated_block_does_not_count_toward_max_lines(tmp_path):
+    config, wikisync = managed_wiki(tmp_path, max_lines=23)
+    synced_page(tmp_path, "a.md")
+    synced_page(tmp_path, "b.md")
+    path = tmp_path / "wiki" / "a.md"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("## Related\nx", "## Related\n- uses: [B](b.md)"),
+        encoding="utf-8",
+        newline="\n",
+    )
+    wikisync.sync(config)
+    text = (tmp_path / "wiki" / "b.md").read_text(encoding="utf-8")
+    assert text.count("\n") + 1 > 23 >= text.count("\n") + 1 - wiki._generated_lines(text)
+    findings, _ = wiki.lint_wiki(config, today=date(2026, 1, 2))
+    assert not [f for f in findings if "lines long" in f[2]]
+    assert wiki._generated_lines(text) == 3
+
+
+def test_declared_topics_make_the_wiki_managed(tmp_path):
+    """Topics declared, index still hand-written: lint asks for a sync, sync keeps the summary."""
+    config = make_config(tmp_path, topics=(("billing", "Billing", ""),))
+    write_page(tmp_path)
+    (tmp_path / "wiki" / "index.md").write_text(
+        "# Index\n- [Invoice totals](invoice.md) - how totals add up\n", encoding="utf-8"
+    )
+    findings, _ = wiki.lint_wiki(config, today=date(2026, 1, 2))
+    assert ("ERROR", "index.md", "out of date: run `pbrain wiki sync`") in findings
+    assert not [f for f in findings if "ORPHAN" in f[2]]
+    wikisync.sync(config)
+    page = (tmp_path / "wiki" / "invoice.md").read_text(encoding="utf-8")
+    assert "summary: how totals add up" in page
+    index = (tmp_path / "wiki" / "index.md").read_text(encoding="utf-8")
+    assert wikisync.INDEX_MARK in index and "how totals add up" in index
+
+
+def test_overwritten_index_is_regenerated(tmp_path):
+    config = make_config(tmp_path, topics=(("billing", "Billing", ""),))
+    write_page(tmp_path)
+    wikisync.sync(config)
+    index = tmp_path / "wiki" / "index.md"
+    good = index.read_text(encoding="utf-8")
+    index.write_text("hand edit\n", encoding="utf-8")
+    result = wikisync.sync(config)
+    assert not result.legacy and "index.md" in result.changed
+    assert index.read_text(encoding="utf-8") == good
+
+
+def test_wiki_cli_commands_registered(tmp_path, run_cli):
+    (tmp_path / "pbrain.toml").write_text('[wiki]\ndir = "wiki"\n', encoding="utf-8")
+    (tmp_path / "wiki").mkdir()
+    for command in (("sync",), ("find", "x"), ("related", "x.py")):
+        code, out, _ = run_cli("--root", tmp_path, "wiki", *command)
+        assert code in (0, 1) and "invalid choice" not in out

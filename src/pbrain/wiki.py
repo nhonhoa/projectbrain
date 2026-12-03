@@ -35,6 +35,13 @@ LINK = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)")
 URL = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
 
+def _unquote(value):
+    """Drop one pair of matching quotes around ``value``; a lone quote is part of the text."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
 def parse_front_matter(text):
     """Read the leading ``---`` block (YAML subset: ``key: value`` and ``- item`` lists)."""
     lines = text.splitlines()
@@ -51,11 +58,11 @@ def parse_front_matter(text):
         if item and key:
             meta.setdefault(key, [])
             if isinstance(meta[key], list):
-                meta[key].append(item.group(1).strip().strip("\"'"))
+                meta[key].append(_unquote(item.group(1).strip()))
             continue
         pair = re.match(r"^([A-Za-z_]+):\s*(.*)$", line)
         if pair:
-            key, value = pair.group(1), pair.group(2).strip().strip("\"'")
+            key, value = pair.group(1), _unquote(pair.group(2).strip())
             meta[key] = value if value else []
     return None
 
@@ -217,6 +224,19 @@ def _is_external_id(source):
     return "/" not in file_part and "\\" not in file_part and "." not in file_part
 
 
+def _generated_lines(text):
+    """Number of lines inside the generated reference block (markers included)."""
+    count, inside = 0, False
+    for line in text.splitlines():
+        if line.strip() == "<!-- pbrain:refs -->":
+            inside = True
+        if inside:
+            count += 1
+        if line.strip() == "<!-- /pbrain:refs -->":
+            inside = False
+    return count
+
+
 def lint_page(config, page, max_age, today, git):
     """Return ``(errors, warnings)`` for one wiki page."""
     root = config.root
@@ -275,7 +295,7 @@ def lint_page(config, page, max_age, today, git):
     for section in config.wiki.sections:
         if section not in text:
             warnings.append(f"missing section `{section}`")
-    line_count = text.count("\n") + 1
+    line_count = text.count("\n") + 1 - _generated_lines(text)
     if line_count > config.wiki.max_lines:
         warnings.append(f"{line_count} lines long (keep under {config.wiki.max_lines})")
     return errors, warnings
@@ -310,9 +330,21 @@ def lint_wiki(config, today=None, max_age=None):
     if not (wiki / "log.md").exists():
         findings.append(("WARNING", "log.md", "log file is missing"))
 
+    from . import wikisync
+
+    managed = wikisync.is_managed(config)
+    stale = wikisync.sync(config, write=False).changed if managed else []
+    if managed and "index.md" in stale:
+        findings.append(("ERROR", "index.md", "out of date: run `pbrain wiki sync`"))
+
     for page in pages:
         errors, warnings = lint_page(config, page, max_age, today, git)
-        if page.name not in indexed:
+        if managed:
+            text = page.read_bytes().decode("utf-8", errors="replace")
+            errors += wikisync.page_problems(config, parse_front_matter(text) or {})
+            if page.name in stale:
+                errors.append("reference block out of date: run `pbrain wiki sync`")
+        elif page.name not in indexed:
             errors.append("ORPHAN: not listed in index.md")
         findings += [("ERROR", page.name, message) for message in errors]
         findings += [("WARNING", page.name, message) for message in warnings]
@@ -492,3 +524,7 @@ def add_parser(subparsers):
     )
     confirm_parser.add_argument("pages", nargs="+", help="Page names or paths into the wiki.")
     confirm_parser.set_defaults(func=_confirm_command)
+
+    from . import wikisync
+
+    wikisync.add_commands(commands)
