@@ -9,3 +9,5 @@ One line per ingest or edit: `## [YYYY-MM-DD] <ingest|edit|review> | <what>`.
 ## [2026-12-03] ingest | chủ đề skills: quyết định skillkit độc lập với pbrain, quy tắc skill một nguồn, gotcha agy không nạp junction
 
 ## [2026-12-03] edit | quyết định giảm tải file quy tắc agent khi onboard, khối link pbrain:moved
+
+## [2026-12-03] edit | quyết định skill hướng tới các agent coding phổ biến, port bởi chính agent, alias /sam

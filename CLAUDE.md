@@ -34,3 +34,5 @@ Repo công khai: không nêu dự án, dữ liệu hay hệ thống riêng. Trư
 Skill trong `plugins/skills/`: chỉ sửa `plugins/skills/<skill>/src/`, rồi chạy
 `PYTHONPATH=packages/skillkit python -m skillkit build` (thư mục `claude/`, `agy/` là bản sinh, không sửa
 tay). Quy tắc: `docs/wiki/quy-tac-skill-nguon-duy-nhat.md`.
+Máy có agent mà skill chưa hỗ trợ (`skillkit status` báo `port`): đề xuất port theo
+`skillkit port <skill> --agent <tên>`; xem `docs/wiki/quyet-dinh-skill-ho-tro-agent-pho-bien.md`.

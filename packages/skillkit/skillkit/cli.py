@@ -1,4 +1,4 @@
-"""skillkit command line: build, check, install, status."""
+"""skillkit command line: build, check, install, status, port."""
 
 from __future__ import annotations
 
@@ -75,8 +75,10 @@ def _requirements_met(skill, args) -> bool:
         return True
     if _ask(f"Install the {skill.name} skill anyway (it will not work until the tool is there)?"):
         return True
-    print(f"skipped   {skill.name}: install `{missing[0]['command']}`, then run "
-          f"`skillkit install {skill.name}` again (or pass --yes)")
+    print(
+        f"skipped   {skill.name}: install `{missing[0]['command']}`, then run "
+        f"`skillkit install {skill.name}` again (or pass --yes)"
+    )
     return False
 
 
@@ -93,7 +95,10 @@ def cmd_install(args) -> int:
         if skill.name not in allowed:
             allowed[skill.name] = _requirements_met(skill, args)
         if allowed[skill.name]:
-            print(install.install(repo, skill, agent, dry_run=args.dry_run))
+            for line in install.install_all(repo, skill, agent, dry_run=args.dry_run):
+                print(line)
+    for line in install.port_lines(repo):
+        print(line)
     return 0
 
 
@@ -101,11 +106,47 @@ def cmd_status(args) -> int:
     repo = _repo(args)
     bad = 0
     for skill, agent in _pairs(repo, args):
-        st = install.state(skill, agent)
-        bad += not st.ok
-        note = f"  ({st.note})" if st.note else ""
-        print(f"{st.kind:<15}{skill.name} [{agent.name}] {st.path}{note}")
+        for st in install.states(skill, agent):
+            bad += not st.ok
+            note = f"  ({st.note})" if st.note else ""
+            print(f"{st.kind:<15}{st.label} [{agent.name}] {st.path}{note}")
+    for line in install.port_lines(repo):
+        print(line)
     return 1 if bad else 0
+
+
+def _facts(agent: str) -> str:
+    spec = config.KNOWN_AGENTS.get(agent)
+    if spec is None:
+        return (
+            f"unknown agent: find its skill directory and slash-command behaviour in its "
+            f"official docs first ({agent} is not in KNOWN_AGENTS)."
+        )
+    return "\n".join(
+        [
+            f"- home: {' or '.join(spec['home'])}",
+            f"- skills dir: {spec['skills_dir']}",
+            f"- docs: {spec['docs']}",
+            f"- note: {spec['note']}",
+        ]
+    )
+
+
+def cmd_port(args) -> int:
+    repo = _repo(args)
+    (skill,) = build.discover(repo, [args.skill])
+    if args.agent in skill.agents:
+        print(f"skillkit: {skill.name} already lists {args.agent}", file=sys.stderr)
+        return 2
+    text = (Path(__file__).parent / "templates" / "port.md").read_text(encoding="utf-8")
+    for key, value in (
+        ("{facts}", _facts(args.agent)),
+        ("{skill}", skill.name),
+        ("{agent}", args.agent),
+    ):
+        text = text.replace(key, value)
+    print(text, end="")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -128,14 +169,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("skills", nargs="*")
     p.add_argument("--agent", action="append", help="only this agent (repeatable)")
     p.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
-    p.add_argument("--yes", action="store_true",
-                   help="install even when a tool the skill needs is missing; never ask")
+    p.add_argument(
+        "--yes",
+        action="store_true",
+        help="install even when a tool the skill needs is missing; never ask",
+    )
     p.set_defaults(func=cmd_install)
 
     p = sub.add_parser("status", help="show what is installed where; exit 1 when anything is off")
     p.add_argument("skills", nargs="*")
     p.add_argument("--agent", action="append")
     p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("port", help="print the procedure to port a skill to another agent")
+    p.add_argument("skill")
+    p.add_argument("--agent", required=True, help="agent to port to (the one running this)")
+    p.set_defaults(func=cmd_port)
 
     args = parser.parse_args(argv)
     try:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skillkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Build agent skills from one source per skill and install them for each coding agent (Claude Code, agy)."
 readme = "README.md"
 license = "MIT"
@@ -22,6 +22,9 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B", "I"]
+
+[tool.setuptools.package-data]
+skillkit = ["templates/*.md"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

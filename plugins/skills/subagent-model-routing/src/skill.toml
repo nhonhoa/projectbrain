@@ -1,7 +1,8 @@
 # Single source of the skill. Edit here and in SKILL.md, then run `skillkit build`.
 name = "subagent-model-routing"
-version = "0.2.0"
+version = "0.3.0"
 agents = ["claude", "agy"]
+aliases = ["sam"]
 
 description = """
 Choose the model (haiku / sonnet / opus / fable) and effort for EVERY subagent before calling the
