@@ -412,6 +412,14 @@ For `agy`, copy `plugins/skills/herdr/agy/skills/herdr` into `~/.gemini/config/s
 clone run `skillkit install herdr`.
 Details: [plugins/skills/herdr/README.md](plugins/skills/herdr/README.md).
 
+## Alongside an agent memory server
+
+When the agent has [agentmemory](https://github.com/rohitg00/agentmemory) configured (Claude Code:
+MCP server or plugin; agy: `mcp_config.json`), the session-start hook adds one line that splits the
+work: decisions, business rules and gotchas of the project go in the wiki, which is versioned with
+the code and drift-checked; the memory server keeps session history and lessons that hold across
+projects. Without it, or without a wiki, nothing is added. Only config files are read.
+
 ## Design rules
 
 1. Knowledge outlives source code.

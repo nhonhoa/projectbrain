@@ -114,6 +114,10 @@ def session_start(config, payload: dict) -> int:
                 lines.append(f"Wiki topics: {topics}")
         except Exception:  # noqa: BLE001
             pass
+        from . import agentmemory
+
+        if agentmemory.configured(config.root, _is_agy(payload)):
+            lines.append(agentmemory.HINT)
     if _is_agy(payload):
         reply = (
             {"injectSteps": [{"systemMessage": {"systemMessage": "\n".join(lines)}}]}

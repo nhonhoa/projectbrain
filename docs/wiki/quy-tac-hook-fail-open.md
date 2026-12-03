@@ -40,5 +40,6 @@ hoặc cwd sai khiến không tìm thấy file runner. Khi đó agy vẫn từ c
 - thực thi bởi: [Hook tự chạy wiki sync](tinh-nang-hook-tu-sync-wiki.md)
 
 <!-- pbrain:refs -->
+- được trỏ tới bởi: [Chia việc giữa wiki và agentmemory, báo qua hook khi máy có agentmemory](quyet-dinh-chia-viec-voi-agentmemory.md) (phụ thuộc)
 - được trỏ tới bởi: [Drift đo theo nội dung code, không theo ngày commit](quy-tac-drift-theo-noi-dung.md) (xem thêm)
 <!-- /pbrain:refs -->
