@@ -1,6 +1,6 @@
 ---
 name: subagent-model-routing
-description: 'Choose the Model (flash_lite / flash / pro / inherit) for EVERY subagent before calling invoke_subagent (or swarm), instead of letting it inherit the most expensive model of the session. Use whenever you are about to spawn a subagent, run several subagents in parallel, hand bulk work to subagents (reading images, extraction, classification), or the user mentions token cost, rate limits, a cheaper model, or which model subagents use (Vietnamese: "tốn token", "bị limit", "dùng model rẻ hơn", "subagent dùng model nào").'
+description: 'Choose the Model (flash_lite / flash / pro / inherit) for EVERY subagent before calling invoke_subagent (or swarm), instead of letting it inherit the most expensive model of the session. Use whenever you are about to spawn a subagent, run several subagents in parallel, hand bulk work to subagents (reading images, extraction, classification), or the user mentions token cost, rate limits, a cheaper model, or which model subagents use (Vietnamese: "tốn token", "bị limit", "dùng model rẻ hơn", "subagent dùng model nào"). When the user invokes it by name (/subagent-model-routing) or asks to hand work to subagents, save the main context or run subagents in parallel ("giao cho sub", "tiết kiệm context", "chạy song song"), it also switches on delegate-first mode for the task.'
 ---
 
 # Choose Model per subagent (`agy`)
@@ -17,6 +17,25 @@ the explicit instruction to override the default `'inherit'`). Exceptions:
 - When running a `/swarm` session, check `swarm(action="models")` and pick a lighter model in
   `swarm(action="add", model=...)` for mechanical workers instead of leaving every worker on the
   coordinator's model.
+
+## Delegate-first mode
+
+On only when the user invoked this skill by name or asked, in this task, to hand work to subagents,
+save the main context or run subagents in parallel. When you load the skill yourself just before a
+spawn, skip this section and use step 1 of "Every spawn" as written.
+
+When on, it replaces the usual "when in doubt, do not spawn": the user is paying for a smaller main
+context and for speed.
+
+- The main session orchestrates: split the task, write briefs, review results, synthesize, decide.
+  Everything else that can be split off goes to subagents, with independent parts in parallel.
+- Do it yourself only when one of these holds, and say which in one line:
+  - about 3 tool calls or fewer, and the target is already known;
+  - it needs conversation context that a brief cannot carry (then `Model: "inherit"`);
+  - the steps are tightly chained, each depending on judgment about the previous result;
+  - checking the subagent's result would cost about as much as doing it.
+- Once work is delegated, do not also do it yourself; wait for the result.
+- Every spawn still follows the routing table and the steps below.
 
 ## Routing table (`invoke_subagent`)
 
@@ -64,8 +83,8 @@ Domain-specific numbers and thresholds belong in the project's own skill, not he
 
 ## Every spawn
 
-1. Is a subagent needed? A few commands: do it yourself. Unsure: do not spawn. Continuing an earlier
-   subagent's work: `send_message` with its `conversationId` instead of launching a new subagent.
+1. Is a subagent needed? In delegate-first mode, apply its rules above. Otherwise: a few commands,
+   do it yourself; unsure, do not spawn. Continuing an earlier subagent's work: `send_message` with its `conversationId` instead of launching a new subagent.
 2. Write a self-contained brief (goal, file boundaries, how to verify, report format). If it is vague,
    fix the brief rather than raising `Model`.
 3. Pick `Model` from the table and note the reason in one short line in `Prompt`.

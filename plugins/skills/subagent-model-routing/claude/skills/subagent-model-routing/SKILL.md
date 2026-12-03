@@ -1,6 +1,6 @@
 ---
 name: subagent-model-routing
-description: 'Choose the model (haiku / sonnet / opus / fable) and effort for EVERY subagent before calling the Agent tool, instead of letting it inherit the most expensive model of the session. Use whenever you are about to spawn an agent/subagent (Explore, Plan, general-purpose), run several agents in parallel, hand bulk work to subagents (reading images, extraction, classification), or the user mentions token cost, rate limits, a cheaper model, or which model subagents use (Vietnamese: "tốn token", "bị limit", "dùng model rẻ hơn", "subagent dùng model nào").'
+description: 'Choose the model (haiku / sonnet / opus / fable) and effort for EVERY subagent before calling the Agent tool, instead of letting it inherit the most expensive model of the session. Use whenever you are about to spawn an agent/subagent (Explore, Plan, general-purpose), run several agents in parallel, hand bulk work to subagents (reading images, extraction, classification), or the user mentions token cost, rate limits, a cheaper model, or which model subagents use (Vietnamese: "tốn token", "bị limit", "dùng model rẻ hơn", "subagent dùng model nào"). When the user invokes it by name (/subagent-model-routing) or asks to hand work to subagents, save the main context or run agents in parallel ("giao cho sub", "tiết kiệm context", "chạy song song"), it also switches on delegate-first mode for the task.'
 ---
 
 # Choose model and effort per subagent
@@ -15,6 +15,26 @@ request to set `effort`). Exceptions:
 - Agents that declare `model`/`effort` in their frontmatter (`.claude/agents/*.md`): pass neither,
   since the `model` parameter overrides frontmatter.
 - The user or a project skill names a model for that kind of work: follow that.
+
+## Delegate-first mode
+
+On only when the user invoked this skill by name or asked, in this task, to hand work to subagents,
+save the main context or run agents in parallel. When you load the skill yourself just before a
+spawn, skip this section and use step 1 of "Every spawn" as written.
+
+When on, it replaces the usual "when in doubt, do not spawn": the user is paying for a smaller main
+context and for speed.
+
+- The main session orchestrates: split the task, write briefs, review results, synthesize, decide.
+  Everything else that can be split off goes to subagents, with independent parts in parallel.
+- Do it yourself only when one of these holds, and say which in one line:
+  - about 3 tool calls or fewer, and the target is already known;
+  - it needs conversation context that a brief cannot carry (then prefer `fork` over doing it
+    inline if it is large);
+  - the steps are tightly chained, each depending on judgment about the previous result;
+  - checking the subagent's result would cost about as much as doing it.
+- Once work is delegated, do not also do it yourself; wait for the result.
+- Every spawn still follows the routing table and the steps below.
 
 ## Routing table
 
@@ -72,8 +92,9 @@ Domain-specific numbers and thresholds belong in the project's own skill, not he
 
 ## Every spawn
 
-1. Is an agent needed? A few commands: do it yourself. Unsure: do not spawn. Continuing an earlier
-   agent's work: `SendMessage` instead of a new agent.
+1. Is an agent needed? In delegate-first mode, apply its rules above. Otherwise: a few commands, do
+   it yourself; unsure, do not spawn. Continuing an earlier agent's work: `SendMessage` instead of a
+   new agent.
 2. Write a self-contained brief (goal, file boundaries, how to verify, report format). If it is vague,
    fix the brief rather than raising the model.
 3. Pick model + effort from the table; note the reason in one line in `description` or the prompt.
