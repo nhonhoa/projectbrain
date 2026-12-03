@@ -1,3 +1,5 @@
+import pytest
+
 from skillkit import build, install
 from skillkit.cli import main
 
@@ -74,3 +76,46 @@ def test_cli_install_refuses_unbuilt_outputs(repo, capsys):
     assert main(["--root", root, "install"]) == 0
     assert main(["--root", root, "status"]) == 0
     assert "linked" in capsys.readouterr().out
+
+
+def _require(repo, command):
+    spec = repo.skills_dir / "demo" / "src" / "skill.toml"
+    spec.write_text(
+        spec.read_text(encoding="utf-8")
+        + f'\n[[requires]]\ncommand = "{command}"\ninstall = "https://example.invalid"\n',
+        encoding="utf-8",
+    )
+
+
+def test_missing_requirement_skips_install_without_a_terminal(repo, capsys, monkeypatch):
+    _require(repo, "no-such-command-skillkit")
+    (skill,) = build.discover(repo)
+    build.write(repo, skill)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
+    assert main(["--root", str(repo.root), "install"]) == 0
+    out = capsys.readouterr().out
+    assert "needs `no-such-command-skillkit`" in out and "https://example.invalid" in out
+    assert "skipped" in out
+    assert install.state(skill, repo.agents["claude"]).kind == "missing"
+
+    assert main(["--root", str(repo.root), "install", "--yes"]) == 0
+    assert install.state(skill, repo.agents["claude"]).kind == "linked"
+
+
+def test_missing_requirement_asks(repo, monkeypatch):
+    _require(repo, "no-such-command-skillkit")
+    (skill,) = build.discover(repo)
+    build.write(repo, skill)
+    asked = []
+    monkeypatch.setattr("skillkit.cli._ask", lambda q: asked.append(q) or True)
+    assert main(["--root", str(repo.root), "install", "--agent", "agy"]) == 0
+    assert asked and install.state(skill, repo.agents["agy"]).kind == "copy"
+
+
+def test_present_requirement_installs_silently(repo, monkeypatch):
+    _require(repo, "python")
+    (skill,) = build.discover(repo)
+    build.write(repo, skill)
+    monkeypatch.setattr("skillkit.cli._ask", lambda q: pytest.fail("asked"))
+    assert main(["--root", str(repo.root), "install"]) == 0
+    assert install.state(skill, repo.agents["agy"]).kind == "copy"

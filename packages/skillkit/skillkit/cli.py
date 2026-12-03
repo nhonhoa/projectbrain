@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 from pathlib import Path
 
@@ -48,6 +49,37 @@ def _pairs(repo, args):
             yield skill, repo.agents[name]
 
 
+def missing_requirements(skill, which=shutil.which) -> list[dict]:
+    """The ``[[requires]]`` entries of skill.toml whose command is not on PATH."""
+    return [r for r in skill.spec.get("requires", []) if which(r["command"]) is None]
+
+
+def _ask(question: str) -> bool:
+    if not sys.stdin.isatty():
+        return False
+    try:
+        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def _requirements_met(skill, args) -> bool:
+    """Missing tool: say how to get it, then ask whether to install the skill anyway."""
+    missing = missing_requirements(skill)
+    if not missing:
+        return True
+    for req in missing:
+        how = f": {req['install']}" if req.get("install") else ""
+        print(f"skill {skill.name} needs `{req['command']}`, not installed on this machine{how}")
+    if args.yes or args.dry_run:
+        return True
+    if _ask(f"Install the {skill.name} skill anyway (it will not work until the tool is there)?"):
+        return True
+    print(f"skipped   {skill.name}: install `{missing[0]['command']}`, then run "
+          f"`skillkit install {skill.name}` again (or pass --yes)")
+    return False
+
+
 def cmd_install(args) -> int:
     repo = _repo(args)
     stale = [p for s in build.discover(repo, args.skills) for p in build.diff(repo, s)]
@@ -56,8 +88,12 @@ def cmd_install(args) -> int:
             print(line)
         print("skillkit install: run `skillkit build` first")
         return 1
+    allowed: dict[str, bool] = {}
     for skill, agent in _pairs(repo, args):
-        print(install.install(repo, skill, agent, dry_run=args.dry_run))
+        if skill.name not in allowed:
+            allowed[skill.name] = _requirements_met(skill, args)
+        if allowed[skill.name]:
+            print(install.install(repo, skill, agent, dry_run=args.dry_run))
     return 0
 
 
@@ -92,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("skills", nargs="*")
     p.add_argument("--agent", action="append", help="only this agent (repeatable)")
     p.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
+    p.add_argument("--yes", action="store_true",
+                   help="install even when a tool the skill needs is missing; never ask")
     p.set_defaults(func=cmd_install)
 
     p = sub.add_parser("status", help="show what is installed where; exit 1 when anything is off")
