@@ -1,0 +1,35 @@
+# Single source of the skill. Edit here and in SKILL.md, then run `skillkit build`.
+name = "subagent-model-routing"
+version = "0.2.0"
+agents = ["claude", "agy"]
+
+description = """
+Choose the model (haiku / sonnet / opus / fable) and effort for EVERY subagent before calling the
+Agent tool, instead of letting it inherit the most expensive model of the session. Use whenever you
+are about to spawn an agent/subagent (Explore, Plan, general-purpose), run several agents in
+parallel, hand bulk work to subagents (reading images, extraction, classification), or the user
+mentions token cost, rate limits, a cheaper model, or which model subagents use (Vietnamese: "tốn
+token", "bị limit", "dùng model rẻ hơn", "subagent dùng model nào"). When the user invokes it by
+name (/subagent-model-routing) or asks to hand work to subagents, save the main context or run
+agents in parallel ("giao cho sub", "tiết kiệm context", "chạy song song"), it also switches on
+delegate-first mode for the task.
+"""
+
+[description_by_agent]
+agy = """
+Choose the Model (flash_lite / flash / pro / inherit) for EVERY subagent before calling
+invoke_subagent (or swarm), instead of letting it inherit the most expensive model of the session.
+Use whenever you are about to spawn a subagent, run several subagents in parallel, hand bulk work
+to subagents (reading images, extraction, classification), or the user mentions token cost, rate
+limits, a cheaper model, or which model subagents use (Vietnamese: "tốn token", "bị limit", "dùng
+model rẻ hơn", "subagent dùng model nào"). When the user invokes it by name
+(/subagent-model-routing) or asks to hand work to subagents, save the main context or run
+subagents in parallel ("giao cho sub", "tiết kiệm context", "chạy song song"), it also switches on
+delegate-first mode for the task.
+"""
+
+[plugin]
+description = "Pick the right model and effort for every subagent instead of inheriting the session's most expensive one."
+author = { name = "nhonhoa" }
+license = "MIT"
+keywords = ["subagent", "model", "cost", "haiku", "sonnet", "opus"]

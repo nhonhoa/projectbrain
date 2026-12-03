@@ -1,0 +1,111 @@
+"""skillkit command line: build, check, install, status."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from skillkit import __version__, build, config, install
+
+
+def _repo(args) -> config.Repo:
+    return config.load(Path(args.root).resolve() if args.root else None)
+
+
+def cmd_build(args) -> int:
+    repo = _repo(args)
+    for skill in build.discover(repo, args.skills):
+        changed = build.write(repo, skill)
+        for path in changed:
+            print(f"wrote     {path}")
+        for line in install.refresh_copies(repo, skill):
+            print(line)
+        if not changed:
+            print(f"ok        {skill.name}: up to date")
+    return 0
+
+
+def cmd_check(args) -> int:
+    repo = _repo(args)
+    problems = []
+    for skill in build.discover(repo, args.skills):
+        problems += build.diff(repo, skill)
+    for line in problems:
+        print(line)
+    if problems:
+        print("skillkit check: built skills differ from their source; run `skillkit build`")
+        return 1
+    print("skillkit check: ok")
+    return 0
+
+
+def _pairs(repo, args):
+    for skill in build.discover(repo, args.skills):
+        for name in skill.agents:
+            if args.agent and name not in args.agent:
+                continue
+            yield skill, repo.agents[name]
+
+
+def cmd_install(args) -> int:
+    repo = _repo(args)
+    stale = [p for s in build.discover(repo, args.skills) for p in build.diff(repo, s)]
+    if stale:
+        for line in stale:
+            print(line)
+        print("skillkit install: run `skillkit build` first")
+        return 1
+    for skill, agent in _pairs(repo, args):
+        print(install.install(repo, skill, agent, dry_run=args.dry_run))
+    return 0
+
+
+def cmd_status(args) -> int:
+    repo = _repo(args)
+    bad = 0
+    for skill, agent in _pairs(repo, args):
+        st = install.state(skill, agent)
+        bad += not st.ok
+        note = f"  ({st.note})" if st.note else ""
+        print(f"{st.kind:<15}{skill.name} [{agent.name}] {st.path}{note}")
+    return 1 if bad else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="skillkit", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"skillkit {__version__}")
+    parser.add_argument("--root", help="repository root (default: nearest skillkit.toml)")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser(
+        "build", help="render every agent's copy from src/; refresh installed copies"
+    )
+    p.add_argument("skills", nargs="*")
+    p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser("check", help="fail when a built copy differs from its source")
+    p.add_argument("skills", nargs="*")
+    p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("install", help="link or copy built skills into each agent's skill folder")
+    p.add_argument("skills", nargs="*")
+    p.add_argument("--agent", action="append", help="only this agent (repeatable)")
+    p.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
+    p.set_defaults(func=cmd_install)
+
+    p = sub.add_parser("status", help="show what is installed where; exit 1 when anything is off")
+    p.add_argument("skills", nargs="*")
+    p.add_argument("--agent", action="append")
+    p.set_defaults(func=cmd_status)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except (config.ConfigError, build.BuildError) as exc:
+        print(f"skillkit: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

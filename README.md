@@ -308,6 +308,16 @@ A knowledge repo is an ordinary pbrain project: `pbrain.toml`, a wiki, optionall
 catalog. Projects list it under `extends`. `pbrain reuse` shows the project's own results
 first, then the shared ones. Keep it in a private repository if it describes private systems.
 
+## Agent skills and `skillkit`
+
+Skills under `plugins/skills/` are written once in `plugins/skills/<skill>/src/` and generated per
+agent (Claude Code, `agy`) by [skillkit](packages/skillkit/README.md), a separate tool next to
+`pbrain` (neither imports the other). Shared text is written once; what differs per agent sits in
+`<!-- agent: ... -->` blocks. The generated folders are committed, so the install commands below
+work without skillkit; with a clone, `skillkit install` links or copies them for every agent and
+`skillkit build` keeps installed copies current. Tests fail when a generated folder differs from
+its source.
+
 ## Agent skills (`subagent-model-routing`)
 
 This repository also publishes `subagent-model-routing` under `plugins/skills/subagent-model-routing/`:
@@ -336,8 +346,7 @@ mkdir -p ~/.gemini/config/skills
 cp -r plugins/skills/subagent-model-routing/agy/skills/subagent-model-routing ~/.gemini/config/skills/
 ```
 
-With a clone of this repository, link instead of copying so one copy serves every agent (see the
-skill README).
+With a clone of this repository: `skillkit install subagent-model-routing`.
 Details: [plugins/skills/subagent-model-routing/README.md](plugins/skills/subagent-model-routing/README.md).
 
 ## Agent skills (`herdr`)
@@ -353,7 +362,8 @@ Claude Code and `agy`.
 /plugin install herdr@projectbrain
 ```
 
-For `agy`, copy `plugins/skills/herdr/claude/skills/herdr` into `~/.gemini/config/skills/`.
+For `agy`, copy `plugins/skills/herdr/agy/skills/herdr` into `~/.gemini/config/skills/`, or with a
+clone run `skillkit install herdr`.
 Details: [plugins/skills/herdr/README.md](plugins/skills/herdr/README.md).
 
 ## Design rules
@@ -371,6 +381,7 @@ Details: [plugins/skills/herdr/README.md](plugins/skills/herdr/README.md).
 ```
 pip install -e . pytest ruff
 pytest
+(cd packages/skillkit && pytest)
 ruff check .
 ```
 

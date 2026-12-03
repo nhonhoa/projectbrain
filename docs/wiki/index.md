@@ -9,6 +9,7 @@
 - **Hook và tự động hoá** (3) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
 - **Behavior case** (1) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
+- **Skill cho agent** (3) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
 
@@ -62,3 +63,17 @@
 ### Quy tắc
 
 - [Trang review chỉ chạy cục bộ và không bao giờ push](quy-tac-trang-review-chi-cuc-bo.md) - Máy chủ review kiểm Host, Origin, token cho mọi thao tác ghi; chỉ commit thư mục wiki. `bao-mat`
+
+## Skill cho agent
+
+### Quy tắc
+
+- [Skill có một nguồn duy nhất, sinh bản theo agent](quy-tac-skill-nguon-duy-nhat.md) - Phần dùng chung viết một lần trong src/, phần khác nhau đặt trong khối agent; bản sinh không sửa tay. `skillkit` `ssot`
+
+### Quyết định
+
+- [Cài skill bằng skillkit, một tool độc lập với pbrain](quyet-dinh-skillkit-doc-lap-voi-pbrain.md) - Việc sinh và cài skill cho agent do skillkit làm; pbrain và skillkit không import nhau. `skillkit` `cai-dat`
+
+### Gotcha
+
+- [agy không nạp skill qua junction](gotcha-agy-khong-nap-junction.md) - Trên Windows agy bỏ qua thư mục skill là junction, nên skillkit cài cho agy bằng bản chép. `agy` `windows` `junction` *(inferred)*

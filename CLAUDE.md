@@ -30,3 +30,7 @@ Managed by `pbrain init`; edit outside the markers.
 
 Wiki viết tiếng Việt, tên file ASCII không dấu, bốn mục: Ý định, Thực tế, Chỗ lệch, Liên quan.
 Repo công khai: không nêu dự án, dữ liệu hay hệ thống riêng. Trước khi xong việc chạy `pbrain check`.
+
+Skill trong `plugins/skills/`: chỉ sửa `plugins/skills/<skill>/src/`, rồi chạy
+`PYTHONPATH=packages/skillkit python -m skillkit build` (thư mục `claude/`, `agy/` là bản sinh, không sửa
+tay). Quy tắc: `docs/wiki/quy-tac-skill-nguon-duy-nhat.md`.

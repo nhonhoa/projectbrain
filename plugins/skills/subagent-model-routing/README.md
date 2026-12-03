@@ -3,7 +3,8 @@
 Skills that pick a model for each subagent by task so subagents do not inherit the most expensive
 model of your session. Independent of `pbrain`: neither needs the other; install only when needed.
 
-Layout:
+Layout: edit only `src/` (one source for both agents; see
+[skillkit](../../../packages/skillkit/README.md)), then run `skillkit build`. Generated:
 
 - `claude/` — Claude Code plugin (`Agent`, `SendMessage`, `model`: `haiku`/`sonnet`/`opus`/`fable`, `effort`)
 - `agy/` — Antigravity (`agy`) skill (`invoke_subagent`, `send_message`, `Model`: `flash_lite`/`flash`/`pro`/`inherit`, `Workspace`)
@@ -19,25 +20,12 @@ In Claude Code:
 
 Or copy `claude/skills/subagent-model-routing/` into `~/.claude/skills/`.
 
-### Keep one copy: link instead of copying
+### Keep one copy: install with skillkit
 
-If you keep a clone of this repository, link the installed skill to it so an edit or `git pull`
-reaches every agent at once and no stale copy is left behind:
-
-```powershell
-# Windows (PowerShell), from the repository root; the target must be on a local drive
-New-Item -ItemType Junction -Path "$HOME\.claude\skills\subagent-model-routing" -Target "$PWD\plugins\skills\subagent-model-routing\claude\skills\subagent-model-routing"
-New-Item -ItemType Junction -Path "$HOME\.gemini\config\skills\subagent-model-routing" -Target "$PWD\plugins\skills\subagent-model-routing\agy\skills\subagent-model-routing"
-```
-
-```bash
-# macOS / Linux, from the repository root
-ln -s "$PWD/plugins/skills/subagent-model-routing/claude/skills/subagent-model-routing" ~/.claude/skills/
-ln -s "$PWD/plugins/skills/subagent-model-routing/agy/skills/subagent-model-routing" ~/.gemini/config/skills/
-```
-
-Remove an existing copied folder first. Do not also install the plugin, or Claude Code sees two
-copies.
+With a clone of this repository, install with [skillkit](../../../packages/skillkit/README.md)
+instead of copying: `skillkit install subagent-model-routing` links the Claude Code skill to the
+clone and gives `agy` a copy that every `skillkit build` refreshes. Do not also install the plugin,
+or Claude Code sees two copies.
 
 ### Recommended: make it apply to every spawn
 

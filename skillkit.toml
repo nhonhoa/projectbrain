@@ -1,0 +1,3 @@
+# skillkit: builds the agent skills under skills_dir from one source each.
+# See packages/skillkit/README.md.
+skills_dir = "plugins/skills"

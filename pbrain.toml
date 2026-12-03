@@ -22,3 +22,4 @@ wiki = { title = "Wiki và đồ thị liên kết", summary = "front matter, in
 hooks = { title = "Hook và tự động hoá", summary = "hook của Claude Code và agy: khi nào chạy, được phép chặn gì" }
 cases = { title = "Behavior case", summary = "cặp vào/ra của hàm thuần, ghi lại hay quyết định" }
 review = { title = "Trang review", summary = "trang web cục bộ cho người duyệt tri thức" }
+skills = { title = "Skill cho agent", summary = "skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit" }
