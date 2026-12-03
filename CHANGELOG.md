@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-03
+
+### Added
+
+- Onboarding slims agent rule files (CLAUDE.md, AGENTS.md, GEMINI.md and their `@imports`): sections not needed on most tasks move to the wiki, `docs/specs/`, a nested rule file or `docs/`, and the rule file keeps a generated `pbrain:moved` block of when-to-read links, so agents without pbrain still find the moved knowledge. `pbrain onboard rules` shows the diff; `--write` applies it with a backup.
+- `pbrain check` reports broken links in a `pbrain:moved` block (error) and rule files over `[rules] max_tokens` (warning, default 2500).
+- New `[rules]` table in `pbrain.toml` (`max_tokens`).
+
 ## [0.8.0] - 2026-12-03
 
 ### Added
@@ -127,7 +135,8 @@ Version 0.5.0 was never tagged; its changes are included here.
 
 - Initial release: wiki lint, behavior cases, reuse index and guard, hooks, `pbrain check`, `pbrain init`, and `extends`.
 
-[Unreleased]: https://github.com/nhonhoa/projectbrain/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/nhonhoa/projectbrain/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/nhonhoa/projectbrain/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nhonhoa/projectbrain/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/nhonhoa/projectbrain/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/nhonhoa/projectbrain/compare/v0.4.2...v0.6.0

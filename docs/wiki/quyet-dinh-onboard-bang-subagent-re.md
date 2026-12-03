@@ -11,7 +11,7 @@ covers:
   - src/pbrain/onboard.py::verify_file
   - src/pbrain/templates/onboard/guide.md
 verified: 2026-12-03
-verified_hash: 572ac7bbe5d241c5
+verified_hash: 9f66e9727877f5a7
 ---
 ## Ý định
 Chủ dự án yêu cầu: khi cài pbrain lần đầu vào một dự án đã có docs và code, cần có cách quét để tạo
@@ -48,7 +48,9 @@ sẵn có không, khi dự án có tài liệu và wiki còn trống. Mặc đ�
 chạy wizard. `init` không đọc tài liệu được nên chỉ lập kế hoạch và tạo file đánh dấu
 `.pbrain/onboard/pending`. Hook session-start nhắc agent đề xuất onboarding cho tới khi có
 `pbrain onboard done`. File quy tắc của agent (CLAUDE.md, AGENTS.md, GEMINI.md) không được tính là
-nguồn: agent đã đọc chúng ở mọi phiên, và `init` cũng ghi vào chúng.
+nguồn tài liệu: agent đã đọc chúng ở mọi phiên, và `init` cũng ghi vào chúng. Khi file quy tắc vượt
+ngân sách token, nó có batch riêng để giảm tải, theo
+[quyết định giảm tải file quy tắc](quyet-dinh-giam-tai-file-quy-tac-agent.md).
 
 ## Chỗ lệch
 Ước lượng token chỉ là số ký tự chia 4, đủ để chia batch nhưng không dùng để tính tiền chính xác.

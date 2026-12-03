@@ -11,7 +11,7 @@ Work split by cost (use the column of the agent you are):
 | Step | Who | Claude Code (`Agent`: model / effort) | Antigravity (`invoke_subagent`: `Model`) |
 |---|---|---|---|
 | Plan, verify, status | `pbrain onboard ...` (plain code) | none | none |
-| Extract candidates from one batch | one subagent per batch, in parallel | `haiku` / low | `flash_lite` |
+| Extract candidates from one batch (`doc`, `notes` or `rules`) | one subagent per batch, in parallel | `haiku` / low | `flash_lite` |
 | Re-read a batch that failed verify | one subagent | `sonnet` / medium | `flash` |
 | Write the pages of one topic | one subagent per topic | `sonnet` / medium | `flash`, `Workspace: "share"` |
 | Review doubtful items, only if the user agrees | one subagent | `opus` / medium | `pro` |
@@ -33,11 +33,14 @@ If the session-start message said onboarding is pending, `pbrain init` already p
 from `pbrain onboard status`, and plan again only if the documents changed since. Otherwise run
 `pbrain onboard plan` (`--budget 20000` for smaller batches). The plan
 (`.pbrain/onboard/plan.json`) holds batches of documents (`doc`) and of code files whose comments
-give a reason (`notes`), the wiki language (`lang`), and the existing pages and topics. Agent rule
-files, duplicates and the wiki itself are left out.
+give a reason (`notes`), the wiki language (`lang`), and the existing pages and topics. Duplicates
+and the wiki itself are left out. Agent rule files (CLAUDE.md, AGENTS.md, GEMINI.md) are never
+documents; they are loaded whole into every session, so one over the `[rules].max_tokens` budget
+(default 2,500, imports with `@path` counted) gets a `rules` batch of its own (see step 3b).
 
-Tell the user in a few lines: sources, rough tokens, batches, models, and that nothing is written
-to the wiki before step 5. Wait for a go-ahead when the total is above about 200K tokens.
+Tell the user in a few lines: sources, rough tokens, batches, the tokens of each rule file against
+its budget, models, and that nothing is written to the wiki before step 5 and no rule file changes
+before step 3b is approved. Wait for a go-ahead when the total is above about 200K tokens.
 
 ## 2. Extract (cheap, parallel)
 
@@ -56,6 +59,28 @@ accents and line breaks ignored).
   list them for the user. Do not loop.
 - Doubts (`confidence: low` or a `doubt` field): keep them for step 6.
 
+## 3b. Slim the rule files (`rules` batches)
+
+A `rules` batch lists the sections of one over-budget rule file (and of its imports that are over
+half the budget). `pbrain onboard brief <batch id>` gives the subagent's prompt (same cheap tier as
+extraction): it classifies EVERY section as `keep` (the default when unsure: safety rules,
+"never do X", build/test commands, repo conventions), `wiki`, `spec`, `nested`, `procedure` or
+`drop`, with a `when` line saying when an agent must read it. `pbrain onboard verify` checks them
+(a section must not be skipped). Then:
+
+- `wiki` items: the page writers of step 5 fill each candidate's `target` with the page path they
+  wrote (edit the candidates jsonl), and the page lists the rule file under `sources:` (or
+  contains the candidate's `quote`).
+- Run `pbrain onboard rules`: a dry run that prints the diff of every file it would change.
+  `spec`, `nested` and `procedure` text is moved word for word; low-confidence items stay.
+- Show the user the diff and list every `drop` with its reason. Only after they agree:
+  `pbrain onboard rules --write --approve-drop <id> ...` (originals are saved in
+  `.pbrain/onboard/backup/`). Changed rule file since the plan: plan again.
+
+What moves out is not lost: the rule file keeps a generated "Read when relevant" block of links,
+each with its `when`, so an agent that never runs pbrain still finds and follows the moved
+knowledge. `pbrain check` reports a link of that block that no longer exists.
+
 ## 4. Topics (main session)
 
 Read the candidate titles and `topic` suggestions only. Propose a short topic list: reuse declared
@@ -73,6 +98,9 @@ Give each subagent its topic's candidates, SCHEMA.md's rules and these instructi
 - Every claim comes from a candidate; no new facts. Contradictions between sources, or between a
   source and the code, go under the gaps section, naming both sides.
 - Existing pages: only add a `sources` line or a gap; never edit a decision page.
+- Candidates that came from a `rules` batch (`action: wiki`): the page lists the rule file under
+  `sources:` and keeps every instruction of the section (translated if the wiki language differs);
+  set the candidate's `target` to the page path (edit the candidates jsonl).
 - Write only its own page files, run `pbrain wiki sync`, fix what the hook reports.
 
 ## 6. Doubtful items: ask the user

@@ -5,7 +5,7 @@
 ## Chủ đề
 
 - **Nguyên tắc thiết kế** (4) - pbrain được làm gì, không được làm gì, và viết tri thức ra sao
-- **Wiki và đồ thị liên kết** (6) - front matter, index theo chủ đề, khối ref, drift
+- **Wiki và đồ thị liên kết** (7) - front matter, index theo chủ đề, khối ref, drift
 - **Hook và tự động hoá** (4) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
 - **Behavior case** (1) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
@@ -33,6 +33,7 @@
 
 ### Quyết định
 
+- [Giảm tải file quy tắc của agent khi onboard, để lại khối link đọc khi cần](quyet-dinh-giam-tai-file-quy-tac-agent.md) - Onboard đo CLAUDE.md, AGENTS.md, GEMINI.md; mục không cần cho mọi task được chuyển ra wiki hoặc file riêng, file quy tắc giữ khối link kèm điều kiện đọc. `onboard` `token` `claude-md`
 - [Index sinh từ front matter, chủ đề khai trước](quyet-dinh-index-sinh-tu-front-matter.md) - index.md sinh toàn bộ theo chủ đề rồi loại trang; chủ đề phải khai trong pbrain.toml. `index` `chu-de`
 - [Onboarding dự án có sẵn bằng subagent rẻ, kiểm bằng trích dẫn nguyên văn](quyet-dinh-onboard-bang-subagent-re.md) - pbrain chỉ lập kế hoạch và kiểm tra; subagent rẻ trích ứng viên kèm câu trích, câu trích phải có thật trong nguồn. `onboard` `subagent`
 
