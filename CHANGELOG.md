@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-03
+
+### Added
+
+- Skill aliases (skillkit 0.2.0): `aliases = ["sam"]` in a skill's `skill.toml` builds a small forwarding skill per agent, installed by `skillkit install` and shipped in the Claude Code plugin. On Claude Code it sets `disable-model-invocation`, so it costs no context. `subagent-model-routing` 0.3.0 gets `/sam`.
+- Porting skills to new coding agents: skillkit knows Codex, Copilot CLI, OpenCode and Grok Build (detection only). `skillkit status` and `skillkit install` print a `port` line when one is installed without a build, and `skillkit port <skill> --agent <name>` prints the procedure the agent follows to port, test and share the skill.
+- `AGENTS.md` at the repository root for agents that do not read `CLAUDE.md`.
+
 ## [0.9.0] - 2026-12-03
 
 ### Added
@@ -135,7 +143,8 @@ Version 0.5.0 was never tagged; its changes are included here.
 
 - Initial release: wiki lint, behavior cases, reuse index and guard, hooks, `pbrain check`, `pbrain init`, and `extends`.
 
-[Unreleased]: https://github.com/nhonhoa/projectbrain/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/nhonhoa/projectbrain/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/nhonhoa/projectbrain/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/nhonhoa/projectbrain/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nhonhoa/projectbrain/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/nhonhoa/projectbrain/compare/v0.6.0...v0.7.0
