@@ -11,7 +11,7 @@ covers:
   - src/pbrain/hooks.py::stop
   - src/pbrain/review.py::run_action
 verified: 2026-12-03
-verified_hash: 5a9ed77dc1b2d5ee
+verified_hash: 8ddb6f6269f4f54e
 ---
 ## Ý định
 Chủ dự án yêu cầu: khi wiki thay đổi thì index và các ref liên quan phải được cập nhật tự động bằng
@@ -30,7 +30,7 @@ xem trang gotcha liên kết bên dưới.
 
 ## Liên quan
 - phụ thuộc: [Tool chỉ ghi phần dẫn xuất, không ghi tri thức](quyet-dinh-tool-chi-ghi-phan-dan-xuat.md)
-- xem thêm: [Hook sau tool của agy chưa báo lại cho agent](gotcha-hook-agy-sau-tool.md)
+- xem thêm: [Hook của agy: báo lại qua overwriteResult, và cwd không đáng tin](gotcha-hook-agy-sau-tool.md)
 
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Hook luôn fail-open](quy-tac-hook-fail-open.md) (thực thi bởi)

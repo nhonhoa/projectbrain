@@ -1,0 +1,99 @@
+# pbrain onboarding: seed the wiki of an existing project
+
+Printed by `pbrain onboard guide`, so it costs nothing until it is needed. Follow it step by step.
+
+Goal: turn what the project's documents and code comments already say (business rules, decisions
+and their reasons, gotchas) into wiki pages, cheaply and with every claim traceable to a source.
+The wiki holds what the code does not show: do not write pages that restate the code.
+
+Work split by cost (use the column of the agent you are):
+
+| Step | Who | Claude Code (`Agent`: model / effort) | Antigravity (`invoke_subagent`: `Model`) |
+|---|---|---|---|
+| Plan, verify, status | `pbrain onboard ...` (plain code) | none | none |
+| Extract candidates from one batch | one subagent per batch, in parallel | `haiku` / low | `flash_lite` |
+| Re-read a batch that failed verify | one subagent | `sonnet` / medium | `flash` |
+| Write the pages of one topic | one subagent per topic | `sonnet` / medium | `flash`, `Workspace: "share"` |
+| Review doubtful items, only if the user agrees | one subagent | `opus` / medium | `pro` |
+| Decide topics, talk to the user, final check | main session | (session) | (session) |
+
+If a model-routing skill is installed, this table is its application here.
+
+## 0. Preconditions
+
+- `pbrain.toml` and the wiki skeleton exist (`pbrain init`).
+- Read `<wiki>/SCHEMA.md` and the project's agent rules (CLAUDE.md / AGENTS.md / GEMINI.md): they
+  fix the page language, the headings and the conventions.
+- Documents are sent to a cloud model. If the project's rules say nothing about that, ask the user
+  before step 2.
+
+## 1. Plan
+
+If the session-start message said onboarding is pending, `pbrain init` already planned it: start
+from `pbrain onboard status`, and plan again only if the documents changed since. Otherwise run
+`pbrain onboard plan` (`--budget 20000` for smaller batches). The plan
+(`.pbrain/onboard/plan.json`) holds batches of documents (`doc`) and of code files whose comments
+give a reason (`notes`), the wiki language (`lang`), and the existing pages and topics. Agent rule
+files, duplicates and the wiki itself are left out.
+
+Tell the user in a few lines: sources, rough tokens, batches, models, and that nothing is written
+to the wiki before step 5. Wait for a go-ahead when the total is above about 200K tokens.
+
+## 2. Extract (cheap, parallel)
+
+For each batch still `todo` in `pbrain onboard status`, run `pbrain onboard brief <batch id>`: it
+prints the subagent's complete prompt (sources, topics, wiki language, output file already filled
+in). Pass it verbatim, prefixed with one line naming the model and why. Up to 5 subagents at a
+time. Each writes only `.pbrain/onboard/candidates/<batch id>.jsonl` and reports one line.
+
+## 3. Verify
+
+Run `pbrain onboard verify`: fields, values, and every `quote` must occur in its `source` (case,
+accents and line breaks ignored).
+
+- Errors: give the failing batch to one stronger subagent (see the table) with the same brief plus
+  the error lines; it rewrites that batch file (delete the bad file first). Rerun verify. Still failing: drop those lines and
+  list them for the user. Do not loop.
+- Doubts (`confidence: low` or a `doubt` field): keep them for step 6.
+
+## 4. Topics (main session)
+
+Read the candidate titles and `topic` suggestions only. Propose a short topic list: reuse declared
+topics, merge near-duplicates, about 5 to 12 for a normal project. After the user agrees, declare
+them under `[wiki.topics]` in `pbrain.toml` (`slug = { title = "...", summary = "..." }`).
+
+## 5. Write pages (one subagent per topic)
+
+Give each subagent its topic's candidates, SCHEMA.md's rules and these instructions:
+
+- Merge candidates that say the same thing; one page per rule, decision or gotcha, under 80 lines.
+- Front matter: `topic`, `summary`, `type` from the candidate `kind`, `status: active`,
+  `trust: inferred` (`agreed` only for claims from a document the user called an approved spec),
+  `sources:` the source paths, `covers:` only functions the source names, `verified:` today.
+- Every claim comes from a candidate; no new facts. Contradictions between sources, or between a
+  source and the code, go under the gaps section, naming both sides.
+- Existing pages: only add a `sources` line or a gap; never edit a decision page.
+- Write only its own page files, run `pbrain wiki sync`, fix what the hook reports.
+
+## 6. Doubtful items: ask the user
+
+Collect the doubts and the gaps the writers recorded. None: skip. Otherwise show the count and the
+first titles, and ask which way to go:
+
+1. **Stronger model review** (see the table): it reads each item with its source and the code it
+   is about, and returns keep / fix (corrected text) / drop with a reason. Say it costs more than
+   the extraction. Apply the answers; results stay `trust: inferred`.
+2. **The user reviews by hand**: write each item as a `## <title>` section (claim, source, quote,
+   why doubtful) in `<wiki>/_inbox/onboard-doubts.md`; the review page (`pbrain review`) lists them
+   to file, merge or discard.
+3. **Leave them** in `.pbrain/onboard/candidates/`; nothing goes into the wiki.
+
+## 7. Finish
+
+- `pbrain wiki sync`, then `pbrain check`: fix every error. Confirm a page only after reading it
+  against the code (`pbrain wiki confirm <page>`).
+- Add to `<wiki>/log.md`: `## [YYYY-MM-DD] ingest | onboarding: N pages from M sources`.
+- `pbrain onboard done` (also when the user decides not to onboard): stops the session-start
+  reminder.
+- Report: pages per topic, items dropped, doubts and where they went, models used. Do not commit
+  unless the user asks. `.pbrain/onboard/` is git-ignored; delete it when the drafts are not needed.

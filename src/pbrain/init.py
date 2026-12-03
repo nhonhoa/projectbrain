@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 from importlib import resources
 from pathlib import Path
@@ -348,6 +349,7 @@ def _ask(question: str, default: str = "y") -> bool:
 def _wizard(config, assume_yes: bool, no_extends: bool):
     """Ask what to install; return ``(args-like choices, config)``. Defaults are the common case."""
     facts = detect(config.root)
+    docs = _onboard_documents(config)
     choice = {
         "config": True,
         "wiki": True,
@@ -356,6 +358,7 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
         "rules": facts["rules"],
         "roots": facts["roots"],
         "extends": None,
+        "onboard": bool(docs),
     }
     if assume_yes:
         return choice
@@ -369,6 +372,11 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
         if answer:
             choice["roots"] = [part.strip() for part in answer.split(",") if part.strip()]
     choice["wiki"] = _ask(f"Create the wiki skeleton ({config.wiki.dir}/)?")
+    choice["onboard"] = bool(docs) and choice["wiki"] and _ask(
+        f"The project has {len(docs)} document(s) and the wiki is empty. Seed the wiki from them? "
+        "pbrain plans the reading now; your agent does it in its next session with cheap "
+        "subagents, and asks you before anything costly."
+    )
     choice["hooks"] = _ask(
         "Install agent hooks (.claude/ and .agents/)? They remind the agent to read the "
         "wiki and run `pbrain check`."
@@ -441,7 +449,65 @@ def _install_agy_hooks(config, runner_text: str) -> list[str]:
 
 def install_hooks(config) -> list[str]:
     runner_text = _template("pbrain_run.py")
-    return _install_claude_hooks(config, runner_text) + _install_agy_hooks(config, runner_text)
+    done = _install_claude_hooks(config, runner_text) + _install_agy_hooks(config, runner_text)
+    return done + hook_environment(config.root)
+
+
+def _cmd_autorun() -> list[str]:
+    """cmd.exe AutoRun commands (Windows registry, user and machine); empty elsewhere."""
+    try:
+        import winreg
+    except ImportError:
+        return []
+    found = []
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, r"Software\Microsoft\Command Processor") as key:
+                value, _ = winreg.QueryValueEx(key, "AutoRun")
+        except OSError:
+            continue
+        if isinstance(value, str) and value.strip():
+            found.append(value.strip())
+    return found
+
+
+def hook_environment(root: Path) -> list[str]:
+    """Where the installed hooks will find pbrain on this machine, and what would break them."""
+    lines = []
+    python = shutil.which("python")
+    venv = next(
+        (
+            root / folder / tail
+            for folder in ("venv", ".venv", "env")
+            for tail in ("Scripts/python.exe", "bin/python")
+            if (root / folder / tail).is_file()
+        ),
+        None,
+    )
+    if os.environ.get("PBRAIN_PYTHON"):
+        lines.append(f"hooks    run pbrain with PBRAIN_PYTHON={os.environ['PBRAIN_PYTHON']}")
+    elif venv is not None:
+        lines.append(f"hooks    run pbrain from {venv.relative_to(root).as_posix()} if it has pbrain")
+    elif shutil.which("pbrain"):
+        lines.append(f"hooks    run pbrain from PATH: {shutil.which('pbrain')}")
+    else:
+        lines.append(
+            "warning  hooks cannot find pbrain on this machine: install it with "
+            "`uv tool install` or `pipx install`, put it in the project's venv, or set "
+            "PBRAIN_PYTHON. Until then the hooks do nothing."
+        )
+    if python is None:
+        lines.append("warning  `python` is not on PATH: the hook commands call `python`.")
+    for command in _cmd_autorun():
+        changes_dir = re.search(r"(^|[\s&|(])(cd|chdir|pushd)\b", command, re.IGNORECASE)
+        if changes_dir and not re.match(r"\s*if\b", command, re.IGNORECASE):
+            lines.append(
+                f"warning  cmd AutoRun changes directory ({command}). Antigravity runs hooks "
+                "through `cmd /c`, so its hooks would start in the wrong folder and every file "
+                "write would be refused. Make the AutoRun conditional, for example: "
+                'if /i "%CD%"=="%USERPROFILE%" (cd /d <folder>)'
+            )
+    return lines
 
 
 def install_pre_commit(config) -> str:
@@ -492,6 +558,7 @@ def _run(args, config) -> int:
         args.rules,
         args.all,
         args.extends,
+        args.onboard,
     )
     roots = ()
     wizard = args.yes or (not any(flags) and _interactive())
@@ -500,6 +567,7 @@ def _run(args, config) -> int:
         args.config, args.wiki = choice["config"], choice["wiki"]
         args.hooks, args.pre_commit = choice["hooks"], choice["pre_commit"]
         args.rules = args.rules or choice["rules"]
+        args.onboard = args.onboard or choice["onboard"]
         roots = choice["roots"]
         if choice["extends"]:
             args.extends = [choice["extends"]]
@@ -528,11 +596,49 @@ def _run(args, config) -> int:
         steps.append(install_pre_commit(config))
     if args.rules:
         steps.append(install_rules(config, args.rules))
+    if args.onboard:
+        steps += request_onboarding(config_module.load(config.root))
     lines = steps or report(config)
     lines += register_project(config)
+    if steps and not args.onboard:
+        lines += onboard_hint(config)
     for line in lines:
         print(line)
     return 0
+
+
+def _onboard_documents(config) -> list[str]:
+    """Documents to seed the wiki from; empty when the wiki already has pages."""
+    from . import onboard
+
+    try:
+        return onboard.documents(config) if onboard.wiki_is_empty(config) else []
+    except OSError:
+        return []
+
+
+def request_onboarding(config) -> list[str]:
+    from . import onboard
+
+    if not _onboard_documents(config):
+        return ["skipped  onboarding: no documents to read, or the wiki already has pages"]
+    result = onboard.request(config)
+    return [
+        f"planned  onboarding: about {result['tokens']:,} tokens in "
+        f"{len(result['batches'])} batch(es) ({onboard.ONBOARD_DIR}/plan.json)",
+        "next     open your agent in this project: at session start it is asked to offer the "
+        "onboarding (`pbrain onboard guide`); `pbrain onboard done` cancels the reminder",
+    ]
+
+
+def onboard_hint(config) -> list[str]:
+    """Point to onboarding when the wiki is still empty but the project has documents."""
+    if not config.wiki_dir.is_dir() or not _onboard_documents(config):
+        return []
+    return [
+        "next     the wiki is empty but the project has documents: `pbrain init --onboard` "
+        "asks your agent to seed the wiki from them (`pbrain onboard guide`)"
+    ]
 
 
 def register_project(config) -> list[str]:
@@ -588,4 +694,10 @@ def add_parser(subparsers) -> None:
         help="Run the wizard without asking: detect the project and take every default.",
     )
     parser.add_argument("--all", action="store_true", help="config + wiki + hooks + pre-commit.")
+    parser.add_argument(
+        "--onboard",
+        action="store_true",
+        help="Seed the wiki from the project's existing documents: plan the reading now, and "
+        "have the agent offer it at its next session start (`pbrain onboard guide`).",
+    )
     parser.set_defaults(func=_run)

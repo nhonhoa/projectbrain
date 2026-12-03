@@ -47,6 +47,41 @@ pbrain init --rules CLAUDE.md
 Each `init` flag installs one level and can be used alone:
 `--config`, `--wiki`, `--hooks`, `--pre-commit`, `--rules FILE`.
 
+The hooks call `python <project>/.claude/hooks/pbrain_run.py` (and `.agents/...` for Antigravity).
+That runner finds pbrain on any machine, in this order: `PBRAIN_PYTHON`, the project's `venv`,
+`.venv` or `env`, the `python` that runs it, then a `pbrain` command on PATH (`uv tool install` or
+`pipx install` put it there). Nothing found: the hooks do nothing and never block the agent.
+`init --hooks` prints which one it will use, and warns when `python` is missing or when a Windows
+`cmd` AutoRun changes directory (Antigravity runs hooks through `cmd /c`; make the AutoRun
+conditional, for example `if /i "%CD%"=="%USERPROFILE%" (cd /d <folder>)`).
+
+### Existing project: seed the wiki from its docs
+
+When the project has documents and the wiki is empty, the `init` wizard asks whether to seed the
+wiki from them (default yes; `--yes` takes it, `--onboard` asks for it without the wizard). pbrain
+cannot read documents itself, so `init` only plans the reading and leaves a marker; the agent's
+next session starts with a reminder to offer the onboarding, until `pbrain onboard done`. Agent
+rule files (CLAUDE.md, AGENTS.md, GEMINI.md) are not read. Any time later, ask the agent to run the
+procedure printed by `pbrain onboard guide` (or run `pbrain init --onboard` to get the reminder).
+The procedure ships with pbrain instead of being an agent skill: it is used about once per
+project, and an installed skill's description would cost tokens in every session of every
+project. It puts the reading on cheap subagents:
+
+```
+pbrain onboard guide              the procedure for the agent (models per step, Claude and agy)
+pbrain onboard brief <batch>      the complete prompt of one extraction subagent
+pbrain onboard plan [--budget N]  list documents and code comments with a reason (NOTE, WHY, HACK...),
+                                  pack them into batches for a cheap model: .pbrain/onboard/plan.json
+pbrain onboard status             batches that have / still lack a candidate file
+pbrain onboard verify             check the candidates: fields, values, quote found in its source
+pbrain onboard done               stop the session-start reminder (finished, or not wanted)
+```
+
+Cheap subagents extract candidates with a verbatim quote per batch; `verify` rejects any quote not
+found in its source, and that batch is read again one model up. The main session agrees the topics
+with the user, subagents write the pages (`trust: inferred`), and doubtful items go to the user: a
+stronger model reviews them, or they go to `_inbox/` for review by hand on the review page.
+
 Once it's installed, the page runs: after `pbrain setup` the review page is at `http://127.0.0.1:8765/` and
 comes back at every login. `pbrain init` adds the project to the machine's project list
 (`~/.pbrain/projects.json`) and the page shows it on the next reload, without a restart. Skipped
@@ -87,6 +122,7 @@ pbrain scan [ROOT ...] [--all]   report pending review items and what is new sin
 pbrain cases record <file.json>  run the current code and store its outputs
 pbrain cases check               replay every case
 pbrain sync                      fetch the shared knowledge repos
+pbrain onboard guide|plan|status|brief|verify|done  seed the first wiki of an existing project
 ```
 
 ## Review page

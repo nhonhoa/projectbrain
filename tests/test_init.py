@@ -331,6 +331,59 @@ def test_wizard_custom_roots(tmp_path, run_cli, helpers, monkeypatch):
     assert 'roots = ["app", "lib"]' in (tmp_path / "pbrain.toml").read_text(encoding="utf-8")
 
 
+def _with_docs(root, helpers):
+    _make_python_project(root, helpers)
+    helpers.write(root, "docs/billing.md", "Refunds above the limit need a manager.\n")
+
+
+def test_wizard_asks_to_onboard_when_docs_exist(tmp_path, run_cli, helpers, monkeypatch):
+    _with_docs(tmp_path, helpers)
+    monkeypatch.setattr(init, "_interactive", lambda: True)
+    asked = []
+
+    def answer(question=""):
+        asked.append(question)
+        return ""  # Enter everywhere: onboarding defaults to yes when there are documents
+
+    monkeypatch.setattr("builtins.input", answer)
+    code, out, _ = run_cli("--root", tmp_path, "init")
+    assert code == 0
+    assert any("Seed the wiki" in q and "1 document" in q for q in asked)
+    assert (tmp_path / ".pbrain/onboard/pending").is_file()
+    assert "planned  onboarding" in out
+
+
+def test_wizard_does_not_ask_without_docs(tmp_path, run_cli, helpers, monkeypatch):
+    _make_python_project(tmp_path, helpers)  # only CLAUDE.md: agent rules are not documents
+    monkeypatch.setattr(init, "_interactive", lambda: True)
+    asked = []
+    monkeypatch.setattr("builtins.input", lambda q="": asked.append(q) or "")
+    run_cli("--root", tmp_path, "init")
+    assert not any("Seed the wiki" in q for q in asked)
+    assert not (tmp_path / ".pbrain/onboard/pending").exists()
+
+
+def test_onboard_flag_and_yes(tmp_path, run_cli, helpers):
+    _with_docs(tmp_path, helpers)
+    code, out, _ = run_cli("--root", tmp_path, "init", "--wiki")
+    assert "pbrain init --onboard" in out  # hint only, nothing planned
+    assert not (tmp_path / ".pbrain/onboard/pending").exists()
+    code, out, _ = run_cli("--root", tmp_path, "init", "--onboard")
+    assert code == 0 and (tmp_path / ".pbrain/onboard/pending").is_file()
+    other = tmp_path / "other"
+    other.mkdir()
+    _with_docs(other, helpers)
+    run_cli("--root", other, "init", "--yes")
+    assert (other / ".pbrain/onboard/pending").is_file()
+
+
+def test_onboard_skipped_when_wiki_has_pages(project, run_cli, helpers):
+    helpers.write(project, "docs/billing.md", "Refunds above the limit need a manager.\n")
+    _, out, _ = run_cli("--root", project, "init", "--onboard")
+    assert "skipped  onboarding" in out
+    assert not (project / ".pbrain/onboard/pending").exists()
+
+
 def test_hooks_installs_agy_hooks_and_preserves_existing(tmp_path, run_cli):
     hooks_path = tmp_path / ".agents/hooks.json"
     hooks_path.parent.mkdir(parents=True)

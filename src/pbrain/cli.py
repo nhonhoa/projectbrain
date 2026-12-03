@@ -26,6 +26,7 @@ COMMAND_MODULES = (
     "pbrain.scan",
     "pbrain.registry",
     "pbrain.serve",
+    "pbrain.onboard",
 )
 
 

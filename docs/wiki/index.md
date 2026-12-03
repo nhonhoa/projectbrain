@@ -5,7 +5,7 @@
 ## Chủ đề
 
 - **Nguyên tắc thiết kế** (3) - pbrain được làm gì, không được làm gì, và viết tri thức ra sao
-- **Wiki và đồ thị liên kết** (5) - front matter, index theo chủ đề, khối ref, drift
+- **Wiki và đồ thị liên kết** (6) - front matter, index theo chủ đề, khối ref, drift
 - **Hook và tự động hoá** (3) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
 - **Behavior case** (1) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
@@ -33,6 +33,7 @@
 ### Quyết định
 
 - [Index sinh từ front matter, chủ đề khai trước](quyet-dinh-index-sinh-tu-front-matter.md) - index.md sinh toàn bộ theo chủ đề rồi loại trang; chủ đề phải khai trong pbrain.toml. `index` `chu-de`
+- [Onboarding dự án có sẵn bằng subagent rẻ, kiểm bằng trích dẫn nguyên văn](quyet-dinh-onboard-bang-subagent-re.md) - pbrain chỉ lập kế hoạch và kiểm tra; subagent rẻ trích ứng viên kèm câu trích, câu trích phải có thật trong nguồn. `onboard` `subagent`
 
 ### Gotcha
 
@@ -42,7 +43,7 @@
 
 ### Quy tắc
 
-- [Hook luôn fail-open](quy-tac-hook-fail-open.md) - Lỗi bất kỳ trong hook thì thoát 0 và im lặng; hook hỏng không bao giờ chặn việc thật. `hook`
+- [Hook luôn fail-open](quy-tac-hook-fail-open.md) - Lỗi bất kỳ trong hook thì thoát 0 và không chặn; với agy phải in câu trả lời cho đi tiếp, vì im lặng bị coi là từ chối. `hook`
 
 ### Tính năng
 
@@ -50,7 +51,7 @@
 
 ### Gotcha
 
-- [Hook sau tool của agy chưa báo lại cho agent](gotcha-hook-agy-sau-tool.md) - Với Antigravity, hook sau tool chỉ chạy sync và trả JSON rỗng; lỗi trang hiện ở hook Stop. `agy`
+- [Hook của agy: báo lại qua overwriteResult, và cwd không đáng tin](gotcha-hook-agy-sau-tool.md) - Hook sau tool của agy chỉ báo lại được bằng cách thay kết quả tool; lệnh hook dùng đường dẫn tương đối hỏng khi cmd có AutoRun đổi thư mục. `agy`
 
 ## Behavior case
 

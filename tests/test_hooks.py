@@ -236,14 +236,57 @@ def test_post_tool_use_reports_index_overwrite(managed, helpers, run_cli, stdin)
     assert "overwritten" in json.loads(out)["hookSpecificOutput"]["additionalContext"]
 
 
-def test_post_tool_use_agy_prints_empty_json(managed, helpers, run_cli, stdin):
-    helpers.write(managed, "docs/wiki/refunds.md", NO_TOPIC)
-    payload = {
+def _agy_post(path, **extra):
+    return {
         "hookEventName": "PostToolUse",
         "conversationId": "c1",
-        "toolCall": {"name": "write_file", "args": {"Path": "docs/wiki/refunds.md"}},
+        "toolCall": {"name": "write_file", "args": {"Path": path}},
+        **extra,
     }
+
+
+def test_post_tool_use_agy_reports_page_problems(managed, helpers, run_cli, stdin):
+    helpers.write(managed, "docs/wiki/refunds.md", NO_TOPIC)
+    payload = _agy_post("docs/wiki/refunds.md", error="", result="Created file.")
     code, out, _ = hook(run_cli, stdin, managed, "post-tool-use", payload)
+    assert code == 0
+    result = json.loads(out)["overwriteResult"]
+    assert result.startswith("Created file.\n")  # the tool's own result is kept
+    assert "cannot be filed" in result and "topic" in result
+
+
+def test_post_tool_use_agy_reports_index_update(managed, helpers, run_cli, stdin):
+    helpers.write(managed, "docs/wiki/refunds.md", NEW_PAGE)
+    absolute = str(managed / "docs/wiki/refunds.md")  # agy sends an absolute, plain path
+    code, out, _ = hook(run_cli, stdin, managed, "post-tool-use", _agy_post(absolute))
+    assert code == 0
+    result = json.loads(out)["overwriteResult"]
+    assert result.startswith("The edit to docs/wiki/refunds.md was applied.")  # no result sent
+    assert "index.md" in result and "cannot be filed" not in result
+    assert "refunds.md" in (managed / "docs/wiki/index.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(("event", "reply"), [("pre-tool-use", {"decision": "allow"}), ("stop", {})])
+def test_agy_hook_that_crashes_still_answers(project, run_cli, stdin, monkeypatch, event, reply):
+    from pbrain import hooks
+
+    def boom(config, payload):
+        raise RuntimeError("bug")
+
+    monkeypatch.setitem(hooks.EVENTS, event, boom)
+    payload = {"hookEventName": "X", "conversationId": "c1"}
+    code, out, _ = hook(run_cli, stdin, project, event, payload)
+    assert code == 0 and json.loads(out) == reply
+    code, out, _ = hook(run_cli, stdin, project, event, {"session_id": "s1"})  # Claude Code
+    assert (code, out) == (0, "")
+
+
+def test_post_tool_use_agy_stays_quiet_when_nothing_to_say(managed, helpers, run_cli, stdin):
+    helpers.write(managed, "docs/wiki/refunds.md", NO_TOPIC)
+    failed = _agy_post("docs/wiki/refunds.md", error="exit status 1")
+    code, out, _ = hook(run_cli, stdin, managed, "post-tool-use", failed)
+    assert code == 0 and json.loads(out) == {}
+    code, out, _ = hook(run_cli, stdin, managed, "post-tool-use", _agy_post("src/app.py"))
     assert code == 0 and json.loads(out) == {}
     code, out, _ = hook(run_cli, stdin, managed, "post-tool-use", {"toolCall": {"args": "x"}})
     assert code == 0 and json.loads(out) == {}
