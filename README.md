@@ -33,7 +33,10 @@ that.
 ## Install
 
 ```
-pip install git+https://github.com/nhonhoa/projectbrain   # or: uv tool install git+https://...
+pip install "git+https://github.com/nhonhoa/projectbrain@v0.8.0"
+                       # or: uv tool install "git+https://github.com/nhonhoa/projectbrain@v0.8.0"
+                       # install a released tag (see Releases and CHANGELOG.md);
+                       # `main` is the development branch
 pbrain setup           # once per machine: start the review page now and at every login;
                        # with herdr on the machine, also install the herdr agent skill
 cd your-project
@@ -438,6 +441,19 @@ pytest
 (cd packages/skillkit && pytest)
 ruff check .
 ```
+
+### Releasing
+
+1. Bump the version in both `pyproject.toml` and `src/pbrain/__init__.py`.
+2. In `CHANGELOG.md`, move the Unreleased entries into a new `## [X.Y.Z]` section.
+3. Commit, then tag and push:
+
+```
+git tag -a vX.Y.Z -m vX.Y.Z
+git push origin main vX.Y.Z
+```
+
+The release workflow lints, tests, checks that the tag matches both version strings, builds, and publishes the GitHub Release.
 
 ## License
 

@@ -1,3 +1,7 @@
+import os
+
+import pytest
+
 from pbrain.config import Config, ReuseConfig
 from pbrain.reuse.guard import check_edit
 
@@ -28,6 +32,7 @@ def test_new_file_rewriting_a_shared_component_is_blocked(tmp_path):
     assert "pbrain reuse" in violations[1]
 
 
+@pytest.mark.skipif(os.name != "nt", reason="backslash paths are Windows-only")
 def test_absolute_windows_style_path_is_normalised(tmp_path):
     cfg = config(tmp_path)
     absolute = str(tmp_path / NEW_JS).replace("/", "\\")
