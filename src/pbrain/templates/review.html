@@ -159,7 +159,7 @@ const I18N = {
     nothing: "Nothing waiting", nothingSub: "No decisions are pending in this project.",
     approve: "Approve", confirm: "Confirm (still correct)", edit: "Edit", deprecate: "Deprecate",
     newPage: "New page", append: "Append to...", discard: "Discard", promote: "Move into wiki", showDiff: "Show diff",
-    name: "Name", title: "Title", type: "Type", trustL: "Trust", page: "Page", section: "Section",
+    topicL: "Topic", name: "Name", title: "Title", type: "Type", trustL: "Trust", page: "Page", section: "Section",
     create: "Create", add: "Append", save: "Save", cancel: "Cancel", close: "Close",
     saved: "Saved", conflict: "The file changed on disk since you opened it. Cancel and reopen.",
     sure: "Are you sure?", noProjects: "No project yet. Run pbrain init in a project; it appears here.", tomlGone: "pbrain.toml is gone", loading: "Loading...", error: "Error", noFiles: "No changed files.",
@@ -184,7 +184,7 @@ const I18N = {
     nothing: "Không còn gì chờ duyệt", nothingSub: "Dự án này không có quyết định nào đang chờ.",
     approve: "Duyệt", confirm: "Xác nhận (vẫn đúng)", edit: "Sửa", deprecate: "Ngừng dùng",
     newPage: "Trang mới", append: "Gộp vào...", discard: "Bỏ", promote: "Đưa vào wiki", showDiff: "Xem diff",
-    name: "Tên", title: "Tiêu đề", type: "Loại", trustL: "Độ tin cậy", page: "Trang", section: "Mục",
+    topicL: "Chủ đề", name: "Tên", title: "Tiêu đề", type: "Loại", trustL: "Độ tin cậy", page: "Trang", section: "Mục",
     create: "Tạo", add: "Gộp", save: "Lưu", cancel: "Hủy", close: "Đóng",
     saved: "Đã lưu", conflict: "File đã đổi trên đĩa kể từ khi bạn mở. Hãy hủy và mở lại.",
     sure: "Bạn chắc chắn chứ?", noProjects: "Chưa có dự án nào. Chạy pbrain init trong một dự án, nó sẽ hiện ở đây.", tomlGone: "mất pbrain.toml", loading: "Đang tải...", error: "Lỗi", noFiles: "Không có file thay đổi.",
@@ -560,12 +560,15 @@ const opts = (list, sel) => list.map((v) => '<option' + (v === sel ? " selected"
 function wirePanel(item) {
   const el = $("panel");
   if (S.panel === "newpage") {
-    el.innerHTML = '<div class="form"><label>' + t("name") + ' <input id="fName"></label><label>' + t("title") + ' <input id="fTitle"></label>' +
+    const d = proj(), topics = d.managed && d.topics ? d.topics : [];
+    const topicSel = topics.length ? "<label>" + t("topicL") + ' <select id="fTopic">' +
+      topics.map((x) => '<option value="' + esc(x.slug) + '">' + esc(x.title + " (" + x.slug + ")") + "</option>").join("") + "</select></label>" : "";
+    el.innerHTML = '<div class="form"><label>' + t("name") + ' <input id="fName"></label><label>' + t("title") + ' <input id="fTitle"></label>' + topicSel +
       "<label>" + t("type") + ' <select id="fType">' + opts(TYPES, "concept") + "</select></label><label>" + t("trustL") +
       ' <select id="fTrust">' + opts(TRUSTS, "inferred") + '</select></label><button class="primary" id="fGo">' + t("create") + "</button></div>";
     $("fName").value = item.heading; $("fTitle").value = item.heading; $("fName").focus();
     $("fGo").onclick = () => act("inbox_to_page", { file: item.file, heading: item.heading, name: $("fName").value,
-      title: $("fTitle").value, type: $("fType").value, trust: $("fTrust").value });
+      title: $("fTitle").value, type: $("fType").value, trust: $("fTrust").value, topic: $("fTopic") ? $("fTopic").value : "" });
   } else if (S.panel === "append") {
     const pages = proj().pages;
     el.innerHTML = '<div class="form"><label>' + t("page") + ' <select id="fPage">' + opts(pages) + "</select></label><label>" + t("section") +

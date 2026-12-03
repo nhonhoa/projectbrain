@@ -12,6 +12,9 @@ Example::
     dir = "docs/wiki"
     sections = ["## Intent", "## Reality", "## Gaps", "## Related"]
 
+    [wiki.topics]
+    billing = { title = "Billing", summary = "Invoices, rounding and payment terms" }
+
     [reuse]
     catalog = "tools/reuse_catalog.py"
     roots = ["src"]
@@ -34,6 +37,10 @@ class WikiConfig:
     sections: tuple[str, ...] = ("## Intent", "## Reality", "## Gaps", "## Related")
     max_lines: int = 80
     max_age_days: int = 180
+    # Language of the words `pbrain wiki sync` writes ("en" or "vi"); empty = guessed from sections.
+    lang: str = ""
+    # Declared topics as ``(slug, title, summary)``, in index order (``[wiki.topics]``).
+    topics: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -124,6 +131,20 @@ def _section(cls, raw: dict):
     return cls(**known)
 
 
+def _topics(raw) -> tuple[tuple[str, str, str], ...]:
+    """``[wiki.topics]``: ``slug = "Title"`` or ``slug = { title = "...", summary = "..." }``."""
+    if not isinstance(raw, dict):
+        return ()
+    topics = []
+    for slug, value in raw.items():
+        if isinstance(value, dict):
+            title, summary = value.get("title") or slug, value.get("summary") or ""
+        else:
+            title, summary = value or slug, ""
+        topics.append((str(slug), str(title), str(summary)))
+    return tuple(topics)
+
+
 def load(root: Path | None = None) -> Config:
     """Read the config of the project at ``root`` (default: discovered from the cwd)."""
     root = find_root(root)
@@ -132,11 +153,12 @@ def load(root: Path | None = None) -> Config:
     extends = raw.get("extends", ())
     if isinstance(extends, str):
         extends = (extends,)
+    wiki_raw = raw.get("wiki", {})
     return Config(
         root=root,
         project=str(raw.get("project", "") or root.name),
         extends=tuple(extends),
-        wiki=_section(WikiConfig, raw.get("wiki", {})),
+        wiki=_section(WikiConfig, {**wiki_raw, "topics": _topics(wiki_raw.get("topics"))}),
         cases=_section(CasesConfig, raw.get("cases", {})),
         reuse=_section(ReuseConfig, raw.get("reuse", {})),
         check=_section(CheckConfig, raw.get("check", {})),

@@ -26,7 +26,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import config as config_module
-from . import wiki
+from . import wiki, wikisync
 
 INBOX = "_inbox"
 MAX_BODY = 2 * 1024 * 1024
@@ -367,10 +367,16 @@ def inbox_promote(config, file) -> dict:
     target = _inside(config.wiki_dir, filename)
     if target.exists():
         raise ReviewError(f"{filename} already exists", 409)
+    managed = wikisync.is_managed(config)
+    if managed and not str(meta.get("summary") or "").strip():
+        summary = wikisync.first_line(text) or wikisync.one_line(meta.get("title") or filename)
+        text = wikisync.set_fields(text, {"summary": summary})
     _write(target, text)
     if not meta.get("trust"):
         _set_front_matter(config, filename, "trust", "requested")
     path.unlink()
+    if managed:
+        return {"message": f"Moved {filename} into the wiki", "page": filename}
 
     index_path = config.wiki_dir / "index.md"
     existing = _read(index_path) if index_path.is_file() else "# Wiki index\n\n"
@@ -410,8 +416,13 @@ def _clean_line(text: str) -> str:
     return re.sub(r"\s+#", " ", " ".join(str(text).split())).strip()
 
 
-def inbox_to_page(config, file, heading, name, title, type, trust) -> dict:  # noqa: A002
+def inbox_to_page(config, file, heading, name, title, type, trust, topic="") -> dict:  # noqa: A002
     path, text, preamble, sections, index = _inbox_section(config, file, heading)
+    managed = wikisync.is_managed(config)
+    topic = str(topic or "").strip()
+    if managed and topic and topic not in [slug for slug, _, _ in config.wiki.topics]:
+        known = ", ".join(slug for slug, _, _ in config.wiki.topics) or "none declared"
+        raise ReviewError(f"topic must be one of: {known}")
     if type not in wiki.ENUMS["type"]:
         raise ReviewError(f"type must be one of {sorted(wiki.ENUMS['type'])}")
     if trust not in wiki.ENUMS["trust"]:
@@ -437,20 +448,25 @@ def inbox_to_page(config, file, heading, name, title, type, trust) -> dict:  # n
         f"verified: {date.today().isoformat()}",
         "---",
     ]
+    if managed:
+        first = body.splitlines()[0] if body else ""
+        summary = wikisync.one_line(first) or wikisync.one_line(title)
+        out[3:3] = [f"topic: {topic}".rstrip(), f"summary: {summary}"]
     for number, section in enumerate(config.wiki.sections):
         out.append(section)
         out.extend(body.splitlines() if number == 0 and body else [])
     config.wiki_dir.mkdir(parents=True, exist_ok=True)
     _write(target, nl.join(out) + nl)
 
-    summary = _short(re.sub(r"[#*`>\[\]]", "", body.splitlines()[0]) if body else title, 100)
-    link = f"- [{title}]({filename}) - {summary}"
-    index_path = config.wiki_dir / "index.md"
-    existing = _read(index_path) if index_path.is_file() else "# Wiki index\n\n"
-    sep = _newline(existing)
-    if existing and not existing.endswith("\n"):
-        existing += sep
-    _write(index_path, existing + link + sep)
+    if not managed:
+        summary = _short(re.sub(r"[#*`>\[\]]", "", body.splitlines()[0]) if body else title, 100)
+        link = f"- [{title}]({filename}) - {summary}"
+        index_path = config.wiki_dir / "index.md"
+        existing = _read(index_path) if index_path.is_file() else "# Wiki index\n\n"
+        sep = _newline(existing)
+        if existing and not existing.endswith("\n"):
+            existing += sep
+        _write(index_path, existing + link + sep)
     _drop_section(path, text, preamble, sections, index)
     return {"message": f"Created {filename}", "page": filename}
 
@@ -615,7 +631,7 @@ ACTIONS = {
     "save_page": lambda c, p: save_page(c, *_need(p, "page", "text", "sha")),
     "inbox_discard": lambda c, p: inbox_discard(c, *_need(p, "file", "heading")),
     "inbox_to_page": lambda c, p: inbox_to_page(
-        c, *_need(p, "file", "heading", "name", "title", "type", "trust")
+        c, *_need(p, "file", "heading", "name", "title", "type", "trust"), p.get("topic") or ""
     ),
     "inbox_append": lambda c, p: inbox_append(c, *_need(p, "file", "heading", "page", "section")),
     "inbox_promote": lambda c, p: inbox_promote(c, *_need(p, "file")),
@@ -623,11 +639,31 @@ ACTIONS = {
 }
 
 
+SYNCED = {
+    "set_trust", "set_status", "confirm", "save_page", "inbox_to_page", "inbox_append",
+    "inbox_promote", "inbox_discard",
+}  # fmt: skip
+
+
 def run_action(config, payload: dict) -> dict:
     handler = ACTIONS.get(payload.get("action"))
     if handler is None:
         raise ReviewError(f"unknown action: {payload.get('action')}")
     result = dict(handler(config, payload))
+    if payload.get("action") in SYNCED:
+        try:
+            changed = wikisync.sync(config).changed
+        except Exception:  # noqa: BLE001 - the action itself succeeded
+            changed = []
+        if changed:
+            page = result.get("page") or payload.get("page")
+            if result.get("sha") and page:
+                try:
+                    result["sha"] = _sha(_read(_page_path(config, page)))
+                except (ReviewError, OSError):
+                    pass
+            if result.get("message"):
+                result["message"] += " (index and references updated)"
     result.setdefault("ok", True)
     result.setdefault("message", "done")
     return result
@@ -787,11 +823,12 @@ def library(config) -> list[dict]:
                 "type": str(meta.get("type") or ""),
                 "trust": str(meta.get("trust") or ""),
                 "status": str(meta.get("status") or ""),
+                "topic": str(meta.get("topic") or ""),
             }
         )
     pages.sort(key=lambda p: (p["status"] != "active", p["title"].lower()))
     extra = [
-        {"page": name, "title": name, "type": "", "trust": "", "status": ""}
+        {"page": name, "title": name, "type": "", "trust": "", "status": "", "topic": ""}
         for name in ("index.md", "SCHEMA.md", "log.md")
         if (wiki_dir / name).is_file() and name not in {p["page"] for p in pages}
     ]
@@ -810,6 +847,8 @@ def queue_payload(config) -> dict:
         "git_changes": git_changes(config),
         "sections": list(config.wiki.sections),
         "library": library(config),
+        "managed": wikisync.is_managed(config),
+        "topics": [{"slug": s, "title": t, "summary": m} for s, t, m in config.wiki.topics],
         "pages": sorted(p.name for p in wiki._page_files(config.wiki_dir))
         if config.wiki_dir.is_dir()
         else [],

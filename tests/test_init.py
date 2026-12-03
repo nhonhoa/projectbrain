@@ -30,7 +30,9 @@ def test_all_creates_everything(tmp_path, run_cli, helpers):
     ):
         assert (tmp_path / name).is_file(), name
     settings = json.loads((tmp_path / ".claude/settings.json").read_text(encoding="utf-8"))
-    assert set(settings["hooks"]) == {"PreToolUse", "SessionStart", "Stop"}
+    assert set(settings["hooks"]) == {"PreToolUse", "PostToolUse", "SessionStart", "Stop"}
+    assert settings["hooks"]["PostToolUse"][0]["matcher"] == "Write|Edit|MultiEdit"
+    assert "hook post-tool-use" in settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
     assert settings["hooks"]["PreToolUse"][0]["matcher"] == "Write|Edit|MultiEdit"
 
 
@@ -338,8 +340,24 @@ def test_hooks_installs_agy_hooks_and_preserves_existing(tmp_path, run_cli):
     assert (tmp_path / ".agents/hooks/pbrain_run.py").is_file()
     data = json.loads(hooks_path.read_text(encoding="utf-8"))
     assert "other-hook" in data
-    assert set(data["pbrain"]) == {"PreToolUse", "SessionStart", "Stop"}
+    assert set(data["pbrain"]) == {"PreToolUse", "PostToolUse", "SessionStart", "Stop"}
     assert "write_file" in data["pbrain"]["PreToolUse"][0]["matcher"]
+    post = data["pbrain"]["PostToolUse"][0]
+    assert "write_file" in post["matcher"]
+    assert post["hooks"][0]["command"].endswith("hook post-tool-use")
+
+
+def test_hooks_upgrade_adds_only_post_tool_use(tmp_path, run_cli):
+    run_cli("--root", tmp_path, "init", "--hooks")
+    path = tmp_path / ".claude/settings.json"
+    settings = json.loads(path.read_text(encoding="utf-8"))
+    del settings["hooks"]["PostToolUse"]
+    path.write_text(json.dumps(settings), encoding="utf-8")
+    code, out, _ = run_cli("--root", tmp_path, "init", "--hooks")
+    assert code == 0 and "updated  .claude/settings.json" in out
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert set(result["hooks"]) == {"PreToolUse", "PostToolUse", "SessionStart", "Stop"}
+    assert all(len(groups) == 1 for groups in result["hooks"].values())
 
 
 def test_detect_finds_gemini_md(tmp_path):

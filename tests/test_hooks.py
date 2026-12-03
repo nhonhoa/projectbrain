@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from pbrain import wiki
+from pbrain import wiki, wikisync
+from pbrain.config import load
 
 
 def hook(run_cli, stdin, root, event, payload=None, raw=None):
@@ -166,3 +167,125 @@ def test_agy_stop_continues_once_per_conversation(drift, run_cli, stdin):
     )
     assert code == 0
     assert json.loads(out) == {}
+
+
+# ------------------------------------------------------------ wiki sync hooks
+
+NEW_PAGE = (
+    "---\ntitle: Refunds\ntype: rule\nstatus: active\ntopic: billing\nsummary: x\n---\n"
+    "## Intent\nx\n"
+)
+NO_TOPIC = "---\ntitle: Refunds\ntype: rule\nstatus: active\n---\n## Intent\nx\n"
+
+
+@pytest.fixture
+def managed(project, helpers):
+    helpers.write(
+        project,
+        "pbrain.toml",
+        'project = "demo"\n[check]\nruff = false\n[wiki.topics]\nbilling = "Billing"\n',
+    )
+    page = (project / "docs/wiki/totals.md").read_text(encoding="utf-8")
+    page = page.replace("type: concept\n", "type: concept\ntopic: billing\nsummary: x\n", 1)
+    helpers.write(project, "docs/wiki/totals.md", page)
+    wikisync.sync(load(project), migrate=True)
+    return project
+
+
+def _post(run_cli, stdin, root, path, **extra):
+    payload = {"tool_name": "Write", "tool_input": {"file_path": path, **extra}}
+    return hook(run_cli, stdin, root, "post-tool-use", payload)
+
+
+def test_post_tool_use_ignores_non_wiki_file(managed, run_cli, stdin):
+    assert _post(run_cli, stdin, managed, "src/app.py")[:2] == (0, "")
+    assert _post(run_cli, stdin, managed, "docs/wiki/log.md")[:2] == (0, "")
+    assert _post(run_cli, stdin, managed, "docs/wiki/_inbox/x.md")[:2] == (0, "")
+
+
+def test_post_tool_use_silent_on_legacy_wiki(project, helpers, run_cli, stdin):
+    helpers.write(project, "docs/wiki/refunds.md", NEW_PAGE)
+    assert _post(run_cli, stdin, project, "docs/wiki/refunds.md")[:2] == (0, "")
+    assert "pbrain:index" not in (project / "docs/wiki/index.md").read_text(encoding="utf-8")
+
+
+def test_post_tool_use_updates_index_for_new_page(managed, helpers, run_cli, stdin):
+    helpers.write(managed, "docs/wiki/refunds.md", NEW_PAGE)
+    code, out, _ = _post(run_cli, stdin, managed, str(managed / "docs/wiki/refunds.md"))
+    assert code == 0
+    context = json.loads(out)["hookSpecificOutput"]
+    assert context["hookEventName"] == "PostToolUse"
+    assert "index.md" in context["additionalContext"]
+    assert "refunds.md" in (managed / "docs/wiki/index.md").read_text(encoding="utf-8")
+
+
+def test_post_tool_use_blocks_page_without_topic(managed, helpers, run_cli, stdin):
+    helpers.write(managed, "docs/wiki/refunds.md", NO_TOPIC)
+    code, out, _ = _post(run_cli, stdin, managed, "docs/wiki/refunds.md")
+    assert code == 0
+    reply = json.loads(out)
+    assert reply["decision"] == "block"
+    assert "refunds.md" in reply["reason"] and "topic" in reply["reason"]
+
+
+def test_post_tool_use_reports_index_overwrite(managed, helpers, run_cli, stdin):
+    index = managed / "docs/wiki/index.md"
+    index.write_text(index.read_text(encoding="utf-8") + "\nhand edit\n", encoding="utf-8")
+    code, out, _ = _post(run_cli, stdin, managed, "docs/wiki/index.md")
+    assert code == 0
+    assert "overwritten" in json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_post_tool_use_agy_prints_empty_json(managed, helpers, run_cli, stdin):
+    helpers.write(managed, "docs/wiki/refunds.md", NO_TOPIC)
+    payload = {
+        "hookEventName": "PostToolUse",
+        "conversationId": "c1",
+        "toolCall": {"name": "write_file", "args": {"Path": "docs/wiki/refunds.md"}},
+    }
+    code, out, _ = hook(run_cli, stdin, managed, "post-tool-use", payload)
+    assert code == 0 and json.loads(out) == {}
+    code, out, _ = hook(run_cli, stdin, managed, "post-tool-use", {"toolCall": {"args": "x"}})
+    assert code == 0 and json.loads(out) == {}
+
+
+@pytest.mark.parametrize(
+    "raw", ["", "{not json", "[1]", '{"tool_input": "x"}', '{"tool_input": {}}']
+)
+def test_post_tool_use_bad_payload_is_ignored(managed, run_cli, stdin, raw):
+    code, out, _ = hook(run_cli, stdin, managed, "post-tool-use", raw=raw)
+    assert (code, out) == (0, "")
+
+
+def test_stop_reports_changed_page_without_topic_once(managed, helpers, run_cli, stdin):
+    helpers.write(managed, "docs/wiki/refunds.md", NO_TOPIC)
+    payload = {"session_id": "s1"}
+    code, out, _ = hook(run_cli, stdin, managed, "stop", payload)
+    assert code == 0
+    reply = json.loads(out)
+    assert reply["decision"] == "block"
+    assert "cannot be filed in the index" in reply["reason"]
+    assert "docs/wiki/refunds.md" in reply["reason"]
+    assert "pbrain wiki sync" in reply["reason"]
+    assert hook(run_cli, stdin, managed, "stop", payload)[:2] == (0, "")
+    _, out, _ = hook(run_cli, stdin, managed, "stop", {"session_id": "s2"})
+    assert json.loads(out)["decision"] == "block"
+
+
+def test_agy_stop_reports_page_problems(managed, helpers, run_cli, stdin):
+    helpers.write(managed, "docs/wiki/refunds.md", NO_TOPIC)
+    payload = {"hookEventName": "Stop", "conversationId": "c1"}
+    _, out, _ = hook(run_cli, stdin, managed, "stop", payload)
+    assert json.loads(out)["decision"] == "continue"
+
+
+def test_session_start_hints_at_legacy_index(project, run_cli, stdin):
+    _, out, _ = hook(run_cli, stdin, project, "session-start")
+    assert "Wiki index is hand-written" in out and "pbrain wiki sync --migrate" in out
+    assert "Wiki topics" not in out
+
+
+def test_session_start_lists_topics_when_managed(managed, run_cli, stdin):
+    _, out, _ = hook(run_cli, stdin, managed, "session-start")
+    assert "Wiki topics: billing (Billing)" in out
+    assert "hand-written" not in out
