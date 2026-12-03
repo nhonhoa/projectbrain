@@ -173,9 +173,7 @@ def prune(file=None) -> list[dict]:
 
 
 def roots(file=None, include_missing=False) -> list[Path]:
-    return [
-        Path(e["root"]) for e in load(file) if include_missing or has_config(e["root"])
-    ]
+    return [Path(e["root"]) for e in load(file) if include_missing or has_config(e["root"])]
 
 
 def remember(config) -> bool:
