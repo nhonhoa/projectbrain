@@ -48,3 +48,7 @@ nhắc của hook cụ thể hơn và đến muộn hơn nên được ưu tiên
 
 ## Liên quan
 - phụ thuộc: [Hook fail-open](quy-tac-hook-fail-open.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Đánh số phiên bản và quy trình release](quyet-dinh-phien-ban-va-release.md)
+<!-- /pbrain:refs -->

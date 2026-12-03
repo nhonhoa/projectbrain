@@ -1,0 +1,144 @@
+# Changelog
+
+All notable changes to `pbrain` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.8.0] - 2026-12-03
+
+### Added
+
+- Onboarding for existing projects: `pbrain init` can bring an already-established codebase under pbrain, with a guide and brief for a sub-agent that reverse-engineers the first wiki pages.
+- agentmemory integration: when agentmemory is configured, hooks tell the agent how work is split between the wiki and agentmemory.
+- `skillkit` (`packages/skillkit`), a standalone tool that keeps one source per agent skill and generates and installs per-agent builds (Claude Code and Antigravity/agy) from it.
+- `herdr` skill for cross-pane / cross-workspace messaging between coding agents, with a per-task peer model, published as a Claude Code plugin and as an agy skill, plus a marketplace entry.
+- `pbrain setup` now installs the herdr skill, and asks about herdr when installing the skills on their own.
+- pbrain now keeps its own wiki and installs its own hooks.
+- Versioned releases: this changelog, a CI workflow (Linux and Windows, Python 3.11 and 3.13) and a release workflow that publishes a GitHub Release for every `v*` tag. Install a tag (`@v0.8.0`) rather than `main`.
+
+### Changed
+
+- `subagent-model-routing` 0.2.0: delegate-first mode when the skill is invoked by name; a single copy is now linked into each agent instead of being copied.
+- agy hooks report back to the agent and never block writes.
+- Skills under `plugins/skills/` are built from a single source directory per skill; the Claude and agy variants are generated.
+
+### Fixed
+
+- `herdr` 0.1.1: restored the full `SKILL.md` body and fixed review findings in `herdr-comm.ps1`.
+- `subagent-model-routing` README: corrected the agy junction path (stray control byte).
+
+## [0.7.0] - 2026-12-03
+
+### Added
+
+- Generated topic index for the wiki, reference blocks on pages, and hooks that keep both in sync (`pbrain wiki sync`).
+- Antigravity (agy CLI) support: hooks and edit guard.
+- `subagent-model-routing` skill for Claude Code (plugin and marketplace manifest) and for agy, installed by `pbrain setup`; the plugins are independent of pbrain. Release 0.1.1 prefers effort `high` only when nothing checks the result.
+
+### Changed
+
+- The review page reflects the new wiki index and reference blocks.
+
+## [0.6.0] - 2026-11-27
+
+Version 0.5.0 was never tagged; its changes are included here.
+
+### Added
+
+- Review page runs on its own: `pbrain setup` and `pbrain serve` (daemon), with a project registry at `~/.pbrain/projects.json`.
+- `pbrain init --extends` links a project to a shared wiki store, with interactive prompts on a terminal.
+- `pbrain init` wizard on a terminal that detects source roots, the rules file and git, plus `--yes` to accept defaults.
+
+## [0.4.2] - 2026-11-26
+
+### Changed
+
+- A finished page sitting in `_inbox` is shown as a single review item, with a button to move it into the wiki.
+
+## [0.4.1] - 2026-11-26
+
+### Added
+
+- `skip_files` setting to exclude test modules.
+
+### Changed
+
+- Behavior cases are resolved relative to `--root`.
+
+### Fixed
+
+- Behavior covers now recognize constants.
+
+## [0.4.0] - 2026-11-26
+
+### Added
+
+- `pbrain scan` for scheduled runs; the review page shows the last scan and marks new items.
+
+## [0.3.0] - 2026-11-25
+
+### Added
+
+- Review page Read mode: browse every wiki page, with links between pages.
+
+## [0.2.4] - 2026-11-25
+
+### Fixed
+
+- Review page tells a lost connection apart from a missing source.
+
+## [0.2.3] - 2026-11-25
+
+### Changed
+
+- Review page opens sources in place; references like "item 12" link to that item.
+
+## [0.2.2] - 2026-11-25
+
+### Changed
+
+- Review page address bar names the open item (`#project/item`) so it can be linked.
+
+## [0.2.1] - 2026-11-25
+
+### Changed
+
+- Review page gives per-item guidance, renders tables, and queues only pages that need a decision.
+
+## [0.2.0] - 2026-11-25
+
+### Added
+
+- `pbrain review`: a local page to clear pending wiki decisions.
+- MIT license.
+
+## [0.1.1] - 2026-11-25
+
+### Changed
+
+- `pbrain wiki confirm` records a fingerprint of the confirmed code and accepts page names as well as paths.
+
+## [0.1.0] - 2026-11-24
+
+### Added
+
+- Initial release: wiki lint, behavior cases, reuse index and guard, hooks, `pbrain check`, `pbrain init`, and `extends`.
+
+[Unreleased]: https://github.com/nhonhoa/projectbrain/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/nhonhoa/projectbrain/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/nhonhoa/projectbrain/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/nhonhoa/projectbrain/compare/v0.4.2...v0.6.0
+[0.4.2]: https://github.com/nhonhoa/projectbrain/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/nhonhoa/projectbrain/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/nhonhoa/projectbrain/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/nhonhoa/projectbrain/compare/v0.2.4...v0.3.0
+[0.2.4]: https://github.com/nhonhoa/projectbrain/compare/v0.2.3...v0.2.4
+[0.2.3]: https://github.com/nhonhoa/projectbrain/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/nhonhoa/projectbrain/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/nhonhoa/projectbrain/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/nhonhoa/projectbrain/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/nhonhoa/projectbrain/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/nhonhoa/projectbrain/releases/tag/v0.1.0
