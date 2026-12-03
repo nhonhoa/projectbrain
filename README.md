@@ -338,6 +338,22 @@ cp -r plugins/skills/subagent-model-routing/agy/skills/subagent-model-routing ~/
 
 Details: [plugins/skills/subagent-model-routing/README.md](plugins/skills/subagent-model-routing/README.md).
 
+## Agent skills (`herdr`)
+
+`plugins/skills/herdr/` publishes a skill for agents running in [herdr](https://github.com/herdrdev/herdr)
+panes that need to ask an agent in another pane or workspace for work. It picks an idle peer, sends
+a self-contained prompt with a reply marker, collects the reply, and sets a Claude peer's model and
+effort per task using the `subagent-model-routing` table. Independent of `pbrain`; one copy serves
+Claude Code and `agy`.
+
+```
+/plugin marketplace add nhonhoa/projectbrain
+/plugin install herdr@projectbrain
+```
+
+For `agy`, copy `plugins/skills/herdr/claude/skills/herdr` into `~/.gemini/config/skills/`.
+Details: [plugins/skills/herdr/README.md](plugins/skills/herdr/README.md).
+
 ## Design rules
 
 1. Knowledge outlives source code.

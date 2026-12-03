@@ -1,0 +1,697 @@
+<#
+.SYNOPSIS
+    herdr-comm.ps1 - unified cross-pane messenger. ONE script shared by the claude and agy skills.
+.DESCRIPTION
+    Sends a direct prompt to another agent pane in herdr and collects the reply from that pane.
+    - Picks the target from live `herdr agent list` data (kind, status, cwd). Never sends to a
+      pane that is working/blocked; waits for one to become idle/done or picks another idle pane.
+    - Never sends esc. Sends ctrl+u only after the target is confirmed idle/done.
+    - Auto /clear (user-approved): first contact with a terminal, or idle > SessionIdleMinutes.
+    - Adds provenance header + unique reply marker "[REPLY <arrow> <me> #<id>]" ... "[END]".
+    - Reads the reply between the marker and [END]; waits until status is idle twice in a row.
+    - Quota detection only when no reply marker exists and only in the last lines of the pane.
+    - Prompt can come from -Prompt, -PromptFile (safe for multi-line / special chars) or -Query.
+    - claude/agy targets: sets -Model/-Effort via /model + /effort (auto = sonnet/medium for claude,
+      flash/medium for agy on a fresh context; keep on follow-up) and restores settings.json, which
+      those commands would overwrite.
+    Exit codes: 0 ok | 1 error | 2 no target | 3 target blocked | 4 timeout (partial) | 5 no marker
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File herdr-comm.ps1 -Workspace api -PromptFile C:\tmp\ask.txt
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File herdr-comm.ps1 -PaneId w5:p2 -Prompt "..." -NoClear
+.EXAMPLE
+    ... -Workspace api -Prompt "..." -DryRun      # show which pane would be used, send nothing
+#>
+[CmdletBinding()]
+param(
+    [string]$Query,
+    [string]$Workspace,
+    [string]$PaneId,
+    [string]$AgentKind = 'auto',
+    [string]$FromPane,
+    [string]$Prompt,
+    [string]$PromptFile,
+    [ValidateSet('agy', 'claude', 'none')][string]$PreferKind = 'agy',
+    # Model/effort for claude or agy targets (see skill subagent-model-routing). auto = sonnet/medium
+    # (claude) or flash/medium (agy) on a fresh (/clear-ed) context, keep on a follow-up.
+    [ValidateSet('auto', 'keep', 'haiku', 'sonnet', 'opus', 'fable', 'flash_lite', 'flash', 'pro', 'neon', 'carbon', 'hydrogen')][string]$Model = 'auto',
+    [ValidateSet('auto', 'keep', 'low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = 'auto',
+    [switch]$NoClear,
+    [switch]$ForceClear,
+    [int]$SessionIdleMinutes = 30,
+    [int]$TimeoutSec = 300,
+    [int]$WaitBusySec = 600,
+    [switch]$NoSanitize,
+    [switch]$DryRun,
+    [switch]$JsonOutput
+)
+
+$ErrorActionPreference = 'Stop'
+try {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    $OutputEncoding = [System.Text.Encoding]::UTF8
+} catch {}
+
+$ARROW = [string][char]0x2192
+$ScriptDir = $PSScriptRoot
+$StateDir = Join-Path $env:USERPROFILE '.claude\herdr-xw'
+$StateFile = Join-Path $StateDir 'state.json'
+# "agent is busy" UI hints in the last lines of a pane: spinner (braille block U+2800..U+28FF), esc to cancel/interrupt...
+$BusyRegex = '(?i)(esc to (cancel|interrupt)|[' + [char]0x2800 + '-' + [char]0x28FF + ']|thinking\.\.\.|running command)'
+$QuotaRegex ='(?i)(RESOURCE_EXHAUSTED|ResourceExhausted|quota exceeded|exceeded your current quota|rate limit (reached|exceeded)|too many requests|model capacity exhausted|exhausted your model capacity)'
+
+# ---------------------------------------------------------------- helpers
+function Say([string]$m, [string]$color = 'Gray') { Write-Host $m -ForegroundColor $color }
+
+function Fail([string]$m, [int]$code) {
+    if ($JsonOutput) {
+        [pscustomobject]@{ status = 'error'; code = $code; message = $m } | ConvertTo-Json -Depth 4
+    } else {
+        Write-Host "[herdr-comm] ERROR: $m" -ForegroundColor Red
+    }
+    exit $code
+}
+
+# Windows PowerShell 5.1 does not escape embedded double quotes for native executables.
+function ConvertTo-NativeArg([string]$s) {
+    $t = [regex]::Replace($s, '(\\*)"', '$1$1\"')
+    $t = [regex]::Replace($t, '(\\+)$', '$1$1')
+    return $t
+}
+
+# herdr prints its JSON errors on stderr; capture stdout+stderr together so callers can inspect them.
+function Invoke-HerdrRaw([string[]]$HerdrArgs) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $out = & herdr @HerdrArgs 2>&1 | ForEach-Object { $_.ToString() } | Out-String }
+    finally { $ErrorActionPreference = $prev }
+    return $out
+}
+
+function Invoke-HerdrJson([string[]]$HerdrArgs) {
+    $out = & herdr @HerdrArgs | Out-String
+    try { return ($out | ConvertFrom-Json) } catch { return $null }
+}
+
+function Get-Agents {
+    $j = Invoke-HerdrJson @('agent', 'list')
+    if (-not $j -or -not $j.result) { Fail 'Cannot talk to herdr server (herdr agent list failed). Is herdr running?' 1 }
+    return @($j.result.agents)
+}
+
+function Get-AgentByPane([string]$pane) {
+    return (Get-Agents | Where-Object { $_.pane_id -eq $pane } | Select-Object -First 1)
+}
+
+function Read-Pane([string]$pane, [int]$lines) {
+    return (& herdr agent read $pane --source recent-unwrapped --lines $lines | Out-String)
+}
+
+function Wait-Available([string]$pane, [int]$sec) {
+    $end = (Get-Date).AddSeconds($sec)
+    while ((Get-Date) -lt $end) {
+        $a = Get-AgentByPane $pane
+        if ($a -and ($a.agent_status -in 'idle', 'done')) { return $true }
+        Start-Sleep -Milliseconds 700
+    }
+    return $false
+}
+
+# ---------------------------------------------------------------- state (persistent, not %TEMP%)
+function Get-State {
+    $s = $null
+    if (Test-Path $StateFile) {
+        try { $s = Get-Content $StateFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
+    }
+    if (-not $s) { $s = [pscustomobject]@{} }
+    foreach ($k in 'touched', 'last_target', 'quota') {
+        if (-not $s.PSObject.Properties[$k]) { $s | Add-Member -NotePropertyName $k -NotePropertyValue ([pscustomobject]@{}) }
+    }
+    return $s
+}
+function Set-Key($obj, [string]$name, $value) { $obj | Add-Member -NotePropertyName $name -NotePropertyValue $value -Force }
+# Read-modify-write under a mutex so parallel herdr-comm runs do not lose each other's updates.
+function Update-State([scriptblock]$Mutate) {
+    $mtx = New-Object System.Threading.Mutex($false, 'herdr-comm-state')
+    $held = $false
+    try {
+        try { $held = $mtx.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
+        $s = Get-State
+        & $Mutate $s
+        Save-State $s
+    } finally {
+        if ($held) { $mtx.ReleaseMutex() }
+        $mtx.Dispose()
+    }
+}
+function Save-State($s) {
+    try {
+        New-Item -ItemType Directory -Force $StateDir | Out-Null
+        $s | ConvertTo-Json -Depth 6 | Set-Content $StateFile -Encoding UTF8
+    } catch {}
+}
+function ConvertTo-UtcDate($v) {
+    if ($v -is [DateTime]) { return $v.ToUniversalTime() }
+    return [DateTime]::Parse([string]$v, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+}
+function Test-AgyQuotaExhausted($state) {
+    $p = $state.quota.PSObject.Properties['agy_exhausted_at']
+    if (-not $p) { return $false }
+    try { return (([DateTime]::UtcNow - (ConvertTo-UtcDate $p.Value)).TotalMinutes -lt 10) } catch { return $false }
+}
+
+# ---------------------------------------------------------------- reply parsing
+function Trim-Chrome([string]$text) {
+    $l = New-Object System.Collections.ArrayList
+    foreach ($x in ($text -split "\r?\n")) { [void]$l.Add($x) }
+    while ($l.Count -gt 0) {
+        $t = ([string]$l[$l.Count - 1]).Trim()
+        $isChrome = ($t -eq '') -or
+            ($t -match '^[\u2500-\u257F\s>\u276F\-=_|]+$') -or
+            (($t.Length -le 90) -and ($t -match '(?i)(for shortcuts|esc to cancel|shift\+tab|bypass permissions|auto-compact|Gemini [0-9.]+|ctrl\+[a-z] to)'))
+        if ($isChrome) { $l.RemoveAt($l.Count - 1) } else { break }
+    }
+    return ($l -join "`n")
+}
+
+function Find-Reply([string]$text, [string]$marker) {
+    $lines = $text -split "\r?\n"
+    # marker must be alone on its line (optional bullet/markup around it): the prompt echo has it inline.
+    $pat = '^[^\w\[\]]{0,8}' + [regex]::Escape($marker) + '[^\w]{0,6}$'
+    $endPat = '^[^\w\[\]]{0,8}\[END\][^\w]{0,6}$'
+    $start = -1
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+        if ($lines[$i].Trim() -match $pat) { $start = $i; break }
+    }
+    if ($start -lt 0) { return @{ Found = $false; Ended = $false; Body = '' } }
+    $body = New-Object System.Collections.ArrayList
+    $ended = $false
+    for ($j = $start + 1; $j -lt $lines.Count; $j++) {
+        if ($lines[$j].Trim() -match $endPat) { $ended = $true; break }
+        [void]$body.Add($lines[$j])
+    }
+    $b = ($body -join "`n")
+    if (-not $ended) { $b = Trim-Chrome $b }
+    return @{ Found = $true; Ended = $ended; Body = $b.Trim() }
+}
+
+# ---------------------------------------------------------------- self + workspace resolution
+$agentsNow = Get-Agents
+$wsJson = Invoke-HerdrJson @('workspace', 'list')
+$workspaces = if ($wsJson -and $wsJson.result) { @($wsJson.result.workspaces) } else { @() }
+
+# Own identity must be certain: never guess from focus (prompting yourself deadlocks the pane).
+$SelfPane = if ($FromPane) { $FromPane } else { $env:HERDR_PANE_ID }
+if (-not $SelfPane) { Fail 'Cannot determine own pane: HERDR_PANE_ID is empty. Pass -FromPane wN:pM (see: herdr pane current).' 1 }
+$SelfWs = $SelfPane.Split(':')[0]
+$selfEntry = $agentsNow | Where-Object { $_.pane_id -eq $SelfPane } | Select-Object -First 1
+$SelfKind = if ($selfEntry) { [string]$selfEntry.agent } else { 'shell' }
+$SelfCwd = if ($selfEntry -and $selfEntry.cwd) { [string]$selfEntry.cwd } else { (Get-Location).Path }
+$SelfProject = Split-Path -Leaf $SelfCwd
+
+function Find-WorkspaceByText([string]$text) {
+    $t = $text.ToLower(); $tc = ($t -replace '[-_ ]', '')
+    $best = $null; $bestScore = 0
+    foreach ($ws in $workspaces) {
+        $names = @($ws.label)
+        $names += @($agentsNow | Where-Object { $_.workspace_id -eq $ws.workspace_id } | ForEach-Object { Split-Path -Leaf ([string]$_.cwd) })
+        foreach ($n in $names) {
+            if ([string]::IsNullOrWhiteSpace($n)) { continue }
+            $nl = ([string]$n).ToLower(); $nc = ($nl -replace '[-_ ]', '')
+            $score = 0
+            if ($nl.Length -gt 1 -and $t.Contains($nl)) { $score = $nl.Length * 2 }
+            elseif ($nc.Length -gt 2 -and $tc.Contains($nc)) { $score = $nc.Length * 2 }
+            if ($score -gt $bestScore) { $bestScore = $score; $best = $ws }
+        }
+    }
+    return $best
+}
+
+$WantKind = $AgentKind
+$NoClearEffective = [bool]$NoClear
+$Body = $Prompt
+if ($PromptFile) {
+    if (-not (Test-Path $PromptFile)) { Fail "PromptFile not found: $PromptFile" 1 }
+    $Body = (Get-Content $PromptFile -Raw -Encoding UTF8).Trim()
+}
+
+$WsId = $null
+if ($PaneId) {
+    $WsId = $PaneId.Split(':')[0]
+} elseif ($Workspace) {
+    $m = $workspaces | Where-Object { $_.workspace_id -eq $Workspace -or $_.label -eq $Workspace } | Select-Object -First 1
+    if (-not $m) { $m = Find-WorkspaceByText $Workspace }
+    $WsId = if ($m) { $m.workspace_id } else { $Workspace }
+}
+if ($Query) {
+    $q = $Query.ToLower()
+    if ($WantKind -eq 'auto') {
+        if ($q -match '\b(claude|claude code)\b') { $WantKind = 'claude' }
+        elseif ($q -match '\b(agy|antigravity|gemini)\b') { $WantKind = 'agy' }
+    }
+    if ($q -match '(khong clear|kh.ng clear|no clear|keep context|giu ngu canh|gi. ng. c.nh)') { $NoClearEffective = $true }
+    if (-not $WsId) {
+        if ($q -match '(ben canh|b.n c.nh|sibling|panel kia|pane kia|tab nay|tab n.y)') { $WsId = $SelfWs }
+        else { $m = Find-WorkspaceByText $Query; if ($m) { $WsId = $m.workspace_id } }
+    }
+    if (-not $Body) { $Body = ($Query -replace '^/?herdr\s*', '').Trim() }
+}
+if (-not $WsId) { $WsId = $SelfWs }
+if ([string]::IsNullOrWhiteSpace($Body)) { Fail 'Empty prompt: pass -Prompt, -PromptFile or -Query.' 1 }
+
+# ---------------------------------------------------------------- target selection
+$Excluded = @()
+
+function Get-Rank($a, $state) {
+    $score = 0
+    if ($WantKind -ne 'auto' -and $a.agent -eq $WantKind) { $score += 100 }
+    $lt = $state.last_target.PSObject.Properties[$WsId]
+    if ($lt -and $lt.Value -eq $a.pane_id) { $score += 50 }
+    if ($PreferKind -ne 'none' -and $a.agent -eq $PreferKind) { $score += 20 }
+    if ($a.agent -eq 'agy' -and (Test-AgyQuotaExhausted $state)) { $score -= 60 }
+    if ($a.agent_session) { $score += 5 }
+    return $score
+}
+
+# herdr status can flicker to idle while the agent is still running tools: confirm with two samples
+# 2s apart, both idle/done and with no "busy" UI in the last lines. Costs ~2s per send.
+function Confirm-Idle([string]$pane) {
+    for ($i = 0; $i -lt 2; $i++) {
+        $a = Get-AgentByPane $pane
+        if (-not $a -or ($a.agent_status -notin 'idle', 'done')) { return $false }
+        $tail = @(((Read-Pane $pane 40) -split "\r?\n") | Where-Object { $_.Trim() -ne '' } | Select-Object -Last 8)
+        if (($tail -join "`n") -match $BusyRegex) { return $false }
+        if ($i -eq 0) { Start-Sleep -Milliseconds 2000 }
+    }
+    return $true
+}
+
+function Resolve-Target {
+    $end = (Get-Date).AddSeconds($WaitBusySec)
+    $announced = $false
+    while ($true) {
+        $state = Get-State
+        $cands = @(Get-Agents | Where-Object { $_.workspace_id -eq $WsId -and $_.pane_id -ne $SelfPane -and ($Excluded -notcontains $_.pane_id) })
+        if ($PaneId) { $cands = @($cands | Where-Object { $_.pane_id -eq $PaneId }) }
+        if ($WantKind -ne 'auto') {
+            $k = @($cands | Where-Object { $_.agent -eq $WantKind })
+            if ($k.Count -gt 0) { $cands = $k }
+            elseif ($cands.Count -gt 0 -and -not $announced) { Say "No '$WantKind' agent in $WsId; using the agents that are actually running there." 'Yellow' }
+        }
+        if ($cands.Count -eq 0) { return @{ Error = 'no_agent'; Message = "No agent found in workspace '$WsId' (excluding own pane)." } }
+        $avail = @($cands | Where-Object { $_.agent_status -in 'idle', 'done' })
+        if ($avail.Count -gt 0) {
+            $ranked = @($avail | Sort-Object -Property @{ Expression = { Get-Rank $_ $state }; Descending = $true }, pane_id)
+            foreach ($c in $ranked) {
+                if ($DryRun -or (Confirm-Idle $c.pane_id)) { return @{ Agent = $c; State = $state } }
+            }
+            # status said idle but the pane looks busy (false idle): treat as busy, wait and re-evaluate
+            if ((Get-Date) -gt $end) { return @{ Error = 'busy_timeout'; Message = "Candidate panes never looked idle within $WaitBusySec s." } }
+            if (-not $announced) { Say 'Candidate reports idle but still looks busy (spinner/esc to cancel); waiting...' 'Yellow'; $announced = $true }
+            Start-Sleep -Seconds 3
+            continue
+        }
+        $busy = @($cands | Where-Object { $_.agent_status -eq 'working' })
+        if ($busy.Count -eq 0) {
+            $desc = ($cands | ForEach-Object { "$($_.pane_id)=$($_.agent):$($_.agent_status)" }) -join ', '
+            return @{ Error = 'blocked'; Message = "No available pane (all blocked/unknown): $desc. Ask the user; do not force." }
+        }
+        if ($DryRun) { return @{ Error = 'busy'; Message = 'All candidate panes are working right now (dry run does not wait).' } }
+        if ((Get-Date) -gt $end) { return @{ Error = 'busy_timeout'; Message = "Candidate panes stayed busy for $WaitBusySec s." } }
+        if (-not $announced) {
+            Say ("All candidates are working (" + (($busy | ForEach-Object { $_.pane_id }) -join ', ') + "); waiting for an idle one (max $WaitBusySec s)...") 'Yellow'
+            $announced = $true
+        }
+        Start-Sleep -Seconds 5
+    }
+}
+
+# ---------------------------------------------------------------- send + collect
+function New-Request([string]$id) {
+    $tplPath = Join-Path $ScriptDir 'request-template.txt'
+    if (Test-Path $tplPath) { $tpl = (Get-Content $tplPath -Raw -Encoding UTF8).Trim() }
+    else { $tpl = '[xw#{ID} from {FROM} | {PROJECT} | {KIND}] {BODY}' + "`n`n" + '(Reply in this pane: first line exactly `[REPLY ' + $ARROW + ' {FROM} #{ID}]`, last line exactly `[END]`.)' }
+    return $tpl.Replace('{ID}', $id).Replace('{FROM}', $SelfPane).Replace('{PROJECT}', $SelfProject).Replace('{KIND}', $SelfKind).Replace('{BODY}', $Body)
+}
+
+function Send-And-Collect($agent) {
+    $pane = $agent.pane_id
+    $id = -join ((1..4) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+    $marker = "[REPLY $ARROW $SelfPane #$id]"
+    $msg = New-Request $id
+
+    $resp = Invoke-HerdrRaw @('agent', 'prompt', $pane, (ConvertTo-NativeArg $msg), '--wait', '--until', 'idle', '--timeout', '20000')
+    if ($resp -match 'agent_prompt_stalled') {
+        # pasted but maybe not submitted: only press enter if OUR text is visibly sitting in the input
+        $vis = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible', '--lines', '20')
+        if ($vis -match ('xw#' + $id)) {
+            Say 'Prompt pasted but not submitted; sending enter once.' 'Yellow'
+            Invoke-HerdrRaw @('agent', 'send-keys', $pane, 'enter') | Out-Null
+        }
+    } elseif ($resp -match '"error"' -and $resp -notmatch '"code":"timeout"') {
+        return @{ Status = 'error'; Id = $id; Marker = $marker; Body = ''; Text = $resp }
+    }
+
+    $start = Get-Date
+    $deadline = $start.AddSeconds($TimeoutSec)
+    $stable = 0
+    $prevText = $null
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 3
+        $a = Get-AgentByPane $pane
+        if (-not $a) { return @{ Status = 'error'; Id = $id; Marker = $marker; Body = ''; Text = "Agent in $pane disappeared." } }
+        $text = Read-Pane $pane 400
+        $r = Find-Reply $text $marker
+        # herdr status alone is NOT trustworthy (agy reports idle for 12s+ while running tools).
+        # Done = status idle/done AND pane text unchanged since last tick AND no "busy" UI in the last lines.
+        # (compare without the last 3 lines so a ticking footer/statusline cannot block completion forever)
+        $ls = @($text -split "\r?\n")
+        $core = if ($ls.Count -gt 3) { ($ls[0..($ls.Count - 4)]) -join "`n" } else { $text }
+        $unchanged = ($null -ne $prevText) -and ($core -eq $prevText)
+        $prevText = $core
+        $tailLines = @(($text -split "\r?\n") | Where-Object { $_.Trim() -ne '' } | Select-Object -Last 8)
+        $busyUi = (($tailLines -join "`n") -match $BusyRegex)
+        if (($a.agent_status -in 'idle', 'done') -and $unchanged -and -not $busyUi) { $stable++ } else { $stable = 0 }
+        if ($r.Found -and $stable -ge 2) { return @{ Status = 'ok'; Id = $id; Marker = $marker; Body = $r.Body; Ended = $r.Ended; Text = $text } }
+        if ($a.agent_status -eq 'blocked' -and -not $r.Found) { return @{ Status = 'blocked'; Id = $id; Marker = $marker; Body = ''; Text = $text } }
+        if (-not $r.Found -and $stable -ge 4 -and ((Get-Date) - $start).TotalSeconds -gt 15) {
+            $tail = (($text -split "\r?\n") | Select-Object -Last 15) -join "`n"
+            if ($tail -match $QuotaRegex) { return @{ Status = 'quota'; Id = $id; Marker = $marker; Body = ''; Text = $text } }
+            return @{ Status = 'unmarked'; Id = $id; Marker = $marker; Body = (Trim-Chrome (($text -split "\r?\n" | Select-Object -Last 60) -join "`n")); Text = $text }
+        }
+    }
+    $text = Read-Pane $pane 400
+    return @{ Status = 'timeout'; Id = $id; Marker = $marker; Body = (Trim-Chrome (($text -split "\r?\n" | Select-Object -Last 60) -join "`n")); Text = $text }
+}
+
+function Prepare-Target($agent, $state) {
+    $pane = $agent.pane_id
+    $key = [string]$agent.terminal_id
+    $needClear = $false
+    if ($ForceClear) { $needClear = $true }
+    elseif (-not $NoClearEffective) {
+        $p = $state.touched.PSObject.Properties[$key]
+        if (-not $p) { $needClear = $true }
+        else {
+            try { if (([DateTime]::UtcNow - (ConvertTo-UtcDate $p.Value)).TotalMinutes -gt $SessionIdleMinutes) { $needClear = $true } } catch { $needClear = $true }
+        }
+    }
+    if ($needClear) {
+        Say "Fresh context: sending /clear to $pane ($($agent.agent))..." 'Cyan'
+        Invoke-HerdrRaw @('agent', 'prompt', $pane, '/clear') | Out-Null
+        Start-Sleep -Milliseconds 1800
+        if (-not (Wait-Available $pane 20)) { Fail "$pane did not return to idle after /clear." 1 }
+    }
+    if (-not $NoSanitize) {
+        # ctrl+u only, and only because the pane is confirmed idle/done. Never esc.
+        Invoke-HerdrRaw @('agent', 'send-keys', $pane, 'ctrl+u') | Out-Null
+        Start-Sleep -Milliseconds 250
+    }
+    return $needClear
+}
+
+# ---------------------------------------------------------------- model/effort for claude & agy targets
+# `/model X` and `/effort X` in Claude Code also SAVE X as the default for new sessions
+# (~/.claude/settings.json: "model" and modelSettings.<id>.effortLevel). In agy they also save
+# "model" in ~/.gemini/antigravity-cli/settings.json. Running sessions keep the switched model
+# when the file is restored, so: snapshot settings.json, switch, restore.
+# agy model ids are "<family>-<effort>" and not every family has every effort (carbon has no xhigh).
+# Check the candidate against `agy models` (the live list) instead of trusting a hardcoded table:
+# missing effort -> nearest available effort of the same family; missing family (lineup changed) ->
+# do not guess, keep the current model and warn. If the list cannot be fetched, try the id as-is
+# (agy answers "Invalid model" and the switch is reported as not confirmed).
+$script:AgyModelIds = $null
+function Get-AgyModelIds {
+    if ($null -eq $script:AgyModelIds) {
+        $ids = @()
+        try {
+            $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+            $ids = @(& agy models 2>$null | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^\S+\t' } | ForEach-Object { ($_ -split "`t")[0] })
+        } catch { $ids = @() } finally { $ErrorActionPreference = $prev }
+        $script:AgyModelIds = $ids
+    }
+    return $script:AgyModelIds
+}
+
+function Resolve-AgyModelId([string]$family, [string]$effort) {
+    $want = "$family-$effort"
+    $ids = Get-AgyModelIds
+    if ($ids.Count -eq 0) { return @{ Model = $want; Effort = $effort } }
+    if ($ids -contains $want) { return @{ Model = $want; Effort = $effort } }
+    $order = @('low', 'medium', 'high', 'xhigh')
+    $have = @($order | Where-Object { $ids -contains "$family-$_" })
+    if ($have.Count -eq 0) {
+        Say "WARNING: agy has no '$family-*' model any more (see 'agy models'); keeping the peer's current model. Update the tier table in Resolve-ModelPlan." 'Yellow'
+        return @{ Model = 'keep'; Effort = 'keep' }
+    }
+    $wi = [Array]::IndexOf($order, $effort)
+    # nearest effort; on a tie take the lower (cheaper) one
+    $best = $have | Sort-Object { [Math]::Abs([Array]::IndexOf($order, $_) - $wi) }, { [Array]::IndexOf($order, $_) } | Select-Object -First 1
+    Say "agy has no $want; using $family-$best." 'Yellow'
+    return @{ Model = "$family-$best"; Effort = $best }
+}
+
+function Resolve-ModelPlan([bool]$cleared, [string]$kind) {
+    $m = $Model
+    if ($kind -eq 'agy') {
+        if ($m -eq 'auto') { $m = if ($cleared) { 'flash' } else { 'keep' } }
+        $family = switch ($m) {
+            'keep'       { 'keep' }
+            'flash_lite' { 'gemini-4-neon' }
+            'haiku'      { 'gemini-4-neon' }
+            'neon'       { 'gemini-4-neon' }
+            'flash'      { 'gemini-4-carbon' }
+            'sonnet'     { 'gemini-4-carbon' }
+            'carbon'     { 'gemini-4-carbon' }
+            'pro'        { 'gemini-4-hydrogen' }
+            'opus'       { 'gemini-4-hydrogen' }
+            'fable'      { 'gemini-4-hydrogen' }
+            'hydrogen'   { 'gemini-4-hydrogen' }
+            default      { 'gemini-4-carbon' }
+        }
+        $e = $Effort
+        if ($e -eq 'auto') {
+            $e = if ($family -eq 'keep') { 'keep' } elseif ($family -eq 'gemini-4-neon') { 'low' } else { 'medium' }
+        }
+        if ($e -eq 'max') { $e = 'xhigh' }
+        if ($family -eq 'keep') { return @{ Model = 'keep'; Effort = $e } }
+        return (Resolve-AgyModelId $family $e)
+    }
+    if ($m -eq 'auto') { $m = if ($cleared) { 'sonnet' } else { 'keep' } }
+    $m = switch ($m) {
+        'flash_lite' { 'haiku' }
+        'neon'       { 'haiku' }
+        'flash'      { 'sonnet' }
+        'carbon'     { 'sonnet' }
+        'pro'        { 'opus' }
+        'hydrogen'   { 'opus' }
+        default      { $m }
+    }
+    $e = $Effort
+    if ($e -eq 'auto') {
+        $e = switch ($m) { 'keep' { 'keep' } 'haiku' { 'low' } default { 'medium' } }
+    }
+    return @{ Model = $m; Effort = $e }
+}
+
+function Invoke-SlashConfirmed([string]$pane, [string]$cmd, [string]$okRegex) {
+    Invoke-HerdrRaw @('agent', 'prompt', $pane, $cmd) | Out-Null
+    $end = (Get-Date).AddSeconds(12)
+    $pressed = $false
+    while ((Get-Date) -lt $end) {
+        Start-Sleep -Milliseconds 700
+        $v = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible', '--lines', '40')
+        $i = $v.LastIndexOf($cmd)
+        $after = if ($i -ge 0) { $v.Substring($i) } else { '' }
+        # conversation has history -> Claude replaces the input with a "Switch model?" dialog (no echo of
+        # the command) whose option 1 "Yes, switch to ..." is preselected
+        $bottom = (@($v -split "\r?\n" | Where-Object { $_.Trim() -ne '' } | Select-Object -Last 10)) -join "`n"
+        if (-not $pressed -and $bottom -match 'Switch model\?' -and $bottom -match '(?m)^\s*\S?\s*1\. Yes, switch to') {
+            Invoke-HerdrRaw @('agent', 'send-keys', $pane, 'enter') | Out-Null
+            $pressed = $true
+            continue
+        }
+        if ($after -match $okRegex) { return $true }
+    }
+    return $false
+}
+
+function Invoke-AgySlash([string]$pane, [string]$cmd, [string]$prefix, [string]$okRegex) {
+    Invoke-HerdrRaw @('agent', 'prompt', $pane, $cmd) | Out-Null
+    $end = (Get-Date).AddSeconds(12)
+    while ((Get-Date) -lt $end) {
+        Start-Sleep -Milliseconds 500
+        $v = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible', '--lines', '30')
+        # agy echoes only "> /model" or "> /effort" without the argument
+        $i = $v.LastIndexOf($prefix)
+        $after = if ($i -ge 0) { $v.Substring($i) } else { '' }
+        if ($after -match '(?i)Invalid (model|effort)') { return $false }
+        if ($after -match $okRegex) { return $true }
+    }
+    return $false
+}
+
+function Set-AgentModelWithRestore([string]$pane, [string]$settings, [string]$mutexName, [string[]]$ignoreKeys, [scriptblock]$Apply, $plan) {
+    $result = @{ Model = $plan.Model; Effort = $plan.Effort; Ok = $true; Note = '' }
+    if ($plan.Model -eq 'keep' -and $plan.Effort -eq 'keep') { return $result }
+    $mtx = New-Object System.Threading.Mutex($false, $mutexName)
+    $held = $false
+    try {
+        try { $held = $mtx.WaitOne(30000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
+        $before = if (Test-Path $settings) { [IO.File]::ReadAllBytes($settings) } else { $null }
+        try {
+            & $Apply $result
+        } finally {
+            Restore-SettingsFile $settings $before $ignoreKeys $result
+        }
+    } finally {
+        if ($held) { $mtx.ReleaseMutex() }
+        $mtx.Dispose()
+    }
+    if (-not $result.Ok) { Say "WARNING: $($result.Note)check the pane footer for the active model." 'Yellow' }
+    return $result
+}
+
+function Set-ClaudeModel([string]$pane, $plan) {
+    $cfgDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
+    $settings = Join-Path $cfgDir 'settings.json'
+    return Set-AgentModelWithRestore $pane $settings 'herdr-claude-settings' @('model', 'modelSettings') {
+        param($result)
+        if ($plan.Model -ne 'keep') {
+            Say "Setting model of $pane to $($plan.Model)..." 'Cyan'
+            if (-not (Invoke-SlashConfirmed $pane "/model $($plan.Model)" ('(?i)Set model to ' + $plan.Model))) {
+                $result.Ok = $false; $result.Note += "model not confirmed; "
+            }
+        }
+        if ($plan.Effort -ne 'keep') {
+            if (-not (Invoke-SlashConfirmed $pane "/effort $($plan.Effort)" ('(?i)Set effort level to ' + $plan.Effort))) {
+                $result.Ok = $false; $result.Note += "effort not confirmed; "
+            }
+        }
+    } $plan
+}
+
+function Set-AgyModel([string]$pane, $plan) {
+    $settings = Join-Path $env:USERPROFILE '.gemini\antigravity-cli\settings.json'
+    return Set-AgentModelWithRestore $pane $settings 'herdr-agy-settings' @('model') {
+        param($result)
+        if ($plan.Model -ne 'keep') {
+            Say "Setting model of $pane to $($plan.Model)..." 'Cyan'
+            if (-not (Invoke-AgySlash $pane "/model $($plan.Model)" '/model' '(?i)Model set to')) {
+                $result.Ok = $false; $result.Note += "model not confirmed; "
+            }
+        } elseif ($plan.Effort -ne 'keep') {
+            Say "Setting effort of $pane to $($plan.Effort)..." 'Cyan'
+            if (-not (Invoke-AgySlash $pane "/effort $($plan.Effort)" '/effort' '(?i)Effort set to')) {
+                $result.Ok = $false; $result.Note += "effort not confirmed; "
+            }
+        }
+    } $plan
+}
+
+function Remove-JsonKeys($o, [string[]]$keys) {
+    if ($o) { foreach ($k in $keys) { if ($o.PSObject.Properties[$k]) { $o.PSObject.Properties.Remove($k) } } }
+    return $o
+}
+
+function Restore-SettingsFile([string]$settings, $before, [string[]]$ignoreKeys, $result) {
+    Start-Sleep -Milliseconds 400
+    $now = if (Test-Path $settings) { [IO.File]::ReadAllBytes($settings) } else { $null }
+    if ($null -eq $before) {
+        if ($null -ne $now) { $result.Note += "settings.json was created by /model (left in place); " }
+        return
+    }
+    if ($null -ne $now -and [Convert]::ToBase64String($now) -eq [Convert]::ToBase64String($before)) { return }
+    # restore bytes only if nothing besides model keys changed meanwhile
+    $same = $false
+    try {
+        $utf8 = New-Object System.Text.UTF8Encoding($false)
+        $a = Remove-JsonKeys ($utf8.GetString($before) | ConvertFrom-Json) $ignoreKeys
+        $b = Remove-JsonKeys ($utf8.GetString($now) | ConvertFrom-Json) $ignoreKeys
+        $same = (($a | ConvertTo-Json -Depth 30 -Compress) -eq ($b | ConvertTo-Json -Depth 30 -Compress))
+    } catch {}
+    if ($same) { [IO.File]::WriteAllBytes($settings, $before) }
+    else {
+        $result.Note += "settings.json changed elsewhere during the switch, NOT restored: check 'model' in $settings; "
+        Say "WARNING: $settings changed by someone else during /model; default model may now be $($result.Model). Check it." 'Yellow'
+    }
+}
+
+# ---------------------------------------------------------------- main
+$final = $null
+$target = $null
+$cleared = $false
+for ($attempt = 1; $attempt -le 4; $attempt++) {
+    $rt = Resolve-Target
+    if ($rt.Error) {
+        $code = switch ($rt.Error) { 'no_agent' { 2 } 'blocked' { 3 } default { 4 } }
+        Fail $rt.Message $code
+    }
+    $target = $rt.Agent
+    if ($DryRun) {
+        Say "[DRY RUN] would send to $($target.pane_id) kind=$($target.agent) status=$($target.agent_status) cwd=$($target.cwd)" 'Green'
+        Say "[DRY RUN] self=$SelfPane ($SelfKind, $SelfProject) workspace=$WsId wantKind=$WantKind preferKind=$PreferKind" 'Green'
+        if ($target.agent -in 'claude', 'agy') {
+            $dp = Resolve-ModelPlan (-not $NoClearEffective) $target.agent
+            Say "[DRY RUN] $($target.agent) model=$($dp.Model) effort=$($dp.Effort) (if the pane gets /clear; follow-up without clear keeps the current model unless -Model is given)" 'Green'
+        }
+        Write-Output (New-Request 'dry0')
+        exit 0
+    }
+    $cleared = Prepare-Target $target $rt.State
+    $modelInfo = $null
+    if ($target.agent -in 'claude', 'agy') {
+        $plan = Resolve-ModelPlan $cleared $target.agent
+        $modelInfo = if ($target.agent -eq 'claude') { Set-ClaudeModel $target.pane_id $plan } else { Set-AgyModel $target.pane_id $plan }
+        if (-not (Wait-Available $target.pane_id 10)) {
+            Fail "$($target.pane_id) is not idle after /model (dialog left open?). Read the pane; do not send esc without the user's OK." 3
+        }
+        if (-not $NoSanitize) { Invoke-HerdrRaw @('agent', 'send-keys', $target.pane_id, 'ctrl+u') | Out-Null; Start-Sleep -Milliseconds 250 }
+    }
+    $termKey = [string]$target.terminal_id
+    $tgtPane = [string]$target.pane_id
+    Update-State { param($s) Set-Key $s.touched $termKey ([DateTime]::UtcNow.ToString('o')); Set-Key $s.last_target $WsId $tgtPane }
+
+    Say "Sending to $($target.pane_id) ($($target.agent)) ..." 'Green'
+    $final = Send-And-Collect $target
+
+    if ($final.Status -eq 'quota') {
+        # No in-band model switching (unverified for agy). Mark, exclude this pane, pick another one.
+        Say "$($target.pane_id) is out of quota; marking and trying another pane..." 'Red'
+        if ($target.agent -eq 'agy') {
+            Update-State { param($s) Set-Key $s.quota 'agy_exhausted_at' ([DateTime]::UtcNow.ToString('o')) }
+        }
+        $Excluded += $target.pane_id
+        continue
+    }
+    break
+}
+
+if (-not $final) { Fail 'No reply collected.' 1 }
+
+if ($final.Status -eq 'ok' -and $target.agent -eq 'agy') {
+    Update-State { param($s) if ($s.quota.PSObject.Properties['agy_exhausted_at']) { $s.quota.PSObject.Properties.Remove('agy_exhausted_at') } }
+}
+
+$code = switch ($final.Status) { 'ok' { 0 } 'error' { 1 } 'blocked' { 3 } 'timeout' { 4 } 'unmarked' { 5 } default { 1 } }
+if ($JsonOutput) {
+    [pscustomobject]@{
+        status = $final.Status; code = $code; workspace = $WsId; pane = $target.pane_id; agent = $target.agent
+        id = $final.Id; cleared = $cleared
+        model = $(if ($modelInfo) { $modelInfo.Model } else { $null })
+        effort = $(if ($modelInfo) { $modelInfo.Effort } else { $null })
+        model_note = $(if ($modelInfo) { $modelInfo.Note } else { $null })
+        reply = $final.Body
+    } | ConvertTo-Json -Depth 4
+} else {
+    $mtxt = if ($modelInfo) { " model=$($modelInfo.Model) effort=$($modelInfo.Effort)" } else { '' }
+    Write-Host ("[herdr-comm] status={0} target={1} kind={2} id={3} cleared={4}{5}" -f $final.Status, $target.pane_id, $target.agent, $final.Id, $cleared, $mtxt) -ForegroundColor Cyan
+    switch ($final.Status) {
+        'ok' { Write-Output $final.Body }
+        'unmarked' { Write-Host 'WARNING: peer did not use the [REPLY] marker. Raw tail of the pane follows; verify before trusting.' -ForegroundColor Yellow; Write-Output $final.Body }
+        'timeout' { Write-Host "WARNING: no complete reply within $TimeoutSec s. Raw tail follows (peer may still be working)." -ForegroundColor Yellow; Write-Output $final.Body }
+        'blocked' { Write-Host 'Peer is BLOCKED waiting for a human answer. Read the pane and tell the user; do not answer for them.' -ForegroundColor Yellow }
+        default { Write-Output $final.Text }
+    }
+}
+exit $code
