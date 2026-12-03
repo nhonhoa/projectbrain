@@ -37,8 +37,21 @@ ONBOARD_DIR = ".pbrain/onboard"
 DOC_SUFFIXES = (".md", ".markdown", ".rst", ".txt", ".adoc")
 CODE_SUFFIXES = (".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".java", ".cs", ".rb", ".php", ".sql")
 SKIP_PARTS = {
-    "node_modules", "venv", ".venv", "env", "dist", "build", "site-packages", "vendor",
-    "third_party", ".git", ".pbrain", "__pycache__", ".tox", ".mypy_cache", ".pytest_cache",
+    "node_modules",
+    "venv",
+    ".venv",
+    "env",
+    "dist",
+    "build",
+    "site-packages",
+    "vendor",
+    "third_party",
+    ".git",
+    ".pbrain",
+    "__pycache__",
+    ".tox",
+    ".mypy_cache",
+    ".pytest_cache",
 }
 SKIP_NAMES = {"LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING", "requirements.txt"}
 # Agent rule files: agents read them every session already, and `pbrain init` writes into them.
@@ -137,7 +150,9 @@ def _wiki_state(config) -> dict:
             if page.name in wiki.RESERVED:
                 continue
             meta = wiki.parse_front_matter(page.read_text(encoding="utf-8", errors="replace")) or {}
-            pages.append({"page": page.name, "title": meta.get("title", ""), "topic": meta.get("topic", "")})
+            pages.append(
+                {"page": page.name, "title": meta.get("title", ""), "topic": meta.get("topic", "")}
+            )
     topics = [{"slug": slug, "title": title} for slug, title, _ in config.wiki.topics]
     return {"pages": pages, "topics": topics}
 
@@ -174,9 +189,7 @@ def wiki_is_empty(config) -> bool:
     from . import wiki
 
     folder = config.wiki_dir
-    return not folder.is_dir() or not any(
-        p.name not in wiki.RESERVED for p in folder.glob("*.md")
-    )
+    return not folder.is_dir() or not any(p.name not in wiki.RESERVED for p in folder.glob("*.md"))
 
 
 def documents(config) -> list[str]:
@@ -253,7 +266,10 @@ def load_plan(config) -> dict | None:
 
 
 def _flat(text: str) -> str:
-    """Text compared for quotes: words only, accents and case dropped, so wrapping does not matter."""
+    """Text compared for quotes: words only, accents and case dropped.
+
+    Line wrapping in the source therefore does not matter.
+    """
     return " ".join(words(text))
 
 
@@ -335,8 +351,15 @@ def status(config) -> list[dict]:
         count = None
         if file.is_file():
             count = sum(1 for line in file.read_text(encoding="utf-8").splitlines() if line.strip())
-        rows.append({"id": batch["id"], "kind": batch["kind"], "tokens": batch["tokens"],
-                     "sources": len(batch["sources"]), "candidates": count})
+        rows.append(
+            {
+                "id": batch["id"],
+                "kind": batch["kind"],
+                "tokens": batch["tokens"],
+                "sources": len(batch["sources"]),
+                "candidates": count,
+            }
+        )
     return rows
 
 
@@ -363,8 +386,10 @@ def _command(args, config) -> int:
         for batch in result["batches"]:
             first = batch["sources"][0]["path"]
             more = len(batch["sources"]) - 1
-            print(f"  {batch['id']}  {batch['kind']:<5} ~{batch['tokens']:>6,} tok  {first}"
-                  + (f" (+{more})" if more else ""))
+            print(
+                f"  {batch['id']}  {batch['kind']:<5} ~{batch['tokens']:>6,} tok  {first}"
+                + (f" (+{more})" if more else "")
+            )
         wiki = result["wiki"]
         print(f"wiki     {len(wiki['pages'])} page(s), {len(wiki['topics'])} declared topic(s)")
         print(f"plan     {ONBOARD_DIR}/plan.json")
@@ -396,8 +421,10 @@ def _command(args, config) -> int:
             print(f"ERROR    {line}")
         for doubt in report["doubts"]:
             print(f"DOUBT    {doubt['id']}: {doubt['title']} ({doubt['why']})")
-        print(f"-- onboard verify: {report['files']} file(s), {report['good']} good, "
-              f"{len(report['errors'])} error(s), {len(report['doubts'])} doubt(s)")
+        print(
+            f"-- onboard verify: {report['files']} file(s), {report['good']} good, "
+            f"{len(report['errors'])} error(s), {len(report['doubts'])} doubt(s)"
+        )
     return 1 if report["errors"] else 0
 
 
@@ -412,7 +439,11 @@ def add_parser(subparsers) -> None:
         "done: stop the session-start reminder left by `pbrain init --onboard`.",
     )
     parser.add_argument("batch", nargs="?", help="Batch id, for `brief`.")
-    parser.add_argument("--budget", type=int, default=DEFAULT_BUDGET,
-                        help=f"Tokens per batch (default {DEFAULT_BUDGET:,}).")
+    parser.add_argument(
+        "--budget",
+        type=int,
+        default=DEFAULT_BUDGET,
+        help=f"Tokens per batch (default {DEFAULT_BUDGET:,}).",
+    )
     parser.add_argument("--json", action="store_true", help="Machine-readable output.")
     parser.set_defaults(func=_command)

@@ -123,7 +123,9 @@ def _isolated_env(tmp_path, path_dirs=()):
     env.pop("PYTHONPATH", None)
     env["PBRAIN_PYTHON"] = str(tmp_path / "does-not-exist")
     env["PATH"] = os.pathsep.join(str(d) for d in path_dirs)
-    probe = subprocess.run([sys.executable, "-I", "-c", "import pbrain"], capture_output=True, env=env)
+    probe = subprocess.run(
+        [sys.executable, "-I", "-c", "import pbrain"], capture_output=True, env=env
+    )
     if probe.returncode == 0:
         pytest.skip("pbrain is installed in this interpreter, cannot simulate its absence")
     return env

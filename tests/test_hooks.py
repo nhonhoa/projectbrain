@@ -266,7 +266,9 @@ def test_post_tool_use_agy_reports_index_update(managed, helpers, run_cli, stdin
     assert "refunds.md" in (managed / "docs/wiki/index.md").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize(("event", "reply"), [("pre-tool-use", {"decision": "allow"}), ("stop", {})])
+@pytest.mark.parametrize(
+    ("event", "reply"), [("pre-tool-use", {"decision": "allow"}), ("stop", {})]
+)
 def test_agy_hook_that_crashes_still_answers(project, run_cli, stdin, monkeypatch, event, reply):
     from pbrain import hooks
 
