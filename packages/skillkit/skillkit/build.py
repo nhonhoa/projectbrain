@@ -2,7 +2,8 @@
 
 Source layout, per skill: ``<skills_dir>/<skill>/src/``
 
-- ``skill.toml``: name, version, agents, description (with per-agent overrides), plugin metadata.
+- ``skill.toml``: name, version, agents, description (with per-agent overrides), plugin metadata,
+  and ``[[requires]]`` (``command`` on PATH, ``install`` hint) checked by ``skillkit install``.
 - ``SKILL.md`` and any other files: shared by every agent. In ``.md`` files a block
   ``<!-- agent: claude -->...<!-- /agent -->`` (several names separated by commas) is kept only
   for the agents it names. Markers on their own lines drop their whole lines.
@@ -66,6 +67,9 @@ def discover(repo: Repo, names: list[str] | None = None) -> list[Skill]:
             for key in ("name", "version", "description", "agents"):
                 if key not in spec:
                     raise BuildError(f"{spec_path}: missing {key}")
+            for req in spec.get("requires", []):
+                if not isinstance(req, dict) or not req.get("command"):
+                    raise BuildError(f"{spec_path}: every [[requires]] needs a command")
             unknown = set(spec["agents"]) - set(repo.agents)
             if unknown:
                 raise BuildError(f"{spec_path}: unknown agents {sorted(unknown)}")

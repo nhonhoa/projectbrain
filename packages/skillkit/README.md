@@ -59,7 +59,7 @@ Run from anywhere inside a repository that has a `skillkit.toml`:
 pip install -e packages/skillkit      # or: python -m skillkit with PYTHONPATH=packages/skillkit
 skillkit build [skill...]             # render src/ for every agent; refresh copies installed earlier
 skillkit check [skill...]             # exit 1 when a generated folder differs from its source
-skillkit install [skill...] [--agent A] [--dry-run]
+skillkit install [skill...] [--agent A] [--dry-run] [--yes]
 skillkit status [skill...] [--agent A]
 ```
 
@@ -67,6 +67,16 @@ skillkit status [skill...] [--agent A]
 moved to `~/.skillkit/backup/<agent>/` first, never deleted. A link left where a copy is needed (or
 the reverse) is replaced. `install` refuses to run while `check` fails, so nothing points at a stale
 build.
+
+A skill that drives a tool declares it in `skill.toml`; `install` checks that the command is on
+PATH, and when it is not, prints the `install` hint and asks whether to install the skill anyway
+(`--yes` installs without asking; without a terminal the skill is skipped):
+
+```toml
+[[requires]]
+command = "herdr"
+install = "https://github.com/herdrdev/herdr"
+```
 
 `skillkit.toml`:
 

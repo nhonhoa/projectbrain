@@ -2,8 +2,9 @@
 
 A skill for coding agents that run in [herdr](https://github.com/herdrdev/herdr) panes and need to
 ask an agent in another pane or workspace for work: "ask the agent in the api workspace where the
-SSO config lives", "have the sibling pane update its endpoint". Independent of `pbrain`: neither
-needs the other; install only when needed. One copy serves both Claude Code and Antigravity (`agy`).
+SSO config lives", "have the sibling pane update its endpoint". Works without `pbrain`; `pbrain
+setup` installs it on a machine where herdr is present. Needs [herdr](https://github.com/herdrdev/herdr):
+without it the skill tells the agent to ask you about installing herdr. One copy serves both Claude Code and Antigravity (`agy`).
 The skill text is in Vietnamese; the script and its messages are in English.
 
 What it does (`scripts/herdr-comm.ps1`, Windows PowerShell 5.1 or PowerShell 7+):
@@ -49,7 +50,10 @@ Copy-Item -Recurse -Force plugins\skills\herdr\agy\skills\herdr "$HOME\.gemini\c
 An `agy` caller can choose the model of a Claude or `agy` peer the same way.
 
 With a clone of this repository, `skillkit install herdr` does both installs and keeps them in step
-with the source.
+with the source. When herdr is not on PATH it says where to get it and asks whether to install the
+skill anyway (`--yes`: do not ask).
+
+With pbrain: `pbrain setup` copies the skill for Claude Code and `agy` when herdr is installed.
 
 ## Recommended
 

@@ -34,7 +34,8 @@ that.
 
 ```
 pip install git+https://github.com/nhonhoa/projectbrain   # or: uv tool install git+https://...
-pbrain setup           # once per machine: start the review page now and at every login
+pbrain setup           # once per machine: start the review page now and at every login;
+                       # with herdr on the machine, also install the herdr agent skill
 cd your-project
 pbrain init            # on a terminal: wizard (detects the project, Enter accepts the defaults)
                        # elsewhere (CI, pipes): report only, changes nothing
@@ -312,7 +313,8 @@ first, then the shared ones. Keep it in a private repository if it describes pri
 
 Skills under `plugins/skills/` are written once in `plugins/skills/<skill>/src/` and generated per
 agent (Claude Code, `agy`) by [skillkit](packages/skillkit/README.md), a separate tool next to
-`pbrain` (neither imports the other). Shared text is written once; what differs per agent sits in
+`pbrain` (neither imports the other; `pbrain setup` only copies the built `herdr` skill, see
+below). Shared text is written once; what differs per agent sits in
 `<!-- agent: ... -->` blocks. The generated folders are committed, so the install commands below
 work without skillkit; with a clone, `skillkit install` links or copies them for every agent and
 `skillkit build` keeps installed copies current. Tests fail when a generated folder differs from
@@ -354,8 +356,16 @@ Details: [plugins/skills/subagent-model-routing/README.md](plugins/skills/subage
 `plugins/skills/herdr/` publishes a skill for agents running in [herdr](https://github.com/herdrdev/herdr)
 panes that need to ask an agent in another pane or workspace for work. It picks an idle peer, sends
 a self-contained prompt with a reply marker, collects the reply, and sets a Claude peer's model and
-effort per task using the `subagent-model-routing` table. Independent of `pbrain`; one copy serves
-Claude Code and `agy`.
+effort per task using the `subagent-model-routing` table. One copy serves Claude Code and `agy`.
+
+`pbrain setup` installs it for you when the `herdr` command is on the machine: it copies the skill
+into `~/.claude/skills/herdr` and `~/.gemini/config/skills/herdr` (for the agents present), refreshes
+those copies on the next `pbrain setup`, never touches a folder it did not create, and removes its
+copies on `pbrain setup --uninstall`. Without herdr it skips the skill.
+
+Installed on its own, the skill does not need pbrain. `skillkit install herdr` asks first when
+herdr is missing (`--yes` installs anyway; without a terminal it skips), and the skill itself tells
+the agent to stop and ask the user about installing herdr when the `herdr` command is missing.
 
 ```
 /plugin marketplace add nhonhoa/projectbrain

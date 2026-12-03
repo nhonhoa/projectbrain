@@ -1,0 +1,4 @@
+# The sdist must carry the built skills that setup.py bundles into the wheel.
+recursive-include plugins/skills/*/claude/skills *
+recursive-include plugins/skills/*/agy/skills *
+global-exclude __pycache__ *.py[cod]

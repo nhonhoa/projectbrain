@@ -12,7 +12,11 @@ Bạn đang chạy trong một pane của herdr. Các pane/workspace khác có a
 
 > **Một skill cho cả claude và agy.** Cài vào `~/.claude/skills/herdr/` (claude) và
 > `~/.gemini/config/skills/herdr/` (agy), trong repo projectbrain bằng `skillkit install herdr`.
-> `<SKILL_DIR>` bên dưới là thư mục chứa file này.
+> `pbrain setup` tự cài skill này khi máy đã có herdr. `<SKILL_DIR>` bên dưới là thư mục chứa file này.
+
+> **Máy chưa có herdr?** Nếu lệnh `herdr` không chạy được (không có trong PATH), dừng lại: báo user
+> rằng skill cần herdr (https://github.com/herdrdev/herdr) và hỏi họ có muốn cài herdr không. Không
+> tự cài, không thử gửi tin nhắn khi chưa có herdr.
 
 Vai trò mặc định là **peer** (một pane nhờ pane khác). Nếu bạn là **orchestrator** điều phối nhiều
 agent, theo runbook điều phối của bạn (nếu có) cho vòng đời agent, quota và vệ sinh session.

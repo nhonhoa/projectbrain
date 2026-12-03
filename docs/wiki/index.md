@@ -72,7 +72,7 @@
 
 ### Quyết định
 
-- [Cài skill bằng skillkit, một tool độc lập với pbrain](quyet-dinh-skillkit-doc-lap-voi-pbrain.md) - Việc sinh và cài skill cho agent do skillkit làm; pbrain và skillkit không import nhau. `skillkit` `cai-dat`
+- [Cài skill bằng skillkit, một tool độc lập với pbrain](quyet-dinh-skillkit-doc-lap-voi-pbrain.md) - Việc sinh và cài skill cho agent do skillkit làm; pbrain và skillkit không import nhau. Ngoại lệ - pbrain setup cài skill herdr khi máy có herdr. `skillkit` `cai-dat`
 
 ### Gotcha
 

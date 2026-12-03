@@ -5,7 +5,8 @@ One background server per user ("the daemon") serves every registered project on
 
 - ``pbrain setup`` installs a login autostart (Windows: the per-user ``Run`` registry key;
   macOS: a LaunchAgent; Linux: a systemd user unit, else an XDG autostart entry) and starts the
-  server now. Run it once after installing pbrain.
+  server now. Run it once after installing pbrain. It also installs the agent skills pbrain
+  bundles (``herdr``) when the tool they drive is on this machine; see ``agentskills``.
 - Every other pbrain command (``init``, the session-start hook, ...) calls ``ensure_server()``,
   which starts the daemon when none is alive. ``PBRAIN_AUTOSERVE=0`` (or ``CI``) turns that off.
 - Singleton: the daemon holds an OS lock on ``~/.pbrain/serve.lock`` while it lives, so a second
@@ -29,7 +30,7 @@ import webbrowser
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, registry
+from . import __version__, agentskills, registry
 
 DEFAULT_PORT = 8765
 HOST = "127.0.0.1"
@@ -533,8 +534,12 @@ def _setup(args, config) -> int:
         stopped = stop_daemon()
         print("removed: " + (", ".join(removed) if removed else "no autostart entry"))
         print("daemon stopped" if stopped else "daemon could not be stopped")
+        for path in agentskills.uninstall_all():
+            print(f"removed skill {path}")
         return 0
     print(install_autostart())
+    for line in agentskills.install_all():
+        print(line)
     if registry.has_config(config.root):
         entry, added = registry.add(config.root, config.project)
         print(f"registered {entry['name']}: {entry['root']}" if added else
@@ -587,9 +592,12 @@ def add_parser(subparsers) -> None:
     parser.set_defaults(func=_serve)
 
     setup = subparsers.add_parser(
-        "setup", help="One-time install: start the review page now and at every login."
+        "setup",
+        help="One-time install: start the review page now and at every login; install the "
+        "herdr agent skill when herdr is on this machine.",
     )
     setup.add_argument("--uninstall", action="store_true",
-                       help="Remove the autostart entry and stop the daemon.")
+                       help="Remove the autostart entry, stop the daemon, remove skills pbrain "
+                       "installed.")
     setup.set_defaults(func=_setup)
 
