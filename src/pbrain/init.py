@@ -372,10 +372,15 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
         if answer:
             choice["roots"] = [part.strip() for part in answer.split(",") if part.strip()]
     choice["wiki"] = _ask(f"Create the wiki skeleton ({config.wiki.dir}/)?")
-    choice["onboard"] = bool(docs) and choice["wiki"] and _ask(
-        f"The project has {len(docs)} document(s) and the wiki is empty. Seed the wiki from them? "
-        "pbrain plans the reading now; your agent does it in its next session with cheap "
-        "subagents, and asks you before anything costly."
+    choice["onboard"] = (
+        bool(docs)
+        and choice["wiki"]
+        and _ask(
+            f"The project has {len(docs)} document(s) and the wiki is empty. "
+            "Seed the wiki from them? "
+            "pbrain plans the reading now; your agent does it in its next session with cheap "
+            "subagents, and asks you before anything costly."
+        )
     )
     choice["hooks"] = _ask(
         "Install agent hooks (.claude/ and .agents/)? They remind the agent to read the "
@@ -487,7 +492,9 @@ def hook_environment(root: Path) -> list[str]:
     if os.environ.get("PBRAIN_PYTHON"):
         lines.append(f"hooks    run pbrain with PBRAIN_PYTHON={os.environ['PBRAIN_PYTHON']}")
     elif venv is not None:
-        lines.append(f"hooks    run pbrain from {venv.relative_to(root).as_posix()} if it has pbrain")
+        lines.append(
+            f"hooks    run pbrain from {venv.relative_to(root).as_posix()} if it has pbrain"
+        )
     elif shutil.which("pbrain"):
         lines.append(f"hooks    run pbrain from PATH: {shutil.which('pbrain')}")
     else:

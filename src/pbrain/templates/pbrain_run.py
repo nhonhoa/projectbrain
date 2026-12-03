@@ -69,7 +69,9 @@ def main():
     code = 0
     for command in commands():
         try:
-            done = subprocess.run([*command, "--root", ROOT, *args], input=data, capture_output=True)
+            done = subprocess.run(
+                [*command, "--root", ROOT, *args], input=data, capture_output=True
+            )
         except OSError:
             continue
         out, code = done.stdout, done.returncode

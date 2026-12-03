@@ -19,11 +19,17 @@ def _candidate(**fields):
 
 
 def test_plan_lists_docs_and_notes_and_skips_wiki_and_copies(project, helpers):
-    helpers.write(project, "docs/billing.md", "# Billing\n\nRefunds above the limit\nneed a manager.\n")
-    helpers.write(project, "docs/copy/billing.md", "# Billing\n\nRefunds above the limit\nneed a manager.\n")
+    helpers.write(
+        project, "docs/billing.md", "# Billing\n\nRefunds above the limit\nneed a manager.\n"
+    )
+    helpers.write(
+        project, "docs/copy/billing.md", "# Billing\n\nRefunds above the limit\nneed a manager.\n"
+    )
     helpers.write(project, "node_modules/x/README.md", "vendored\n")
     helpers.write(project, "CLAUDE.md", "# Agent rules\n")  # read by agents anyway
-    helpers.write(project, "src/rates.py", "# NOTE: rounded per line because the tax office asks\nX = 1\n")
+    helpers.write(
+        project, "src/rates.py", "# NOTE: rounded per line because the tax office asks\nX = 1\n"
+    )
     result = onboard.plan(load(project), budget=10_000)
     paths = [s["path"] for b in result["batches"] for s in b["sources"]]
     assert "docs/billing.md" in paths
@@ -135,6 +141,8 @@ def test_cli_status_and_verify_exit_codes(project, helpers, run_cli):
     assert code == 0 and "1 good, 0 error(s)" in out
     _, out, _ = run_cli("--root", project, "onboard", "status")
     assert "1 candidate(s)" in out
-    helpers.write(project, ".pbrain/onboard/candidates/b02.jsonl", _candidate(quote="x y z w") + "\n")
+    helpers.write(
+        project, ".pbrain/onboard/candidates/b02.jsonl", _candidate(quote="x y z w") + "\n"
+    )
     code, out, _ = run_cli("--root", project, "onboard", "verify")
     assert code == 1 and "ERROR" in out

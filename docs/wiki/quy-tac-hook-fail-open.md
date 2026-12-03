@@ -10,7 +10,7 @@ covers:
   - src/pbrain/hooks.py::_run
   - src/pbrain/templates/pbrain_run.py
 verified: 2026-12-03
-verified_hash: 63e1a2e6a0d85541
+verified_hash: 4bf2436b0597dfdd
 ---
 ## Ý định
 Máy thiếu pbrain, thiếu git hoặc config sai không được làm người dùng kẹt. Mọi lỗi kết thúc bằng mã 0.
