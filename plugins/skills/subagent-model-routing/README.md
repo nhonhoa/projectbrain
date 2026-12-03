@@ -19,6 +19,26 @@ In Claude Code:
 
 Or copy `claude/skills/subagent-model-routing/` into `~/.claude/skills/`.
 
+### Keep one copy: link instead of copying
+
+If you keep a clone of this repository, link the installed skill to it so an edit or `git pull`
+reaches every agent at once and no stale copy is left behind:
+
+```powershell
+# Windows (PowerShell), from the repository root; the target must be on a local drive
+New-Item -ItemType Junction -Path "$HOME\.claude\skills\subagent-model-routing" -Target "$PWD\plugins\skills\subagent-model-routing\claude\skills\subagent-model-routing"
+New-Item -ItemType Junction -Path "$HOME\.gemini\config\skills\subagent-model-routing" -Target "$PWD\plugins\skills\subagent-model-routinggy\skills\subagent-model-routing"
+```
+
+```bash
+# macOS / Linux, from the repository root
+ln -s "$PWD/plugins/skills/subagent-model-routing/claude/skills/subagent-model-routing" ~/.claude/skills/
+ln -s "$PWD/plugins/skills/subagent-model-routing/agy/skills/subagent-model-routing" ~/.gemini/config/skills/
+```
+
+Remove an existing copied folder first. Do not also install the plugin, or Claude Code sees two
+copies.
+
 ### Recommended: make it apply to every spawn
 
 Add to `~/.claude/CLAUDE.md`:

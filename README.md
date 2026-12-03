@@ -336,6 +336,8 @@ mkdir -p ~/.gemini/config/skills
 cp -r plugins/skills/subagent-model-routing/agy/skills/subagent-model-routing ~/.gemini/config/skills/
 ```
 
+With a clone of this repository, link instead of copying so one copy serves every agent (see the
+skill README).
 Details: [plugins/skills/subagent-model-routing/README.md](plugins/skills/subagent-model-routing/README.md).
 
 ## Agent skills (`herdr`)
