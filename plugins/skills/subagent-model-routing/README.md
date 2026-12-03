@@ -27,7 +27,7 @@ reaches every agent at once and no stale copy is left behind:
 ```powershell
 # Windows (PowerShell), from the repository root; the target must be on a local drive
 New-Item -ItemType Junction -Path "$HOME\.claude\skills\subagent-model-routing" -Target "$PWD\plugins\skills\subagent-model-routing\claude\skills\subagent-model-routing"
-New-Item -ItemType Junction -Path "$HOME\.gemini\config\skills\subagent-model-routing" -Target "$PWD\plugins\skills\subagent-model-routinggy\skills\subagent-model-routing"
+New-Item -ItemType Junction -Path "$HOME\.gemini\config\skills\subagent-model-routing" -Target "$PWD\plugins\skills\subagent-model-routing\agy\skills\subagent-model-routing"
 ```
 
 ```bash
