@@ -6,7 +6,7 @@ SSO config lives", "have the sibling pane update its endpoint". Independent of `
 needs the other; install only when needed. One copy serves both Claude Code and Antigravity (`agy`).
 The skill text is in Vietnamese; the script and its messages are in English.
 
-What it does (`scripts/herdr-comm.ps1`, Windows PowerShell 5.1+):
+What it does (`scripts/herdr-comm.ps1`, Windows PowerShell 5.1 or PowerShell 7+):
 
 - picks the target from live `herdr agent list` data (kind, status, cwd), never a pane that is
   `working`/`blocked`, never its own pane; waits for an idle one instead of interrupting;

@@ -15,6 +15,8 @@
       flash/medium for agy on a fresh context; keep on follow-up) and restores settings.json, which
       those commands would overwrite.
     Exit codes: 0 ok | 1 error | 2 no target | 3 target blocked | 4 timeout (partial) | 5 no marker
+                | 6 every pane tried was out of quota
+    -JsonOutput: stdout carries only one JSON object; progress lines go to stderr.
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File herdr-comm.ps1 -Workspace api -PromptFile C:\tmp\ask.txt
 .EXAMPLE
@@ -61,7 +63,10 @@ $BusyRegex = '(?i)(esc to (cancel|interrupt)|[' + [char]0x2800 + '-' + [char]0x2
 $QuotaRegex ='(?i)(RESOURCE_EXHAUSTED|ResourceExhausted|quota exceeded|exceeded your current quota|rate limit (reached|exceeded)|too many requests|model capacity exhausted|exhausted your model capacity)'
 
 # ---------------------------------------------------------------- helpers
-function Say([string]$m, [string]$color = 'Gray') { Write-Host $m -ForegroundColor $color }
+# -JsonOutput: stdout must carry only the JSON object (Write-Host lands on stdout under -File).
+function Say([string]$m, [string]$color = 'Gray') {
+    if ($JsonOutput) { [Console]::Error.WriteLine($m) } else { Write-Host $m -ForegroundColor $color }
+}
 
 function Fail([string]$m, [int]$code) {
     if ($JsonOutput) {
@@ -72,8 +77,17 @@ function Fail([string]$m, [int]$code) {
     exit $code
 }
 
-# Windows PowerShell 5.1 does not escape embedded double quotes for native executables.
+# Windows PowerShell 5.1 (and pwsh in 'Legacy' argument mode) does not escape embedded double quotes
+# for native executables. pwsh 7.3+ in its default 'Windows'/'Standard' mode escapes them itself, so
+# escaping here too would deliver \" to the peer.
+function Test-NeedNativeEscape {
+    if ($PSVersionTable.PSVersion -lt [version]'7.3') { return $true }
+    $mode = Get-Variable -Name PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue
+    return ([string]$mode -eq 'Legacy')
+}
+$script:NeedNativeEscape = Test-NeedNativeEscape
 function ConvertTo-NativeArg([string]$s) {
+    if (-not $script:NeedNativeEscape) { return $s }
     $t = [regex]::Replace($s, '(\\*)"', '$1$1\"')
     $t = [regex]::Replace($t, '(\\+)$', '$1$1')
     return $t
@@ -135,7 +149,8 @@ function Update-State([scriptblock]$Mutate) {
     $mtx = New-Object System.Threading.Mutex($false, 'herdr-comm-state')
     $held = $false
     try {
-        try { $held = $mtx.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
+        try { $held = $mtx.WaitOne(15000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
+        if (-not $held) { Say 'WARNING: state lock busy for 15 s; state.json not updated this time.' 'Yellow'; return }
         $s = Get-State
         & $Mutate $s
         Save-State $s
@@ -158,6 +173,14 @@ function Test-AgyQuotaExhausted($state) {
     $p = $state.quota.PSObject.Properties['agy_exhausted_at']
     if (-not $p) { return $false }
     try { return (([DateTime]::UtcNow - (ConvertTo-UtcDate $p.Value)).TotalMinutes -lt 10) } catch { return $false }
+}
+
+# Key for the "touched" map: terminal_id survives pane renumbering; fall back to the pane id when
+# herdr does not report it, so the key is never empty (empty would /clear on every send).
+function Get-TouchKey($agent) {
+    $t = [string]$agent.terminal_id
+    if (-not [string]::IsNullOrWhiteSpace($t)) { return $t }
+    return 'pane:' + [string]$agent.pane_id
 }
 
 # ---------------------------------------------------------------- reply parsing
@@ -207,14 +230,16 @@ $SelfWs = $SelfPane.Split(':')[0]
 $selfEntry = $agentsNow | Where-Object { $_.pane_id -eq $SelfPane } | Select-Object -First 1
 $SelfKind = if ($selfEntry) { [string]$selfEntry.agent } else { 'shell' }
 $SelfCwd = if ($selfEntry -and $selfEntry.cwd) { [string]$selfEntry.cwd } else { (Get-Location).Path }
-$SelfProject = Split-Path -Leaf $SelfCwd
+$SelfProject = try { Split-Path -Leaf $SelfCwd } catch { '' }
+if ([string]::IsNullOrWhiteSpace($SelfProject)) { $SelfProject = $SelfCwd }
 
 function Find-WorkspaceByText([string]$text) {
     $t = $text.ToLower(); $tc = ($t -replace '[-_ ]', '')
     $best = $null; $bestScore = 0
     foreach ($ws in $workspaces) {
         $names = @($ws.label)
-        $names += @($agentsNow | Where-Object { $_.workspace_id -eq $ws.workspace_id } | ForEach-Object { Split-Path -Leaf ([string]$_.cwd) })
+        $names += @($agentsNow | Where-Object { $_.workspace_id -eq $ws.workspace_id -and -not [string]::IsNullOrWhiteSpace([string]$_.cwd) } |
+            ForEach-Object { try { Split-Path -Leaf ([string]$_.cwd) } catch { $null } })
         foreach ($n in $names) {
             if ([string]::IsNullOrWhiteSpace($n)) { continue }
             $nl = ([string]$n).ToLower(); $nc = ($nl -replace '[-_ ]', '')
@@ -289,6 +314,7 @@ function Confirm-Idle([string]$pane) {
 function Resolve-Target {
     $end = (Get-Date).AddSeconds($WaitBusySec)
     $announced = $false
+    $kindWarned = $false
     while ($true) {
         $state = Get-State
         $cands = @(Get-Agents | Where-Object { $_.workspace_id -eq $WsId -and $_.pane_id -ne $SelfPane -and ($Excluded -notcontains $_.pane_id) })
@@ -296,7 +322,7 @@ function Resolve-Target {
         if ($WantKind -ne 'auto') {
             $k = @($cands | Where-Object { $_.agent -eq $WantKind })
             if ($k.Count -gt 0) { $cands = $k }
-            elseif ($cands.Count -gt 0 -and -not $announced) { Say "No '$WantKind' agent in $WsId; using the agents that are actually running there." 'Yellow' }
+            elseif ($cands.Count -gt 0 -and -not $kindWarned) { Say "No '$WantKind' agent in $WsId; using the agents that are actually running there." 'Yellow'; $kindWarned = $true }
         }
         if ($cands.Count -eq 0) { return @{ Error = 'no_agent'; Message = "No agent found in workspace '$WsId' (excluding own pane)." } }
         $avail = @($cands | Where-Object { $_.agent_status -in 'idle', 'done' })
@@ -334,6 +360,15 @@ function New-Request([string]$id) {
     return $tpl.Replace('{ID}', $id).Replace('{FROM}', $SelfPane).Replace('{PROJECT}', $SelfProject).Replace('{KIND}', $SelfKind).Replace('{BODY}', $Body)
 }
 
+# Is our pasted request still sitting unsubmitted in the input box? Claude Code collapses a long or
+# multi-line paste into "[Pasted text #N +M lines]", hiding the xw#<id>, so accept that placeholder too,
+# but only in the last lines (the input box), not in the scrollback above it.
+function Test-OwnPasteInInput([string]$visible, [string]$id) {
+    if ($visible -match ('xw#' + $id)) { return $true }
+    $bottom = (@($visible -split "\r?\n" | Where-Object { $_.Trim() -ne '' } | Select-Object -Last 8)) -join "`n"
+    return ($bottom -match '\[Pasted text #\d+')
+}
+
 function Send-And-Collect($agent) {
     $pane = $agent.pane_id
     $id = -join ((1..4) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
@@ -343,8 +378,8 @@ function Send-And-Collect($agent) {
     $resp = Invoke-HerdrRaw @('agent', 'prompt', $pane, (ConvertTo-NativeArg $msg), '--wait', '--until', 'idle', '--timeout', '20000')
     if ($resp -match 'agent_prompt_stalled') {
         # pasted but maybe not submitted: only press enter if OUR text is visibly sitting in the input
-        $vis = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible', '--lines', '20')
-        if ($vis -match ('xw#' + $id)) {
+        $vis = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible', '--lines', '40')
+        if (Test-OwnPasteInInput $vis $id) {
             Say 'Prompt pasted but not submitted; sending enter once.' 'Yellow'
             Invoke-HerdrRaw @('agent', 'send-keys', $pane, 'enter') | Out-Null
         }
@@ -386,7 +421,7 @@ function Send-And-Collect($agent) {
 
 function Prepare-Target($agent, $state) {
     $pane = $agent.pane_id
-    $key = [string]$agent.terminal_id
+    $key = Get-TouchKey $agent
     $needClear = $false
     if ($ForceClear) { $needClear = $true }
     elseif (-not $NoClearEffective) {
@@ -494,15 +529,20 @@ function Resolve-ModelPlan([bool]$cleared, [string]$kind) {
     return @{ Model = $m; Effort = $e }
 }
 
+# Confirmation of a slash command = its result line appears MORE often than before the command was sent.
+# Matching text after the echoed command is not enough: the "Switch model?" dialog path has no echo, and
+# an older echo of the same command with its result line would pass before the new one applied.
+function Measure-Regex([string]$text, [string]$regex) { return ([regex]::Matches($text, $regex)).Count }
+function Read-Recent([string]$pane) { return (Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'recent-unwrapped', '--lines', '300')) }
+
 function Invoke-SlashConfirmed([string]$pane, [string]$cmd, [string]$okRegex) {
+    $base = Measure-Regex (Read-Recent $pane) $okRegex
     Invoke-HerdrRaw @('agent', 'prompt', $pane, $cmd) | Out-Null
     $end = (Get-Date).AddSeconds(12)
     $pressed = $false
     while ((Get-Date) -lt $end) {
         Start-Sleep -Milliseconds 700
         $v = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible', '--lines', '40')
-        $i = $v.LastIndexOf($cmd)
-        $after = if ($i -ge 0) { $v.Substring($i) } else { '' }
         # conversation has history -> Claude replaces the input with a "Switch model?" dialog (no echo of
         # the command) whose option 1 "Yes, switch to ..." is preselected
         $bottom = (@($v -split "\r?\n" | Where-Object { $_.Trim() -ne '' } | Select-Object -Last 10)) -join "`n"
@@ -511,22 +551,23 @@ function Invoke-SlashConfirmed([string]$pane, [string]$cmd, [string]$okRegex) {
             $pressed = $true
             continue
         }
-        if ($after -match $okRegex) { return $true }
+        if ((Measure-Regex (Read-Recent $pane) $okRegex) -gt $base) { return $true }
     }
     return $false
 }
 
-function Invoke-AgySlash([string]$pane, [string]$cmd, [string]$prefix, [string]$okRegex) {
+function Invoke-AgySlash([string]$pane, [string]$cmd, [string]$okRegex) {
+    $bad = '(?i)Invalid (model|effort)'
+    $before = Read-Recent $pane
+    $baseOk = Measure-Regex $before $okRegex
+    $baseBad = Measure-Regex $before $bad
     Invoke-HerdrRaw @('agent', 'prompt', $pane, $cmd) | Out-Null
     $end = (Get-Date).AddSeconds(12)
     while ((Get-Date) -lt $end) {
         Start-Sleep -Milliseconds 500
-        $v = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible', '--lines', '30')
-        # agy echoes only "> /model" or "> /effort" without the argument
-        $i = $v.LastIndexOf($prefix)
-        $after = if ($i -ge 0) { $v.Substring($i) } else { '' }
-        if ($after -match '(?i)Invalid (model|effort)') { return $false }
-        if ($after -match $okRegex) { return $true }
+        $v = Read-Recent $pane
+        if ((Measure-Regex $v $bad) -gt $baseBad) { return $false }
+        if ((Measure-Regex $v $okRegex) -gt $baseOk) { return $true }
     }
     return $false
 }
@@ -538,6 +579,14 @@ function Set-AgentModelWithRestore([string]$pane, [string]$settings, [string]$mu
     $held = $false
     try {
         try { $held = $mtx.WaitOne(30000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
+        if (-not $held) {
+            # Another run is switching a peer right now: its snapshot/restore of settings.json would race
+            # with ours and could leave the switched model as the global default. Do not switch.
+            $result.Ok = $false; $result.Model = 'keep'; $result.Effort = 'keep'
+            $result.Note += "settings lock busy for 30 s, model/effort NOT switched; "
+            Say "WARNING: $($result.Note)" 'Yellow'
+            return $result
+        }
         $before = if (Test-Path $settings) { [IO.File]::ReadAllBytes($settings) } else { $null }
         try {
             & $Apply $result
@@ -577,12 +626,12 @@ function Set-AgyModel([string]$pane, $plan) {
         param($result)
         if ($plan.Model -ne 'keep') {
             Say "Setting model of $pane to $($plan.Model)..." 'Cyan'
-            if (-not (Invoke-AgySlash $pane "/model $($plan.Model)" '/model' '(?i)Model set to')) {
+            if (-not (Invoke-AgySlash $pane "/model $($plan.Model)" '(?i)Model set to')) {
                 $result.Ok = $false; $result.Note += "model not confirmed; "
             }
         } elseif ($plan.Effort -ne 'keep') {
             Say "Setting effort of $pane to $($plan.Effort)..." 'Cyan'
-            if (-not (Invoke-AgySlash $pane "/effort $($plan.Effort)" '/effort' '(?i)Effort set to')) {
+            if (-not (Invoke-AgySlash $pane "/effort $($plan.Effort)" '(?i)Effort set to')) {
                 $result.Ok = $false; $result.Note += "effort not confirmed; "
             }
         }
@@ -623,11 +672,26 @@ $target = $null
 $cleared = $false
 for ($attempt = 1; $attempt -le 4; $attempt++) {
     $rt = Resolve-Target
+    if ($rt.Error -and $final -and $final.Status -eq 'quota') {
+        # every other pane is gone/busy/blocked: report the quota result itself, not "no agent"
+        Say "No other pane to try after the quota hit ($($rt.Message))." 'Yellow'
+        break
+    }
     if ($rt.Error) {
         $code = switch ($rt.Error) { 'no_agent' { 2 } 'blocked' { 3 } default { 4 } }
         Fail $rt.Message $code
     }
     $target = $rt.Agent
+    if ($DryRun -and $JsonOutput) {
+        $dp = if ($target.agent -in 'claude', 'agy') { Resolve-ModelPlan (-not $NoClearEffective) $target.agent } else { $null }
+        [pscustomobject]@{
+            status = 'dry_run'; code = 0; workspace = $WsId; pane = $target.pane_id; agent = $target.agent
+            agent_status = $target.agent_status; cwd = $target.cwd; self = $SelfPane
+            model = $(if ($dp) { $dp.Model } else { $null }); effort = $(if ($dp) { $dp.Effort } else { $null })
+            request = (New-Request 'dry0')
+        } | ConvertTo-Json -Depth 4
+        exit 0
+    }
     if ($DryRun) {
         Say "[DRY RUN] would send to $($target.pane_id) kind=$($target.agent) status=$($target.agent_status) cwd=$($target.cwd)" 'Green'
         Say "[DRY RUN] self=$SelfPane ($SelfKind, $SelfProject) workspace=$WsId wantKind=$WantKind preferKind=$PreferKind" 'Green'
@@ -648,7 +712,7 @@ for ($attempt = 1; $attempt -le 4; $attempt++) {
         }
         if (-not $NoSanitize) { Invoke-HerdrRaw @('agent', 'send-keys', $target.pane_id, 'ctrl+u') | Out-Null; Start-Sleep -Milliseconds 250 }
     }
-    $termKey = [string]$target.terminal_id
+    $termKey = Get-TouchKey $target
     $tgtPane = [string]$target.pane_id
     Update-State { param($s) Set-Key $s.touched $termKey ([DateTime]::UtcNow.ToString('o')); Set-Key $s.last_target $WsId $tgtPane }
 
@@ -673,7 +737,8 @@ if ($final.Status -eq 'ok' -and $target.agent -eq 'agy') {
     Update-State { param($s) if ($s.quota.PSObject.Properties['agy_exhausted_at']) { $s.quota.PSObject.Properties.Remove('agy_exhausted_at') } }
 }
 
-$code = switch ($final.Status) { 'ok' { 0 } 'error' { 1 } 'blocked' { 3 } 'timeout' { 4 } 'unmarked' { 5 } default { 1 } }
+$code = switch ($final.Status) { 'ok' { 0 } 'error' { 1 } 'blocked' { 3 } 'timeout' { 4 } 'unmarked' { 5 } 'quota' { 6 } default { 1 } }
+if ($final.Status -eq 'quota') { $final.Body = (($final.Text -split "\r?\n") | Select-Object -Last 15) -join "`n" }
 if ($JsonOutput) {
     [pscustomobject]@{
         status = $final.Status; code = $code; workspace = $WsId; pane = $target.pane_id; agent = $target.agent
@@ -690,6 +755,7 @@ if ($JsonOutput) {
         'ok' { Write-Output $final.Body }
         'unmarked' { Write-Host 'WARNING: peer did not use the [REPLY] marker. Raw tail of the pane follows; verify before trusting.' -ForegroundColor Yellow; Write-Output $final.Body }
         'timeout' { Write-Host "WARNING: no complete reply within $TimeoutSec s. Raw tail follows (peer may still be working)." -ForegroundColor Yellow; Write-Output $final.Body }
+        'quota' { Write-Host "Every pane tried is OUT OF QUOTA (last: $($target.pane_id)). Raw tail follows; see the skill's quota row." -ForegroundColor Yellow; Write-Output $final.Body }
         'blocked' { Write-Host 'Peer is BLOCKED waiting for a human answer. Read the pane and tell the user; do not answer for them.' -ForegroundColor Yellow }
         default { Write-Output $final.Text }
     }
