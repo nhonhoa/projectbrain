@@ -416,3 +416,114 @@ def test_hooks_upgrade_adds_only_post_tool_use(tmp_path, run_cli):
 def test_detect_finds_gemini_md(tmp_path):
     (tmp_path / "GEMINI.md").write_text("# Rules\n", encoding="utf-8")
     assert init.detect(tmp_path)["rules"] == "GEMINI.md"
+
+
+VI_TEXT = (
+    "Hệ thống quản lý đơn hàng cho cửa hàng nhỏ. Người dùng đăng nhập, chọn sản phẩm, "
+    "thanh toán và nhận hóa đơn qua thư điện tử. Quản trị viên có thể xuất báo cáo doanh thu "
+    "theo ngày, theo tuần hoặc theo tháng; mọi thay đổi đều được ghi lại để đối chiếu sau này. "
+) * 3
+EN_TEXT = (
+    "This service manages orders for a small shop. Users sign in, pick products, pay and "
+    "receive an invoice by email. Administrators can export revenue reports by day or week. "
+) * 3
+
+
+def _docs(root, texts):
+    (root / "docs").mkdir(exist_ok=True)
+    for index, text in enumerate(texts):
+        (root / "docs" / f"page{index}.md").write_text(text, encoding="utf-8")
+
+
+def test_vietnamese_docs_set_wiki_lang(tmp_path, run_cli):
+    _docs(tmp_path, [VI_TEXT, VI_TEXT, EN_TEXT])
+    (tmp_path / "CLAUDE.md").write_text(EN_TEXT * 5, encoding="utf-8")
+    code, out, _ = run_cli("--root", tmp_path, "init", "--config")
+    assert code == 0
+    assert 'lang = "vi"' in (tmp_path / "pbrain.toml").read_text(encoding="utf-8")
+    assert load(tmp_path).wiki.lang == "vi"
+    assert (
+        "detected wiki language: vi (from 2 documents); change [wiki] lang in pbrain.toml if wrong"
+        in out
+    )
+
+
+def test_no_dominant_language_writes_nothing(tmp_path, run_cli):
+    _docs(tmp_path, [VI_TEXT, VI_TEXT, EN_TEXT, EN_TEXT, EN_TEXT])
+    _, out, _ = run_cli("--root", tmp_path, "init", "--config")
+    assert "lang =" not in (tmp_path / "pbrain.toml").read_text(encoding="utf-8")
+    assert "detected wiki language" not in out
+
+
+def test_english_docs_write_nothing(tmp_path, run_cli):
+    _docs(tmp_path, [EN_TEXT, EN_TEXT, EN_TEXT])
+    _, out, _ = run_cli("--root", tmp_path, "init", "--yes")
+    assert "lang =" not in (tmp_path / "pbrain.toml").read_text(encoding="utf-8")
+    assert "detected wiki language" not in out
+
+
+def test_yes_takes_detected_language_and_skips_the_wiki_dir(tmp_path, run_cli):
+    _docs(tmp_path, [VI_TEXT, VI_TEXT])
+    wiki = tmp_path / "docs" / "wiki"
+    wiki.mkdir()
+    for index in range(5):
+        (wiki / f"en{index}.md").write_text(EN_TEXT, encoding="utf-8")
+    _, out, _ = run_cli("--root", tmp_path, "init", "--yes")
+    assert load(tmp_path).wiki.lang == "vi"
+    assert "detected wiki language: vi" in out
+
+
+def test_existing_config_is_not_rewritten_or_probed(tmp_path, run_cli):
+    _docs(tmp_path, [VI_TEXT, VI_TEXT])
+    (tmp_path / "pbrain.toml").write_text('project = "x"\n', encoding="utf-8")
+    _, out, _ = run_cli("--root", tmp_path, "init", "--config")
+    assert (tmp_path / "pbrain.toml").read_text(encoding="utf-8") == 'project = "x"\n'
+    assert "detected wiki language" not in out
+
+
+def _venv(root):
+    python = root / ".venv" / "Scripts" / "python.exe"
+    python.parent.mkdir(parents=True)
+    python.write_text("", encoding="utf-8")
+
+
+def test_venv_without_pbrain_gets_a_note(tmp_path, monkeypatch):
+    monkeypatch.delenv("PBRAIN_PYTHON", raising=False)
+    _venv(tmp_path)
+    monkeypatch.setattr(init.pyenv, "has_pbrain", lambda python: False)
+    lines = init.hook_environment(tmp_path)
+    note = next(line for line in lines if line.startswith("note"))
+    assert ".venv has no pbrain" in note
+    assert f"projectbrain@v{init.__version__}" in note
+
+
+def test_venv_with_pbrain_gets_no_note(tmp_path, monkeypatch):
+    monkeypatch.delenv("PBRAIN_PYTHON", raising=False)
+    _venv(tmp_path)
+    monkeypatch.setattr(init.pyenv, "has_pbrain", lambda python: True)
+    assert not any(line.startswith("note") for line in init.hook_environment(tmp_path))
+
+
+def test_pbrain_python_env_skips_the_probe(tmp_path, monkeypatch):
+    monkeypatch.setenv("PBRAIN_PYTHON", "whatever")
+    _venv(tmp_path)
+
+    def boom(python):
+        raise AssertionError("probed")
+
+    monkeypatch.setattr(init.pyenv, "has_pbrain", boom)
+    assert not any(line.startswith("note") for line in init.hook_environment(tmp_path))
+
+
+def test_fresh_wiki_index_matches_sync_in_detected_language(tmp_path, run_cli):
+    from pbrain import check, wikisync
+
+    _docs(tmp_path, [VI_TEXT, VI_TEXT, VI_TEXT])
+    code, out, _ = run_cli("--root", tmp_path, "init", "--yes", "--no-extends")
+    assert code == 0, out
+    config = load(tmp_path)
+    assert config.wiki.lang == "vi"
+    index = (config.wiki_dir / "index.md").read_text(encoding="utf-8")
+    assert index == wikisync.render_index(config, wikisync.build(config))
+    errors, _ = check.run(config, [], everything=True)
+    assert not [e for e in errors if "index.md" in e]
