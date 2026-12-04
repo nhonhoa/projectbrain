@@ -1,0 +1,155 @@
+# hub-embed
+
+A reusable Django app for embedding one of your pages in an iframe of another app, with the SSO identity of
+the user who is looking at it.
+
+Flow: the host app's server calls your launch API with the user's SSO access token in the body, you verify
+it, check your own business permission, and answer with a launch URL. The host page puts that URL in an
+iframe. The URL holds an opaque signed token; the payload (user id, ...) stays in your cache.
+
+## Install
+
+```
+pip install "hub-embed @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.1.0#subdirectory=packages/hub-embed"
+```
+
+```python
+INSTALLED_APPS = [
+    # ...
+    "django.contrib.staticfiles",
+    "hub_embed",
+]
+```
+
+## Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `HUB_EMBED_TOKEN_TTL` | `900` | Launch token lifetime (seconds). |
+| `HUB_EMBED_TOKEN_SALT` | `"hub_embed.launch"` | Signing salt. |
+| `HUB_EMBED_CACHE_ALIAS` | `"default"` | Cache holding payloads and the 60 s identity cache. Use a shared cache (Redis) in production, see check W001. |
+| `HUB_EMBED_SSO_VERIFIER` | `"hub_embed.contrib.hiephoa_sso.verify_and_provision"` | Dotted path to `(access_token, *, external_user_id="") -> User`, raising `SsoIdentityError`. |
+| `HUB_EMBED_SSO_TRUSTED_CLIENTS` | `[]` | Extra trusted OIDC client ids (contrib adapter). The SDK already trusts the app's own client. |
+| `HUB_EMBED_SSO_CLIENT_CODE` | `SSO_CLIENT_CODE` | Client code the user must be granted (contrib adapter). |
+| `HUB_EMBED_SSO_TEST_TOKENS_ALLOWED` | `False` | Accept fake `test-sso:<sub>` tokens (contrib adapter). Never in production. |
+| `HUB_EMBED_SSO_TEST_USER_LOOKUP` | username == sub | Dotted path to `(sub) -> User \| None` for fake tokens. |
+
+System checks: `hub_embed.W001` (cache is LocMemCache and DEBUG is off: tokens are lost on restart and not
+shared between processes), `hub_embed.W002` (informational: `SESSION_COOKIE_SAMESITE` is not `None` or
+`SESSION_COOKIE_SECURE` is off; only matters for embeds that rely on the Django session).
+
+## API
+
+```python
+from hub_embed.tokens import issue_launch_token, read_launch_token, LaunchTokenInvalid
+from hub_embed.errors import EmbedLaunchError, SsoIdentityError
+from hub_embed.identity import SSO_TOKEN_FIELD, read_sso_token, resolve_embed_user
+from hub_embed.views import EmbedViewMixin, issue_launch_url
+
+issue_launch_token(payload: dict, *, mode: str, ttl: int | None = None) -> str
+read_launch_token(token: str, *, allowed_modes: Iterable[str]) -> dict   # raises LaunchTokenInvalid
+read_sso_token(data, query_params) -> str            # 400 sso_token_in_query if in the query string
+resolve_embed_user(data, query_params, *, require_sso=True)  # User | None; 403 sso_required
+issue_launch_url(request, url_name, payload, *, mode, ttl=None) -> str
+```
+
+Error codes (`hub_embed.errors`): `sso_required` (403), `sso_token_invalid` (401, refresh the token and
+retry), `sso_token_denied` (403), `sso_unavailable` (401), `sso_idp_unavailable` (503, retry later, do not log
+the user out), `sso_token_in_query` (400).
+
+## Minimal example
+
+Launch API (the caller is authenticated by your own service-client auth; `sso_access_token` goes in the body):
+
+```python
+# api.py
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from hub_embed.errors import EmbedLaunchError
+from hub_embed.identity import resolve_embed_user
+from hub_embed.views import issue_launch_url
+
+
+class ReportLaunchView(APIView):
+    authentication_classes = [MyServiceClientAuthentication]   # your own server-to-server auth
+
+    def post(self, request, report_id):
+        try:
+            user = resolve_embed_user(request.data, request.query_params, require_sso=True)
+        except EmbedLaunchError as exc:
+            return Response(exc.as_response_data(), status=exc.status_code)
+        if not user_can_view_report(user, report_id):           # your business permission
+            return Response({"error": "No access."}, status=403)
+        url = issue_launch_url(
+            request, "embed-report", {"user_id": user.pk, "report_id": report_id}, mode="report"
+        )
+        return Response({"launch_url": url})
+```
+
+Embed view (re-checks permission on every request, POSTs included):
+
+```python
+# views.py
+from django.core.exceptions import PermissionDenied
+from django.views import View
+
+from hub_embed.views import EmbedViewMixin
+
+
+class EmbeddedReportView(EmbedViewMixin, View):
+    allowed_modes = ("report",)
+
+    def _check(self):
+        if self.embed_user is None or not user_can_view_report(self.embed_user, self.launch_payload["report_id"]):
+            raise PermissionDenied("No access.")
+
+    def get(self, request, token):
+        self._check()
+        return render(request, "report.html", {"report_id": self.launch_payload["report_id"]})
+
+    def post(self, request, token):
+        self._check()        # the token proves a launch happened, not that this action is allowed
+        ...
+
+# urls.py
+path("embed/report/<str:token>/", EmbeddedReportView.as_view(), name="embed-report")
+```
+
+The mixin removes `X-Frame-Options` for the view and renders Http404 / invalid token (404), PermissionDenied
+(403) and unexpected errors (500, logged; re-raised only when DEBUG) with `hub_embed/embed_error.html`, which has a "Lam moi"
+(refresh) button. Without this, Django's default error pages carry `X-Frame-Options: SAMEORIGIN` and the
+iframe only shows "refused to connect". Remember your clickjacking policy: embed views must also allow the
+host in `Content-Security-Policy: frame-ancestors`.
+
+Host page (on the other app):
+
+```html
+{% load static %}
+<iframe id="report" style="width:100%;border:0"></iframe>
+<script src="{% static 'hub_embed/embed-host.js' %}"></script>
+<script>
+  HubEmbed.mount(document.getElementById('report'), {
+    getLaunchUrl: async () => {
+      const r = await fetch('/my-backend/launch-report/', {method: 'POST'});   // your backend calls the launch API
+      return (await r.json()).launch_url;
+    },
+  });
+</script>
+```
+
+Inside the iframe page, optionally include `hub_embed/embed-frame.js` and call `HubEmbedFrame.init()`: it posts
+the document height (`hub-embed:resize`) and turns any `[data-hub-embed-refresh]` element into a refresh
+button (`hub-embed:refresh`). The host only accepts messages from the iframe's own window and origin.
+
+## Custom verifier
+
+```python
+HUB_EMBED_SSO_VERIFIER = "myapp.sso.verify"
+
+def verify(access_token, *, external_user_id=""):
+    ...  # return a User or raise hub_embed.errors.SsoIdentityError(message, status_code, error_code)
+```
+
+The result is cached 60 s per (token, external_user_id) as a user pk; the user is re-fetched and must be active.
+The `hiephoa_sso` adapter lives in `hub_embed.contrib.hiephoa_sso` and is the only place that mentions the SDK.
