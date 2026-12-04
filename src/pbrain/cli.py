@@ -64,6 +64,12 @@ def main(argv=None) -> int:
     )
     if code is not None:  # ran under the project's own Python (PBRAIN_NO_REEXEC=1 stays here)
         return code
+    try:
+        from . import versions
+
+        versions.note_running()
+    except Exception:  # noqa: BLE001
+        pass
     code = int(args.func(args, config) or 0)
     try:
         from . import serve
