@@ -8,18 +8,17 @@ from django.contrib.auth import get_user_model
 from django.utils.module_loading import import_string
 
 from hub_embed import conf
+from hub_embed.core.sso import SSO_TOKEN_FIELD, VerifiedClaims, read_sso_token  # moved to core in 0.4.0
 from hub_embed.errors import (
     SSO_CALLER_UNKNOWN,
     SSO_REQUIRED,
     SSO_TOKEN_DENIED,
     SSO_TOKEN_INVALID,
     SSO_UNAVAILABLE,
-    TOKEN_IN_QUERY,
     EmbedLaunchError,
     SsoIdentityError,
 )
 
-SSO_TOKEN_FIELD = "sso_access_token"
 IDENTITY_CACHE_TTL = 60
 IDENTITY_CACHE_PREFIX = "hub_embed:sso-identity:"
 CLAIMS_ATTR = "sso_claims"
@@ -38,39 +37,6 @@ class EmbedIdentity:
 
     user: object
     claims: dict = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class VerifiedClaims:
-    """Claims of a token verified for a calling client, without any local user.
-
-    Attributes:
-        claims: verified token claims (``sub``, ``allowed_client_codes``, data-scope claims...).
-        client_code: the caller's client code the token was checked against.
-        subject: the token ``sub``.
-    """
-
-    claims: dict
-    client_code: str
-    subject: str
-
-
-def read_sso_token(data, query_params) -> str:
-    """Read the SSO access token from the request body.
-
-    :param data: request body (dict-like, e.g. ``request.data``).
-    :param query_params: query string (dict-like) or ``None``; a token in it is rejected because URLs end
-        up in logs and browser history.
-    :return: the stripped token, or an empty string when absent.
-    :raises EmbedLaunchError: 400 ``sso_token_in_query`` when the token is in the query string.
-    """
-    if query_params is not None and SSO_TOKEN_FIELD in query_params:
-        raise EmbedLaunchError(
-            f"{SSO_TOKEN_FIELD} must be sent in the request body, not in the query string.",
-            status_code=400,
-            error_code=TOKEN_IN_QUERY,
-        )
-    return str(data.get(SSO_TOKEN_FIELD) or "").strip()
 
 
 def _identity_cache_key(access_token: str, external_user_id: str) -> str:

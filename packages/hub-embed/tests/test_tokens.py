@@ -1,4 +1,7 @@
 import pytest
+
+pytest.importorskip("django")
+
 from django.core import signing
 from django.core.cache import cache
 
@@ -57,3 +60,13 @@ def test_is_bad_signature_subclass():
     assert issubclass(LaunchTokenInvalid, signing.BadSignature)
     with pytest.raises(signing.BadSignature):
         read_launch_token("garbage", allowed_modes=["demo"])
+
+
+def test_consume_and_error_types():
+    from hub_embed.core import LaunchTokenInvalid as CoreInvalid
+
+    token = issue_launch_token({"user_id": 1}, mode="demo")
+    assert read_launch_token(token, allowed_modes=["demo"], consume=True)["user_id"] == 1
+    with pytest.raises(LaunchTokenInvalid) as info:
+        read_launch_token(token, allowed_modes=["demo"])
+    assert isinstance(info.value, signing.BadSignature) and isinstance(info.value, CoreInvalid)

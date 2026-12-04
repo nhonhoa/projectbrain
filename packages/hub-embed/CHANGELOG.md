@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0
+
+Changed
+- Django is an extra: install `hub-embed[django]` in a Django project (plain `hub-embed` is the core only).
+  The Django API and behaviour are unchanged; `hub_embed.tokens` now runs on the core with the Django cache as
+  store and `django.core.signing` as signer (same token format). `hub_embed.tokens.LaunchTokenInvalid` is
+  still a `signing.BadSignature`, and also a `hub_embed.core.LaunchTokenInvalid`.
+- `VerifiedClaims` and `read_sso_token` moved to `hub_embed.core` (still importable from
+  `hub_embed.identity`); `VerifiedClaims` gained `sub`, `username` and `azp` properties.
+
+Added
+- `hub_embed.core` (no Django): `LaunchStore` protocol, `Signer` protocol, `HmacSigner` (stdlib HMAC),
+  `MemoryLaunchStore`, `issue_launch_token(store, signer, payload, *, mode, ttl=900)`,
+  `read_launch_token(store, signer, token, *, allowed_modes, consume=False)` (`consume=True`: single use),
+  `verify_caller_claims(access_token, *, caller_client_code, verifier, caller_client_id=None, cache=...,
+  allow_test_tokens=False)` over a `your_sso_sdk_core.UserTokenVerifier`, `frame_headers`, `static_dir`,
+  `render_error_page`.
+- `hub_embed.fastapi`: `embed_error_response`, `launch_error_json`, `frame_headers`, `static_dir`,
+  `MemoryLaunchStore`.
+- Django `read_launch_token(..., consume=False)`.
+- postMessage: `HubEmbedFrame.emit(name, data)` -> `hub-embed:event`; `hub-embed:navigate` sent by
+  `init()` on load and `popstate`; host `mount(..., {onEvent})` receives both. `init({parentOrigin})` sets
+  the targetOrigin (was always `'*'`). Backward compatible both ways.
+
 ## 0.3.0
 
 Added

@@ -4,12 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hub-embed"
-version = "0.3.0"
-description = "Reusable Django app: embed an iframe for another app with SSO user identity (launch tokens, SSO token verification, embeddable views, host/frame JS)."
+version = "0.4.0"
+description = "Embed an iframe for another app with the SSO user identity: framework-free core (launch tokens, caller SSO token verification), a Django app and a FastAPI adapter, host/frame JS."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
-dependencies = ["Django>=4.2"]
+dependencies = []
+
+[project.optional-dependencies]
+django = ["Django>=4.2"]
+fastapi = ["fastapi"]
+test = ["pytest", "httpx"]
 
 
 [tool.setuptools.packages.find]

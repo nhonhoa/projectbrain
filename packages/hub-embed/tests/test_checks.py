@@ -1,3 +1,7 @@
+import pytest
+
+pytest.importorskip("django")
+
 from django.test import override_settings
 
 from hub_embed import checks
