@@ -123,6 +123,7 @@ a.ref { text-decoration: underline dotted; }
   <span class="spacer"></span>
   <span id="scanInfo" class="sub"></span>
   <button id="commitBtn"></button>
+  <a id="mapLink" href="/map" target="_blank" rel="noopener">Map</a>
   <button id="langBtn" title="Language"></button>
   <button id="helpBtn">?</button>
 </header>
@@ -494,6 +495,7 @@ function render() {
   syncHash();
   document.documentElement.lang = lang;
   $("langBtn").textContent = t("lang");
+  $("mapLink").href = "/map?project=" + S.cur;
   const d = proj();
   $("tabs").innerHTML = S.projects.filter((p) => p.status !== "removed").map((p) => {
     if (!usable(p)) return '<button class="tab gone" disabled title="' + esc(p.root + " — " + (p.error || t("tomlGone"))) + '">' + esc(p.name) + "</button>";

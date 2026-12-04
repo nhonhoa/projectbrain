@@ -80,6 +80,14 @@ def session_start(config, payload: dict) -> int:
     if shared:
         lines.append("Shared knowledge (read its index before inventing a shared rule or control):")
         lines += [f"- {line}" for line in shared]
+    try:
+        from . import linkmap
+
+        line = linkmap.session_line(config)
+        if line:
+            lines.append(line)
+    except Exception:  # noqa: BLE001
+        pass
     if config.wiki_dir.is_dir():
         findings, page_count = wiki.lint_wiki(config)
         flagged = sorted(
