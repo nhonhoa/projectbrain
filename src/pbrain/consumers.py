@@ -344,7 +344,8 @@ _SCRIPT_COMMENT = re.compile(_TEMPLATE + "|" + JS_COMMENT.pattern, _FLAGS)  # `/
 _CSS_COMMENT = re.compile(_STRING + "|" + _BLOCK, _FLAGS)
 # Markup is tokenized: a comment, a tag (its quoted attribute values are kept whole, so a `<!--` or
 # `/*` inside one opens nothing), or the content of <script>/<style>, which is stripped like JS/CSS.
-# Text between tags is never a string, so a stray apostrophe there hides nothing.
+# Text between tags is never a string, so a stray apostrophe there hides nothing. As in browsers,
+# <script>/<style> ends at the first closing tag, even in a JS string (code writes `<\/script>`).
 _ATTRS = r"""(?:"[^"]*"|'[^']*'|[^>"'])*"""
 _MARKUP_TOKEN = re.compile(
     rf"(?P<comment>{_MARKUP})"
@@ -371,6 +372,7 @@ def _strip_markup(text: str) -> str:
         return m.group("open") + body + m.group("close")
 
     return _MARKUP_TOKEN.sub(repl, text)
+
 
 # A file copied or ported from a shared package says so in a comment, so that the copy is listed
 # with the package's consumers and its base version can be compared with the latest. Marks are

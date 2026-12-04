@@ -294,6 +294,15 @@ def test_markup_style_and_script_content_is_stripped_after_apostrophe_text():
     assert "ui_kit" not in consumers.strip_comments(vue, ".vue")
 
 
+def test_markup_script_ends_at_first_closing_tag_like_browsers():
+    escaped = r'<script>var s = "<\/script>"; /* ui_kit/a */ f("ui_kit/b")</script>'
+    got = consumers.strip_comments(escaped, ".html")
+    assert "ui_kit/a" not in got and "ui_kit/b" in got
+    # An unescaped closer ends the block, so what follows is page text and is kept as is.
+    raw = '<script>var s = "</script>"; /* ui_kit/c */</script>'
+    assert "ui_kit/c" in consumers.strip_comments(raw, ".html")
+
+
 def test_copy_status():
     assert consumers.copy_status("0.4.0", "0.4.0") == "current"
     assert consumers.copy_status("0.3", "0.4.0") == "behind"
