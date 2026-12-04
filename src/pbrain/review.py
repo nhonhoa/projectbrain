@@ -959,6 +959,14 @@ class ReviewHandler(BaseHTTPRequestHandler):
         if route == "/":
             html = _template().replace("__PBRAIN_TOKEN__", self.server.token)
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        if route == "/map":
+            from . import linkmap
+
+            config = self._config(query)
+            data = linkmap.add_packages(config, linkmap.load(config))
+            focus = linkmap.find_self(config, data) or ""
+            html = linkmap.render_html(data, focus)
+            return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
         if route == "/favicon.ico":
             return self._send(204, b"", "image/x-icon")
         if route == "/api/health":

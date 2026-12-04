@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bản đồ liên kết hệ thống</title>
+<style>
+:root { color-scheme: light dark; --bg:#f7f7f9; --fg:#1d1d22; --panel:#fff; --line:#c9c9d3; --mut:#6b6b78; --acc:#2563eb; }
+@media (prefers-color-scheme: dark) { :root { --bg:#16171b; --fg:#e8e8ee; --panel:#1f2026; --line:#43444f; --mut:#9a9aa8; --acc:#6ea0ff; } }
+* { box-sizing: border-box; }
+body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; height:100vh; }
+header { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+header h1 { font-size:15px; margin:0; }
+input[type=search] { padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); width:180px; }
+label.k { display:inline-flex; align-items:center; gap:4px; cursor:pointer; }
+.k i { width:14px; height:3px; display:inline-block; border-radius:2px; }
+main { flex:1; display:flex; min-height:0; }
+#stage { flex:1; position:relative; min-width:0; }
+svg { width:100%; height:100%; display:block; cursor:grab; }
+aside { width:300px; overflow:auto; padding:12px; background:var(--panel); border-left:1px solid var(--line); }
+aside h2 { margin:0 0 4px; font-size:16px; }
+aside h3 { margin:12px 0 4px; font-size:13px; color:var(--mut); }
+aside ul { list-style:none; margin:0; padding:0; }
+aside li { padding:3px 0; }
+aside a { color:var(--acc); cursor:pointer; text-decoration:underline dotted; }
+.mut { color:var(--mut); font-size:12px; }
+#legend { position:absolute; left:10px; bottom:10px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12px; }
+#legend span { display:inline-flex; align-items:center; gap:4px; margin-right:10px; }
+#legend b { width:11px; height:11px; border-radius:50%; display:inline-block; }
+.edge { fill:none; stroke-width:1.6; opacity:.75; }
+.edge.dim, .node.dim { opacity:.1; }
+.node { cursor:pointer; }
+.node circle { stroke:var(--fg); stroke-width:1; }
+.node.sel circle { stroke-width:3; }
+.node text { font-size:11px; fill:var(--fg); pointer-events:none; paint-order:stroke; stroke:var(--bg); stroke-width:3px; }
+.elabel { font-size:10px; fill:var(--mut); pointer-events:none; paint-order:stroke; stroke:var(--bg); stroke-width:3px; }
+#tip { position:fixed; pointer-events:none; display:none; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font-size:12px; z-index:5; max-width:320px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bản đồ liên kết hệ thống</h1>
+  <input type="search" id="q" placeholder="Tìm hệ thống...">
+  <span id="kinds"></span>
+  <span class="mut" id="stat"></span>
+</header>
+<main>
+  <div id="stage">
+    <svg id="svg"><defs id="defs"></defs><g id="vp"><g id="edges"></g><g id="elabels"></g><g id="nodes"></g></g></svg>
+    <div id="legend"></div>
+  </div>
+  <aside id="panel"><p class="mut">Bấm vào một hệ thống để xem chi tiết. Kéo nút để di chuyển, cuộn để phóng to, kéo nền để dịch chuyển, bấm đúp nền để thu vừa khung.</p></aside>
+</main>
+<div id="tip"></div>
+<script id="data" type="application/json">__LINKMAP_DATA__</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const NS = "http://www.w3.org/2000/svg";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const KIND_COLOR = { app: "#3b82f6", service: "#10b981", infra: "#f59e0b", package: "#a855f7", external: "#9ca3af" };
+const KIND_LABEL = { app: "Ứng dụng", service: "Dịch vụ", infra: "Hạ tầng", package: "Gói dùng chung", external: "Bên ngoài" };
+const LINK_COLOR = { api: "#2563eb", sso: "#db2777", package: "#9333ea", data: "#059669", queue: "#d97706", embed: "#0891b2", infra: "#ca8a04", other: "#6b7280" };
+const linkColor = (k) => LINK_COLOR[k] || LINK_COLOR.other;
+// Systems with a group are coloured by group (the clusters people think in); others by kind.
+const GROUP_PALETTE = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4", "#84cc16", "#ec4899"];
+const GROUPS = [...new Set(DATA.systems.map((s) => s.group).filter(Boolean))];
+const GROUP_COLOR = Object.fromEntries(GROUPS.map((g, i) => [g, GROUP_PALETTE[i % GROUP_PALETTE.length]]));
+const nodeColor = (n) => (n.group && GROUP_COLOR[n.group]) || KIND_COLOR[n.kind] || "#64748b";
+// Infrastructure links (a supervisor reaching every app, a shared LLM) hide the business links:
+// they start unchecked.
+const START_HIDDEN = ["infra"];
+
+const nodes = DATA.systems.map((s, i) => ({ ...s, x: 400 + 200 * Math.cos(i * 2.4), y: 300 + 200 * Math.sin(i * 2.4), vx: 0, vy: 0, deg: 0 }));
+const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+const edges = DATA.links.filter((l) => byId[l.from] && byId[l.to]).map((l) => ({ ...l, s: byId[l.from], t: byId[l.to] }));
+edges.forEach((e) => { e.s.deg++; e.t.deg++; });
+const radius = (n) => 9 + Math.min(14, Math.sqrt(n.deg) * 3);
+const hiddenKinds = new Set(START_HIDDEN);
+let sel = null, hover = null, query = "", alpha = 1;
+let view = { x: 0, y: 0, k: 1 }, userView = false;
+
+const kinds = [...new Set(edges.map((e) => e.kind))].sort();
+$("kinds").innerHTML = kinds.map((k) => '<label class="k"><input type="checkbox"' + (hiddenKinds.has(k) ? "" : " checked") + ' data-k="' + esc(k) + '"><i style="background:' + linkColor(k) + '"></i>' + esc(k) + "</label>").join(" ");
+$("kinds").onchange = (ev) => { ev.target.checked ? hiddenKinds.delete(ev.target.dataset.k) : hiddenKinds.add(ev.target.dataset.k); alpha = 0.5; refresh(); };
+const ungrouped = [...new Set(DATA.systems.filter((s) => !s.group).map((s) => s.kind))];
+$("legend").innerHTML = GROUPS.map((g) => '<span><b style="background:' + GROUP_COLOR[g] + '"></b>' + esc(g) + "</span>")
+  .concat(ungrouped.map((k) => '<span><b style="background:' + (KIND_COLOR[k] || "#64748b") + '"></b>' + esc(KIND_LABEL[k] || k) + "</span>")).join("");
+$("stat").textContent = nodes.length + " hệ thống, " + edges.length + " liên kết" + (DATA.notes.length ? " - " + DATA.notes.length + " ghi chú" : "");
+if (DATA.notes.length) $("stat").title = DATA.notes.join("\n");
+if (!nodes.length) $("panel").innerHTML = "<p>Chưa có links.toml (thư mục dự án hoặc kho tri thức dùng chung).</p>";
+
+const defs = $("defs");
+const marker = (k) => {
+  const m = document.createElementNS(NS, "marker");
+  m.setAttribute("id", "ar-" + k); m.setAttribute("viewBox", "0 0 10 10"); m.setAttribute("refX", "10"); m.setAttribute("refY", "5");
+  m.setAttribute("markerWidth", "7"); m.setAttribute("markerHeight", "7"); m.setAttribute("orient", "auto");
+  m.innerHTML = '<path d="M0,0 L10,5 L0,10 z" fill="' + linkColor(k) + '"/>';
+  defs.appendChild(m);
+};
+kinds.forEach(marker);
+
+const edgeEls = edges.map((e) => {
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("class", "edge"); p.setAttribute("stroke", linkColor(e.kind)); p.setAttribute("marker-end", "url(#ar-" + e.kind + ")");
+  p.addEventListener("mousemove", (ev) => tip(ev, esc(e.from) + " &rarr; " + esc(e.to) + "<br>" + esc(e.kind) + (e.via ? ": " + esc(e.via) : "")));
+  p.addEventListener("mouseleave", () => tip(null));
+  $("edges").appendChild(p);
+  const t = document.createElementNS(NS, "text");
+  t.setAttribute("class", "elabel"); t.setAttribute("text-anchor", "middle"); t.textContent = e.via;
+  $("elabels").appendChild(t);
+  return { p, t };
+});
+const nodeEls = nodes.map((n) => {
+  const g = document.createElementNS(NS, "g");
+  g.setAttribute("class", "node");
+  g.innerHTML = '<circle r="' + radius(n) + '" fill="' + nodeColor(n) + '"></circle><text y="' + (radius(n) + 12) + '" text-anchor="middle"></text>';
+  g.querySelector("text").textContent = n.name;
+  g.addEventListener("mouseenter", () => { hover = n; refresh(); });
+  g.addEventListener("mouseleave", () => { hover = null; tip(null); refresh(); });
+  g.addEventListener("mousemove", (ev) => tip(ev, "<b>" + esc(n.name) + "</b> (" + esc(n.kind) + ")" + (n.desc ? "<br>" + esc(n.desc) : "")));
+  g.addEventListener("pointerdown", (ev) => drag(ev, n));
+  $("nodes").appendChild(g);
+  return g;
+});
+
+function tip(ev, html) {
+  const t = $("tip");
+  if (!ev) { t.style.display = "none"; return; }
+  t.innerHTML = html; t.style.display = "block"; t.style.left = ev.clientX + 12 + "px"; t.style.top = ev.clientY + 12 + "px";
+}
+const visible = (e) => !hiddenKinds.has(e.kind);
+function near(n) {
+  const s = new Set([n.id]);
+  edges.forEach((e) => { if (visible(e) && (e.s === n || e.t === n)) { s.add(e.s.id); s.add(e.t.id); } });
+  return s;
+}
+
+function refresh() {
+  const focus = hover || sel, ring = focus ? near(focus) : null;
+  const q = query.trim().toLowerCase();
+  // Edge labels only where they stay readable; the side panel lists every link anyway.
+  const litCount = focus ? edges.filter((e) => visible(e) && (e.s === focus || e.t === focus)).length : 0;
+  edges.forEach((e, i) => {
+    const { p, t } = edgeEls[i];
+    const show = visible(e);
+    p.style.display = t.style.display = show ? "" : "none";
+    const lit = !focus || e.s === focus || e.t === focus;
+    p.classList.toggle("dim", !lit); t.style.opacity = lit ? 1 : 0.1;
+    t.style.display = show && (focus ? lit && litCount <= 8 : edges.length < 20) ? "" : "none";
+  });
+  nodes.forEach((n, i) => {
+    const hit = q && (n.id + " " + n.name + " " + n.group).toLowerCase().includes(q);
+    const alone = !edges.some((e) => visible(e) && (e.s === n || e.t === n));
+    const dim = (ring && !ring.has(n.id)) || (q && !hit) || (!focus && !q && alone);
+    nodeEls[i].classList.toggle("dim", !!dim);
+    nodeEls[i].classList.toggle("sel", n === sel);
+  });
+  draw();
+}
+
+function draw() {
+  $("vp").setAttribute("transform", "translate(" + view.x + "," + view.y + ") scale(" + view.k + ")");
+  nodes.forEach((n, i) => nodeEls[i].setAttribute("transform", "translate(" + n.x + "," + n.y + ")"));
+  const pair = {};
+  edges.forEach((e, i) => {
+    const key = [e.s.id, e.t.id].sort().join("|");
+    const idx = (pair[key] = (pair[key] || 0) + 1) - 1;
+    const dx = e.t.x - e.s.x, dy = e.t.y - e.s.y, d = Math.hypot(dx, dy) || 1;
+    const bend = (e.s.id < e.t.id ? 1 : -1) * (idx * 28 + (e.s === e.t ? 0 : 12));
+    const mx = (e.s.x + e.t.x) / 2 - (dy / d) * bend, my = (e.s.y + e.t.y) / 2 + (dx / d) * bend;
+    const r = radius(e.t) + 3;
+    const ex = e.t.x - ((e.t.x - mx) / (Math.hypot(e.t.x - mx, e.t.y - my) || 1)) * r;
+    const ey = e.t.y - ((e.t.y - my) / (Math.hypot(e.t.x - mx, e.t.y - my) || 1)) * r;
+    edgeEls[i].p.setAttribute("d", "M" + e.s.x + "," + e.s.y + " Q" + mx + "," + my + " " + ex + "," + ey);
+    edgeEls[i].t.setAttribute("x", mx / 2 + (e.s.x + e.t.x) / 4); edgeEls[i].t.setAttribute("y", my / 2 + (e.s.y + e.t.y) / 4);
+  });
+}
+
+function tick() {
+  if (alpha > 0.02) {
+    const W = $("stage").clientWidth, H = $("stage").clientHeight;
+    // Bounded forces: a near-collision must not fling a node off the map.
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i], b = nodes[j];
+      let dx = a.x - b.x, dy = a.y - b.y;
+      if (!dx && !dy) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
+      const d2 = Math.max(400, dx * dx + dy * dy), d = Math.sqrt(d2), f = Math.min(6, 6000 / d2) * alpha;
+      a.vx += (dx / d) * f; a.vy += (dy / d) * f; b.vx -= (dx / d) * f; b.vy -= (dy / d) * f;
+    }
+    for (const e of edges) {
+      if (!visible(e)) continue;
+      const dx = e.t.x - e.s.x, dy = e.t.y - e.s.y, d = Math.hypot(dx, dy) || 1, f = (d - 140) * 0.03 * alpha;
+      e.s.vx += (dx / d) * f; e.s.vy += (dy / d) * f; e.t.vx -= (dx / d) * f; e.t.vy -= (dy / d) * f;
+    }
+    for (const n of nodes) {
+      n.vx += (W / 2 - n.x) * 0.012 * alpha; n.vy += (H / 2 - n.y) * 0.012 * alpha;
+      const v = Math.hypot(n.vx, n.vy);
+      if (v > 25) { n.vx *= 25 / v; n.vy *= 25 / v; }
+      if (!n.fixed) { n.x += n.vx; n.y += n.vy; }
+      n.vx *= 0.8; n.vy *= 0.8;
+    }
+    alpha *= 0.99;
+    fit();  // keeps the settling layout in view until the user pans or zooms
+    draw();
+  }
+  requestAnimationFrame(tick);
+}
+
+// Scale and centre the whole map in the stage, unless the user already panned or zoomed.
+function fit() {
+  if (userView || !nodes.length) return;
+  const W = $("stage").clientWidth, H = $("stage").clientHeight, pad = 60;
+  const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min(1.5, (W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, y1 - y0));
+  view = { k, x: W / 2 - ((x0 + x1) / 2) * k, y: H / 2 - ((y0 + y1) / 2) * k };
+}
+
+function drag(ev, n) {
+  ev.stopPropagation();
+  const start = { x: ev.clientX, y: ev.clientY };
+  let moved = false;
+  n.fixed = true;
+  const move = (e) => {
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 3) moved = true;
+    const r = $("svg").getBoundingClientRect();
+    n.x = (e.clientX - r.left - view.x) / view.k; n.y = (e.clientY - r.top - view.y) / view.k;
+    alpha = Math.max(alpha, 0.3); draw();
+  };
+  const up = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+    n.fixed = false;
+    if (!moved) select(n);
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+}
+$("svg").addEventListener("pointerdown", (ev) => {
+  const s = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y };
+  const move = (e) => { userView = true; view.x = s.vx + e.clientX - s.x; view.y = s.vy + e.clientY - s.y; draw(); };
+  const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+});
+$("svg").addEventListener("dblclick", () => { userView = false; fit(); draw(); });
+$("svg").addEventListener("wheel", (ev) => {
+  ev.preventDefault(); userView = true;
+  const r = $("svg").getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const k = Math.min(4, Math.max(0.25, view.k * (ev.deltaY < 0 ? 1.12 : 1 / 1.12)));
+  view.x = mx - ((mx - view.x) / view.k) * k; view.y = my - ((my - view.y) / view.k) * k; view.k = k; draw();
+}, { passive: false });
+
+function select(n) {
+  sel = n;
+  const list = (items, dir) => items.length
+    ? "<ul>" + items.map((e) => {
+      const o = dir === "out" ? e.t : e.s;
+      return '<li><a data-id="' + esc(o.id) + '">' + esc(o.name) + "</a> <span class=\"mut\">[" + esc(e.kind) + "]</span>" + (e.via ? "<br><span class=\"mut\">" + esc(e.via) + "</span>" : "") + "</li>";
+    }).join("") + "</ul>"
+    : '<p class="mut">(không có)</p>';
+  const meta = [["Loại", KIND_LABEL[n.kind] || n.kind], ["Nhóm", n.group], ["Ở đâu", n.where], ["Đường dẫn", n.path], ["Nguồn", n.source]]
+    .filter((m) => m[1]).map((m) => '<div class="mut">' + m[0] + ": " + esc(m[1]) + "</div>").join("");
+  $("panel").innerHTML = "<h2>" + esc(n.name) + '</h2><div class="mut">' + esc(n.id) + "</div>" + (n.desc ? "<p>" + esc(n.desc) + "</p>" : "") + meta +
+    "<h3>Dùng</h3>" + list(edges.filter((e) => e.s === n && visible(e)), "out") +
+    "<h3>Được dùng bởi</h3>" + list(edges.filter((e) => e.t === n && visible(e)), "in");
+  refresh();
+}
+$("panel").addEventListener("click", (ev) => { const id = ev.target.dataset && ev.target.dataset.id; if (id && byId[id]) select(byId[id]); });
+$("q").addEventListener("input", (ev) => {
+  query = ev.target.value; refresh();
+  const q = query.trim().toLowerCase();
+  const first = q && nodes.find((n) => (n.id + " " + n.name).toLowerCase().includes(q));
+  if (first) select(first);
+});
+
+refresh();
+if (DATA.focus && byId[DATA.focus]) select(byId[DATA.focus]);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
