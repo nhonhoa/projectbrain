@@ -7,6 +7,7 @@ Example::
 
     project = "my-app"
     extends = ["https://github.com/me/my-knowledge"]
+    test = "pytest -q"  # how to run this project's tests (shown by `pbrain consumers`)
 
     [wiki]
     dir = "docs/wiki"
@@ -91,6 +92,8 @@ class Config:
     project: str = ""
     # Git URLs or local paths of shared knowledge repos, searched after the project itself.
     extends: tuple[str, ...] = ()
+    # Command that runs the project's tests; empty = unknown (`pbrain consumers` then guesses).
+    test: str = ""
     wiki: WikiConfig = field(default_factory=WikiConfig)
     cases: CasesConfig = field(default_factory=CasesConfig)
     reuse: ReuseConfig = field(default_factory=ReuseConfig)
@@ -165,6 +168,7 @@ def load(root: Path | None = None) -> Config:
         root=root,
         project=str(raw.get("project", "") or root.name),
         extends=tuple(extends),
+        test=str(raw.get("test", "") or ""),
         wiki=_section(WikiConfig, {**wiki_raw, "topics": _topics(wiki_raw.get("topics"))}),
         cases=_section(CasesConfig, raw.get("cases", {})),
         reuse=_section(ReuseConfig, raw.get("reuse", {})),

@@ -93,6 +93,12 @@ def run(
             warnings.append(
                 f"cases: {case_warnings} decided case(s) not yet implemented (details above)"
             )
+    try:  # consumers of a changed shared package: advice only, must never break the check
+        from . import consumers
+
+        warnings += consumers.check_warnings(config, paths)
+    except Exception:  # noqa: BLE001
+        pass
     rule_errors, rule_warnings = rules.check_rule_files(config, paths, everything)
     return errors + rule_errors, warnings + rule_warnings
 
