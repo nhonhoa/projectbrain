@@ -125,6 +125,8 @@ pbrain scan [ROOT ...] [--all]   report pending review items and what is new sin
 pbrain cases record <file.json>  run the current code and store its outputs
 pbrain cases check               replay every case
 pbrain sync                      fetch the shared knowledge repos
+pbrain consumers [PACKAGE ...]   who uses a shared package: pins, installed version, usages, copies
+pbrain map [SYSTEM] [--html F]   how systems link (links.toml); --html writes an interactive page
 pbrain onboard guide|plan|status|brief|verify|done  seed the first wiki of an existing project
 ```
 
@@ -347,6 +349,24 @@ a decision page exists; replace the old module only when every case passes.
 A knowledge repo is an ordinary pbrain project: `pbrain.toml`, a wiki, optionally a reuse
 catalog. Projects list it under `extends`. `pbrain reuse` shows the project's own results
 first, then the shared ones. Keep it in a private repository if it describes private systems.
+
+The knowledge repo can also hold `links.toml`, a hand-written map of how the systems use each other
+at project level (one line per link: `from`, `to`, `via`, `kind`). `pbrain map` prints it,
+`pbrain map --html map.html` writes an interactive page (also at `/map` of `pbrain serve`), and the
+session-start hook tells the agent what the current project uses and what uses it.
+
+```toml
+[[system]]
+id = "billing-api"
+kind = "service"          # app | service | infra | package | external
+group = "finance"
+
+[[link]]
+from = ["shop-app", "crm"]
+to = "billing-api"
+via = "internal reconcile API"
+kind = "api"              # api | sso | package | data | queue | embed | infra
+```
 
 ## Agent skills and `skillkit`
 

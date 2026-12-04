@@ -173,9 +173,9 @@ def test_copy_marks_make_a_project_a_consumer(helpers, tmp_path):
         tmp_path / "port-app",
         "port-app",
         {
-            "web/combo.js": "/*\nported" "-from: UI_Kit ui_kit/static/combo.js @0.4.0\n*/\nx();\n",
-            "web/plain.css": "/* copied" "-from: ui-kit */\n",
-            "web/other.js": "// ported" "-from: another-lib @1.0\n",
+            "web/combo.js": "/*\nported-from: UI_Kit ui_kit/static/combo.js @0.4.0\n*/\nx();\n",
+            "web/plain.css": "/* copied-from: ui-kit */\n",
+            "web/other.js": "// ported-from: another-lib @1.0\n",
         },
     )
     report = consumers.collect(load(tmp_path / "kit-repo"), ["ui-kit"])["packages"][0]
@@ -228,7 +228,7 @@ def test_strip_comments_line_comment_needs_boundary_and_no_string():
 
 def test_strip_comments_vue_strips_markup_and_script_comments():
     lines = ["<template><!-- ui_kit/a --><p/></template>", "<script>", "// ui_kit/b", "x()"]
-    vue ="\n".join(lines + ["</script>"])
+    vue = "\n".join(lines + ["</script>"])
     got = consumers.strip_comments(vue, ".vue")
     assert "ui_kit" not in got and "<p/>" in got and "x()" in got
 
@@ -248,7 +248,7 @@ def test_copy_marks_exclude_comment_closers():
     for opener, closer in (("/* copied", "*/"), ("<!-- ported", "-->"), ("{# ported", "#}")):
         text = f"{opener}{head} {closer}"
         assert [m["from"] for m in consumers.copy_marks(text)] == [""]
-    got = consumers.copy_marks("/* ported" "-from: ui-kit a/b.js @0.4.0 */")
+    got = consumers.copy_marks("/* ported-from: ui-kit a/b.js @0.4.0 */")
     assert got == [{"package": "ui-kit", "from": "a/b.js", "version": "0.4.0"}]
 
 
