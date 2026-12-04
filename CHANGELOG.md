@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-04
+
+### Added
+
+- Session start tells a project whose pbrain is behind how to upgrade. The newest released version known on the machine is the higher of the versions seen running from non-editable installs and the highest `vX.Y.Z` tag of a registered pbrain checkout (cached an hour in `~/.pbrain/latest.json`, no network); the one-line hint names the requirements file holding the pin and the `pip install` command for the project's own interpreter. Editable checkouts get no hint.
+
 ## [0.12.1] - 2026-12-04
 
 The same features as 0.12.0, whose tag was pushed with a failing test and never published as a GitHub Release: install 0.12.1.

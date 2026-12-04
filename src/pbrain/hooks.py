@@ -88,6 +88,15 @@ def session_start(config, payload: dict) -> int:
             lines.append(line)
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from . import versions
+
+        versions.note_running()
+        hint = versions.upgrade_hint(config)
+        if hint:
+            lines.append(hint)
+    except Exception:  # noqa: BLE001
+        pass
     if config.wiki_dir.is_dir():
         findings, page_count = wiki.lint_wiki(config)
         flagged = sorted(

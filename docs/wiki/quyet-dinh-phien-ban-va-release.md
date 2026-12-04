@@ -46,3 +46,7 @@ tạo GitHub Release với ghi chú lấy từ mục tương ứng trong CHANGEL
 
 ## Liên quan
 - [Chia việc giữa wiki và agentmemory](quyet-dinh-chia-viec-voi-agentmemory.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Dự án tự biết pbrain của mình đã cũ, nhắc lúc mở phiên để agent của dự án tự nâng](quyet-dinh-nhac-nang-pbrain-luc-mo-phien.md) (phụ thuộc)
+<!-- /pbrain:refs -->
