@@ -29,8 +29,8 @@ import sys
 from importlib import resources
 from pathlib import Path
 
+from . import __version__, doclang, ecosystem, pyenv
 from . import config as config_module
-from . import ecosystem, pyenv
 from .config import CONFIG_NAME, WikiConfig
 
 RUNNER = ".claude/hooks/pbrain_run.py"
@@ -85,7 +85,7 @@ project = "{project}"
 
 [wiki]
 dir = "docs/wiki"
-
+{lang_line}
 [reuse]
 # Python file exposing REUSE_CATALOG; leave empty until the project has shared components.
 catalog = ""
@@ -134,13 +134,17 @@ def report(config) -> list[str]:
     return lines
 
 
-def install_config(config, roots=()) -> str:
+def install_config(config, roots=(), lang="") -> str:
     path = config.root / CONFIG_NAME
     if path.exists():
         return f"kept     {CONFIG_NAME}"
     _write(
         path,
-        CONFIG_TEMPLATE.format(project=config.root.name, roots=_toml_value(list(roots))),
+        CONFIG_TEMPLATE.format(
+            project=config.root.name,
+            roots=_toml_value(list(roots)),
+            lang_line=f"lang = {_toml_value(lang)}" + chr(10) if lang else "",
+        ),
     )
     return f"created  {CONFIG_NAME}"
 
@@ -154,6 +158,11 @@ def install_wiki(config) -> list[str]:
             done.append(f"kept     {relative}")
             continue
         text = _template(f"wiki/{name}")
+        if name == "index.md":
+            from . import wikisync
+
+            # what `pbrain wiki sync` would write, so a fresh wiki passes `pbrain check` in any lang
+            text = wikisync.render_index(config, wikisync.build(config))
         shared = _shared_schema(config) if name == "SCHEMA.md" else None
         if shared is not None:
             text = shared
@@ -230,7 +239,7 @@ def link_extends(config, entry: str):
     path = config.root / CONFIG_NAME
     created = not path.exists()
     text = (
-        CONFIG_TEMPLATE.format(project=config.root.name, roots="[]")
+        CONFIG_TEMPLATE.format(project=config.root.name, roots="[]", lang_line="")
         if created
         else path.read_text(encoding="utf-8")
     )
@@ -346,6 +355,10 @@ def _ask(question: str, default: str = "y") -> bool:
     return default == "y" if not answer else answer.startswith("y")
 
 
+def _detect_lang(config) -> tuple[str, int]:
+    return doclang.detect_language(config.root, config.wiki_dir)
+
+
 def _wizard(config, assume_yes: bool, no_extends: bool):
     """Ask what to install; return ``(args-like choices, config)``. Defaults are the common case."""
     facts = detect(config.root)
@@ -358,9 +371,14 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
         "pre_commit": facts["git"],
         "rules": facts["rules"],
         "roots": facts["roots"],
+        "lang": "",
+        "lang_docs": 0,
         "extends": None,
         "onboard": bool(docs) or bool(big),
     }
+    creating = not (config.root / CONFIG_NAME).exists()
+    if creating:
+        choice["lang"], choice["lang_docs"] = _detect_lang(config)
     if assume_yes:
         return choice
     print(f"pbrain init: {config.root}")
@@ -372,6 +390,11 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
         answer = input(f"  Code folders to index for `pbrain reuse` [{shown}]: ").strip()
         if answer:
             choice["roots"] = [part.strip() for part in answer.split(",") if part.strip()]
+        if choice["lang"]:
+            answer = input(f"  Language of the wiki pages [{choice['lang']}]: ").strip()
+            if answer:
+                choice["lang"] = "" if answer.lower() in ("en", "english") else answer
+                choice["lang_docs"] = 0
     choice["wiki"] = _ask(f"Create the wiki skeleton ({config.wiki.dir}/)?")
     what = []
     if docs:
@@ -492,6 +515,24 @@ def _cmd_autorun() -> list[str]:
     return found
 
 
+def _venv_note(root: Path, venv: Path | None) -> list[str]:
+    """A project venv without pbrain: the PATH copy cannot import the project's dependencies."""
+    if venv is None or os.environ.get("PBRAIN_PYTHON"):
+        return []
+    if any(pyenv.has_pbrain(python) for python in pyenv.project_pythons(root)):
+        return []
+    folder = venv.parent.parent.relative_to(root).as_posix()
+    python = venv.relative_to(root)
+    python = str(python) if os.name == "nt" else python.as_posix()
+    return [
+        f"note     {folder} has no pbrain: hooks and `pbrain check` use the copy on PATH, which "
+        "cannot import this project's dependencies; for behavior cases that import project "
+        f'code, install it there: {python} -m pip install "pbrain @ '
+        f'git+https://github.com/nhonhoa/projectbrain@v{__version__}" '
+        "(and pin it in the project's dev requirements)"
+    ]
+
+
 def hook_environment(root: Path) -> list[str]:
     """Where the installed hooks will find pbrain on this machine, and what would break them."""
     lines = []
@@ -519,6 +560,7 @@ def hook_environment(root: Path) -> list[str]:
             "`uv tool install` or `pipx install`, put it in the project's venv, or set "
             "PBRAIN_PYTHON. Until then the hooks do nothing."
         )
+    lines += _venv_note(root, venv)
     if python is None:
         lines.append("warning  `python` is not on PATH: the hook commands call `python`.")
     for command in _cmd_autorun():
@@ -584,6 +626,7 @@ def _run(args, config) -> int:
         args.onboard,
     )
     roots = ()
+    lang, lang_docs = "", 0
     wizard = args.yes or (not any(flags) and _interactive())
     if wizard:
         choice = _wizard(config, args.yes, args.no_extends)
@@ -592,6 +635,7 @@ def _run(args, config) -> int:
         args.rules = args.rules or choice["rules"]
         args.onboard = args.onboard or choice["onboard"]
         roots = choice["roots"]
+        lang, lang_docs = choice["lang"], choice["lang_docs"]
         if choice["extends"]:
             args.extends = [choice["extends"]]
     entries = list(args.extends or [])
@@ -610,7 +654,16 @@ def _run(args, config) -> int:
         config, messages = link_extends(config, entry)
         steps += messages + register_hint(config, entry)
     if args.config or args.all:
-        steps.append(install_config(config, roots))
+        creating = not (config.root / CONFIG_NAME).exists()
+        if creating and not wizard:
+            lang, lang_docs = _detect_lang(config)
+        steps.append(install_config(config, roots, lang))
+        if creating and lang and lang_docs:
+            steps.append(
+                f"detected wiki language: {lang} (from {lang_docs} documents); "
+                f"change [wiki] lang in {CONFIG_NAME} if wrong"
+            )
+        config = config_module.load(config.root)  # the wiki and hooks follow what was just written
     if args.wiki or args.all:
         steps += install_wiki(config)
     if args.hooks or args.all:

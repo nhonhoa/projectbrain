@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `pbrain onboard rules --approve ID` applies low-confidence moves. A rule file still over budget after the planned changes gets an `OVER` line naming the two ways out: approve items, or raise `[rules] max_tokens`.
+- Rule-file sections that copy an existing repo document are flagged in the onboarding plan and brief (`duplicate of <path> (N% of lines)`); the new `link` action removes such a section and points the moved block at the existing file, writing no new file.
+- `pbrain init` detects the wiki language (Vietnamese for now) from the project's documents and writes `[wiki] lang` when it creates `pbrain.toml`. It also notes when the project's venv has no pbrain, with the pip command to install it there.
+
 ### Fixed
 
 - `pbrain check` and `pbrain cases` run again under the project's own Python (PBRAIN_PYTHON, else its `venv`/`.venv`/`env`) when that has pbrain installed, so a machine-wide `pbrain` no longer fails on the project's dependencies (such as Django). Set `PBRAIN_NO_REEXEC=1` to stay in the current interpreter. A case file whose code cannot be imported is now one `ERROR` line, not a traceback.

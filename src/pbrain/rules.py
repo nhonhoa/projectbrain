@@ -31,7 +31,7 @@ from .onboard import ONBOARD_DIR, RULE_FILES, _flat, _tokens
 
 MOVED_START = "<!-- pbrain:moved:start -->"
 MOVED_END = "<!-- pbrain:moved:end -->"
-MOVE_ACTIONS = ("wiki", "spec", "nested", "procedure")
+MOVE_ACTIONS = ("wiki", "spec", "nested", "procedure", "link")
 ACTIONS = ("keep", *MOVE_ACTIONS, "drop")
 # Fields a rules candidate needs besides the always-required ones, by action.
 ACTION_FIELDS = {
@@ -40,8 +40,12 @@ ACTION_FIELDS = {
     "spec": ("when", "title", "target"),
     "nested": ("when", "title", "target"),
     "procedure": ("when", "title", "target"),
+    "link": ("when", "title", "target"),
     "drop": (),
 }
+DUP_MIN_LINES = 3  # sections with fewer content lines are never flagged as duplicates
+DUP_MIN_FRACTION = 0.8
+BULLET = re.compile(r"^(?:[\s>*+\-]+|\d+[.)]\s+)")
 HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+\S")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 IMPORT = re.compile(r"(?<![\w@/.\\-])@([\w.~/\\-][^\s`'\"<>()\[\]]*)")
@@ -206,6 +210,78 @@ def budget_line(config, entry: dict) -> str:
     return f"{entry['path']} ~{entry['tokens']:,} tok (budget {limit:,}): {state}{more}"
 
 
+def _norm_line(line: str) -> str:
+    """A line for duplicate matching: bullets and spacing dropped, case folded; '' if no words."""
+    text = " ".join(BULLET.sub("", line.strip()).casefold().split())
+    return text if any(c.isalnum() for c in text) else ""
+
+
+def _content_lines(lines: list[str]) -> list[str]:
+    """Normalized non-blank lines of a section, without its own heading line."""
+    if lines and HEADING.match(lines[0]):
+        lines = lines[1:]
+    return [n for n in map(_norm_line, lines) if n]
+
+
+def _coverage(content: list[str], index: set[str]) -> float:
+    return sum(1 for n in content if n in index) / len(content) if content else 0.0
+
+
+def _mark_duplicates(config, sources: list[dict]) -> None:
+    """Set ``duplicate_of`` ({path, percent}) on sections mostly copied from a repo document."""
+    own = {s["path"] for s in sources}
+    wanted: list[tuple[dict, list[str]]] = []
+    for source in sources:
+        lines = _lines(_read_normalized(config.root / source["path"])[0])
+        for section in source["sections"]:
+            content = _content_lines(lines[section["start"] - 1 : section["end"]])
+            if len(content) >= DUP_MIN_LINES:
+                wanted.append((section, content))
+    if not wanted:
+        return
+    for item in onboard.sources(config):
+        if item["kind"] != "doc" or item["path"] in own:
+            continue
+        try:
+            index = {
+                n
+                for n in map(
+                    _norm_line, _read_normalized(config.root / item["path"])[0].split("\n")
+                )
+                if n
+            }
+        except OSError:
+            continue
+        for section, content in wanted:
+            fraction = _coverage(content, index)
+            best = section.get("duplicate_of")
+            if fraction >= DUP_MIN_FRACTION and (best is None or fraction * 100 > best["percent"]):
+                section["duplicate_of"] = {"path": item["path"], "percent": int(fraction * 100)}
+
+
+def link_problem(config, item: dict, batch: dict) -> str | None:
+    """Error text when a ``link`` target does not exist or does not cover its section."""
+    target = str(item.get("target") or "").replace("\\", "/").lstrip("/")
+    path = _project_path(config.root, target) if target else None
+    if path is None or not path.is_file():
+        return f"link target does not exist: {target or '(empty)'}"
+    if target in {s["path"] for s in batch["sources"]}:
+        return f"link target is a source file of the batch: {target}"
+    for source in batch["sources"]:
+        for section in source["sections"]:
+            if section["id"] == item["id"]:
+                lines = _lines(_read_normalized(config.root / source["path"])[0])
+                content = _content_lines(lines[section["start"] - 1 : section["end"]])
+                index = {n for n in map(_norm_line, _read_normalized(path)[0].split("\n")) if n}
+                if _coverage(content, index) < DUP_MIN_FRACTION:
+                    return (
+                        f"link target {target} does not hold at least "
+                        f"{int(DUP_MIN_FRACTION * 100)}% of the section's lines"
+                    )
+                return None
+    return None
+
+
 def rule_batches(config, files: list[dict], first: int) -> list[dict]:
     """One ``rules`` batch per over-budget rule file; ids continue from number ``first``."""
     root, limit = config.root, config.rules.max_tokens
@@ -233,6 +309,7 @@ def rule_batches(config, files: list[dict], first: int) -> list[dict]:
                     "sections": split_sections(item["path"], _lines(text)),
                 }
             )
+        _mark_duplicates(config, sources)
         result.append(
             {
                 "id": f"b{first + len(result):02d}",
@@ -256,7 +333,9 @@ def rules_sources_text(batch: dict) -> str:
         out.append(f"- {source['path']} (~{source['tokens']:,} tokens)")
         for s in source["sections"]:
             heading = s["heading"] or "(text before the first heading)"
-            out.append(f"  - `{s['id']}` lines {s['start']}-{s['end']}: {heading}")
+            dup = s.get("duplicate_of")
+            note = f" — duplicate of {dup['path']} ({dup['percent']}% of lines)" if dup else ""
+            out.append(f"  - `{s['id']}` lines {s['start']}-{s['end']}: {heading}{note}")
     return "\n".join(out)
 
 
@@ -319,10 +398,10 @@ def _project_path(root: Path, rel: str) -> Path | None:
     return path if path.is_relative_to(root.resolve()) else None
 
 
-def _plan_changes(config, approve: set[str]) -> dict:
+def _plan_changes(config, approve_drop: set[str], approve: set[str] = frozenset()) -> dict:
     """Validate everything and compute new file contents; nothing is written here."""
     root = config.root
-    result: dict = {"errors": [], "notes": [], "files": {}, "counts": {}}
+    result: dict = {"errors": [], "notes": [], "files": {}, "counts": {}, "over": []}
     errors, notes = result["errors"], result["notes"]
     current = onboard.load_plan(config)
     if not current:
@@ -350,6 +429,10 @@ def _plan_changes(config, approve: set[str]) -> dict:
         return originals[rel][0]
 
     cache: dict = {}
+    low_ids: dict[str, list[str]] = {}  # rule file -> low-confidence ids still kept
+    known_ids = {i for b in rbatches for i in section_ids(b)}
+    for sid in sorted(approve - known_ids):
+        notes.append(f"{sid}: --approve id is not a section of the plan, ignored")
     for batch in rbatches:
         cfile = root / ONBOARD_DIR / "candidates" / f"{batch['id']}.jsonl"
         if not cfile.is_file():
@@ -381,14 +464,20 @@ def _plan_changes(config, approve: set[str]) -> dict:
                 counts["kept"] += 1
                 continue
             if action == "drop":
-                if sid not in approve:
+                if sid not in approve_drop:
                     counts["unapproved_drop"] += 1
                     notes.append(f"{sid}: drop proposed ({item['reason']}); kept until approved")
                     continue
                 counts["dropped"] += 1
-            elif item["confidence"] == "low":
+            elif item["confidence"] == "low" and sid not in approve and action != "link":
+                # a `link` passed verify: the program checked that the target holds the section,
+                # so the model's doubt adds nothing
                 counts["low"] += 1
-                notes.append(f"{sid}: {action} with low confidence; kept until you decide")
+                low_ids.setdefault(rule_file, []).append(sid)
+                notes.append(
+                    f"{sid}: {action} with low confidence ({item['reason']}); "
+                    f"kept until you decide (apply it with `--approve {sid}`)"
+                )
                 continue
             else:
                 before = len(errors)
@@ -421,7 +510,27 @@ def _plan_changes(config, approve: set[str]) -> dict:
         old = original(rel)
         eol = originals[rel][1] if rel in originals else "\n"
         result["files"][rel] = (old or [], lines, eol, rel in created)
+    result["over"] = _still_over(config, result["files"], low_ids)
     return result
+
+
+def _still_over(config, files: dict, low_ids: dict[str, list[str]]) -> list[dict]:
+    """Rule files over budget once the planned changes are applied."""
+    limit = config.rules.max_tokens
+
+    def size(rel: str, now: int) -> int:
+        return _tokens(len(_join(files[rel][1]))) if rel in files else now
+
+    out = []
+    for entry in rule_files(config):
+        total = size(entry["path"], entry["own_tokens"]) + sum(
+            size(i["path"], i["tokens"]) for i in entry["imports"]
+        )
+        if total > limit:
+            out.append(
+                {"path": entry["path"], "tokens": total, "low": low_ids.get(entry["path"], [])}
+            )
+    return out
 
 
 def _place(config, item, source, section, batch, original, targets, created, errors) -> str:
@@ -442,6 +551,11 @@ def _place(config, item, source, section, batch, original, targets, created, err
     if target in {s["path"] for s in batch["sources"]}:
         errors.append(f"{sid}: target is a source file of the batch: {target}")
         return ""
+    if action == "link":  # nothing is written: the target already holds the text (verified)
+        if original(target) is None:
+            errors.append(f"{sid}: link target does not exist: {target}")
+            return ""
+        return _rel_link(root, rule_file, target)
     if action == "wiki":
         page = original(target)
         if page is None:
@@ -492,9 +606,9 @@ def _place(config, item, source, section, batch, original, targets, created, err
     return _rel_link(root, rule_file, target)
 
 
-def apply(config, write: bool = False, approve_drop=()) -> dict:
+def apply(config, write: bool = False, approve_drop=(), approve=()) -> dict:
     """Plan (and with ``write`` perform) the moves; the result lists errors, notes and diffs."""
-    result = _plan_changes(config, set(approve_drop))
+    result = _plan_changes(config, set(approve_drop), set(approve))
     result["diffs"] = []
     for rel, (before, after, _eol, is_new) in sorted(result["files"].items()):
         if before == after:
@@ -518,8 +632,8 @@ def apply(config, write: bool = False, approve_drop=()) -> dict:
     return result
 
 
-def run_command(config, write: bool, approve_drop) -> int:
-    result = apply(config, write=write, approve_drop=approve_drop)
+def run_command(config, write: bool, approve_drop, approve=()) -> int:
+    result = apply(config, write=write, approve_drop=approve_drop, approve=approve)
     for note in result["notes"]:
         print(f"NOTE     {note}")
     for line in result["errors"]:
@@ -536,8 +650,22 @@ def run_command(config, write: bool, approve_drop) -> int:
         f"{c['unapproved_drop']} drop(s) awaiting approval, {len(result['diffs'])} file(s) "
         + ("written (originals in .pbrain/onboard/backup/)" if write else "would change")
     )
+    for over in result["over"]:
+        way = (
+            f"approve low-confidence items with `--approve {' '.join(over['low'])}`, or, "
+            if over["low"]
+            else ""
+        )
+        print(
+            f"OVER     {over['path']} ~{over['tokens']:,} tok after these changes "
+            f"(budget {config.rules.max_tokens:,}): {way}if this size is accepted, "
+            "raise `[rules] max_tokens` in pbrain.toml"
+        )
     if not write and result["diffs"]:
-        print("dry run: nothing written; add --write (and --approve-drop IDs) to apply")
+        print(
+            "dry run: nothing written; add --write (and --approve ID for low-confidence items, "
+            "--approve-drop ID for drops) to apply"
+        )
     return 0
 
 

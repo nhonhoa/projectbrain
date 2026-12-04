@@ -20,6 +20,10 @@ Classify EACH section with one action:
   `GEMINI.md`, the same name as the rule file); the folder must exist.
 - `procedure`: a long, rarely used multi-step procedure. `target`: a proposed path under `docs/`
   (moved word for word).
+- `link`: the section is already in an existing repo file (a section marked "duplicate of ..."
+  in the list above is a candidate; check that the file really says the same). `target`: that
+  file. The section is removed from the rule file and the moved block points to `target`;
+  nothing is written. A program checks that the file holds the section's text.
 - `drop`: restates the code, is obsolete, or is duplicated elsewhere. Needs `reason`. Never applied
   without the user's approval.
 
@@ -32,7 +36,7 @@ Required fields by action:
 - always: `id`, `source` (the file the section is in), `action`, `quote`, `confidence`, `reason`.
 - `wiki`: also `when`, `title`, `topic`, `kind` (rule, decision, gotcha, contract, concept or
   feature), `claim`. Leave `target` out: the page writer fills it.
-- `spec`, `nested`, `procedure`: also `when`, `title`, `target`.
+- `spec`, `nested`, `procedure`, `link`: also `when`, `title`, `target`.
 - `keep`, `drop`: nothing more.
 
 Rules for the fields:
@@ -43,8 +47,9 @@ Rules for the fields:
   agent that never runs pbrain find the moved text, so make it specific.
 - `title`, `claim`, `when`: in the wiki language, with all accents; `quote` stays in the source's
   own words.
-- `confidence`: `low` when you are not sure the section is safe to move. A section marked low is
-  kept until the user decides.
+- `confidence`: exactly `high` or `low` (no other value). `low` when you are not sure the section
+  is safe to move; a section marked low is kept until the user decides. For `link`, a program
+  checks that the target holds the section, so use `high` when the section is marked "duplicate of".
 - A section of rules for the agent itself (how to behave, what never to do) is `keep` even if it
   is long. Move only what a task can do without.
 

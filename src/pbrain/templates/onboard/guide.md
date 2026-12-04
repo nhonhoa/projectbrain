@@ -65,16 +65,21 @@ A `rules` batch lists the sections of one over-budget rule file (and of its impo
 half the budget). `pbrain onboard brief <batch id>` gives the subagent's prompt (same cheap tier as
 extraction): it classifies EVERY section as `keep` (the default when unsure: safety rules,
 "never do X", build/test commands, repo conventions), `wiki`, `spec`, `nested`, `procedure` or
-`drop`, with a `when` line saying when an agent must read it. `pbrain onboard verify` checks them
+`link` (the section is already in an existing repo file; the plan marks likely ones "duplicate of
+<file>") or `drop`, with a `when` line saying when an agent must read it. `pbrain onboard verify` checks them
 (a section must not be skipped). Then:
 
 - `wiki` items: the page writers of step 5 fill each candidate's `target` with the page path they
   wrote (edit the candidates jsonl), and the page lists the rule file under `sources:` (or
   contains the candidate's `quote`).
 - Run `pbrain onboard rules`: a dry run that prints the diff of every file it would change.
-  `spec`, `nested` and `procedure` text is moved word for word; low-confidence items stay.
+  `spec`, `nested` and `procedure` text is moved word for word; `link` writes no file (the section
+  is removed and the moved block points to the existing file); low-confidence items stay.
+  Ask the user about them: `--approve <id> ...` applies the ones they accept. When a rule file is
+  still over budget after the planned changes, the dry run prints an `OVER` line: either approve
+  low-confidence ids, or, if the size is accepted, raise `[rules] max_tokens` in pbrain.toml.
 - Show the user the diff and list every `drop` with its reason. Only after they agree:
-  `pbrain onboard rules --write --approve-drop <id> ...` (originals are saved in
+  `pbrain onboard rules --write [--approve <id> ...] [--approve-drop <id> ...]` (originals are saved in
   `.pbrain/onboard/backup/`). Changed rule file since the plan: plan again.
 
 What moves out is not lost: the rule file keeps a generated "Read when relevant" block of links,

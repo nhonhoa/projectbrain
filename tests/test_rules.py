@@ -361,3 +361,140 @@ def test_brief_for_rules_batch(project, helpers, run_cli):
     code, out, _ = run_cli("--root", project, "onboard", "brief", "b01")
     assert code == 0 and "`CLAUDE.md#L3`" in out and "candidates/b01.jsonl" in out
     assert '{"id": "CLAUDE.md#L12"' in out
+
+
+def test_approve_applies_low_confidence_move_and_reports_unknown_ids(project, helpers):
+    actions = {"Export spec": {**MOVE["Export spec"], "confidence": "low"}}
+    config = _ready(project, helpers, actions=actions)
+    result = rules.apply(config)
+    assert SPEC not in "".join(d for _, d in result["diffs"]) or "docs/specs" not in str(
+        result["files"].keys()
+    )
+    assert any("--approve" in n and "kept until you decide" in n for n in result["notes"])
+    entry = rules.rule_files(config)[0]
+    sid = _by_heading(entry)["Export spec"]["id"]
+    result = rules.apply(config, write=True, approve=[sid, "CLAUDE.md#L999"])
+    assert result["errors"] == []
+    assert any("CLAUDE.md#L999" in n and "ignored" in n for n in result["notes"])
+    assert (project / "docs/specs/export.md").is_file()
+    assert SPEC not in (project / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+def test_approve_still_needs_target(project, helpers):
+    actions = {"Export spec": {**MOVE["Export spec"], "confidence": "low"}}
+    config = _ready(project, helpers, actions=actions)
+    sid = _by_heading(rules.rule_files(config)[0])["Export spec"]["id"]
+    path = project / ".pbrain/onboard/candidates/b01.jsonl"
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    for r in rows:
+        if r["id"] == sid:
+            r["target"] = "docs/elsewhere.md"
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    assert rules.apply(config, approve=[sid])["errors"]
+
+
+def test_over_budget_hint_when_still_over(project, helpers, run_cli):
+    actions = {"Export spec": {**MOVE["Export spec"], "confidence": "low"}}
+    _ready(project, helpers, actions=actions)
+    code, out, _ = run_cli("--root", project, "onboard", "rules")
+    assert code == 0
+    assert "OVER     CLAUDE.md" in out and "budget 60" in out
+    assert "--approve CLAUDE.md#L" in out and "max_tokens" in out
+    code, out, _ = run_cli("--root", project, "onboard", "rules", "--write", "--approve", "x")
+    assert "OVER" in out and "ignored" in out
+
+
+GUIDE = (
+    "## Think first\nState your assumptions before you start coding anything.\n"
+    "Ask when something is unclear instead of guessing silently.\n"
+    "Prefer the simplest change that solves the problem at hand.\n"
+)
+
+
+def _dup_project(project, helpers, doc=GUIDE):
+    helpers.write(project, "docs/guideline/karpathy.md", "# Guidelines\n\n" + doc.replace("- ", ""))
+    text = "Never delete user data.\n\n" + doc.replace("\n", "\n- ", 0)
+    return _project(project, helpers, text + "\n## Other\nSomething else entirely unique here.\n")
+
+
+def test_duplicate_of_existing_file_is_marked_in_plan_and_brief(project, helpers, run_cli):
+    config = _dup_project(project, helpers)
+    batch = next(b for b in onboard.plan(config)["batches"] if b["kind"] == "rules")
+    by = _by_heading(batch["sources"][0])
+    assert by["Think first"]["duplicate_of"] == {
+        "path": "docs/guideline/karpathy.md",
+        "percent": 100,
+    }
+    assert "duplicate_of" not in by["Other"]
+    code, out, _ = run_cli("--root", project, "onboard", "brief", batch["id"])
+    assert "duplicate of docs/guideline/karpathy.md (100% of lines)" in out
+    assert "`link`" in out
+
+
+def _rb(plan):
+    return next(b["id"] for b in plan["batches"] if b["kind"] == "rules")
+
+
+def _link(target="docs/guideline/karpathy.md"):
+    return {
+        "Think first": {
+            "action": "link",
+            "when": "Before coding",
+            "title": "Guidelines",
+            "target": target,
+        }
+    }
+
+
+def test_verify_rejects_link_with_missing_or_non_covering_target(project, helpers):
+    config = _dup_project(project, helpers)
+    plan = onboard.plan(config)
+    rb = _rb(plan)
+    _candidates(project, helpers, plan, _link("docs/nope.md"), batch=rb)
+    assert any("does not exist" in e for e in onboard.verify(config)["errors"])
+    helpers.write(project, "docs/other.md", "# Other\n\nUnrelated text that says something else.\n")
+    _candidates(project, helpers, plan, _link("docs/other.md"), batch=rb)
+    assert any("does not hold" in e for e in onboard.verify(config)["errors"])
+    _candidates(project, helpers, plan, _link(), batch=rb)
+    assert onboard.verify(config)["errors"] == []
+
+
+def test_rules_write_link_removes_section_without_creating_files(project, helpers, run_cli):
+    config = _dup_project(project, helpers)
+    plan = onboard.plan(config)
+    _candidates(project, helpers, plan, _link(), batch=_rb(plan))
+    before = sorted(p.relative_to(project).as_posix() for p in project.rglob("*.md"))
+    code, out, _ = run_cli("--root", project, "onboard", "rules", "--write")
+    assert code == 0, out
+    text = (project / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "State your assumptions" not in text and "Something else entirely" in text
+    assert "- Before coding: [Guidelines](docs/guideline/karpathy.md)" in text
+    after = sorted(
+        p.relative_to(project).as_posix() for p in project.rglob("*.md") if ".pbrain" not in p.parts
+    )
+    assert after == [b for b in before if ".pbrain" not in b]
+    assert rules.check_rule_files(load(project), [], everything=True)[0] == []
+
+
+def test_verified_link_applies_even_with_low_confidence(project, helpers, run_cli):
+    config = _dup_project(project, helpers)
+    plan = onboard.plan(config)
+    actions = _link()
+    actions["Think first"]["confidence"] = "low"
+    _candidates(project, helpers, plan, actions, batch=_rb(plan))
+    assert onboard.verify(config)["errors"] == []
+    code, out, _ = run_cli("--root", project, "onboard", "rules", "--write")
+    assert code == 0, out
+    text = (project / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "State your assumptions" not in text
+    assert "- Before coding: [Guidelines](docs/guideline/karpathy.md)" in text
+
+
+def test_keep_with_stray_confidence_is_not_an_error(project, helpers):
+    config = _dup_project(project, helpers)
+    plan = onboard.plan(config)
+    _candidates(project, helpers, plan, {"Other": {"confidence": "medium"}}, batch=_rb(plan))
+    assert onboard.verify(config)["errors"] == []
+    moving = {"Other": {**_link()["Think first"], "confidence": "medium"}}
+    _candidates(project, helpers, plan, moving, batch=_rb(plan))
+    assert any("confidence must be high or low" in e for e in onboard.verify(config)["errors"])

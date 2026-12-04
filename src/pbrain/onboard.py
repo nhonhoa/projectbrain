@@ -329,6 +329,9 @@ def _rules_error(item: dict, ids: set[str], seen: set[str]) -> str | None:
     action = item["action"]
     if action not in ACTIONS:
         return f"action must be one of {', '.join(ACTIONS)}"
+    if action == "keep" and item.get("confidence") not in CONFIDENCE:
+        # keeping is the safe default: a stray confidence value is not worth a rerun of the batch
+        item["confidence"] = "low"
     if item.get("confidence") not in CONFIDENCE:
         return "confidence must be high or low"
 
@@ -379,6 +382,10 @@ def verify_file(config, path: Path, cache: dict) -> tuple[list[dict], list[str]]
             if not isinstance(item["action"], str):
                 problem = "action must be a string"
             problem = problem or _check_quote(config, item, cache)
+            if not problem and item["action"] == "link" and batch is not None:
+                from .rules import link_problem
+
+                problem = link_problem(config, item, batch)
             if problem:
                 errors.append(f"{where}: {problem}")
                 continue
@@ -517,7 +524,7 @@ def _command(args, config) -> int:
     if args.action == "rules":
         from . import rules
 
-        return rules.run_command(config, args.write, args.approve_drop or [])
+        return rules.run_command(config, args.write, args.approve_drop or [], args.approve or [])
     report = verify(config)
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=1))
@@ -554,6 +561,13 @@ def add_parser(subparsers) -> None:
     )
     parser.add_argument("--json", action="store_true", help="Machine-readable output.")
     parser.add_argument("--write", action="store_true", help="With `rules`: apply the changes.")
+    parser.add_argument(
+        "--approve",
+        nargs="+",
+        action="extend",
+        metavar="ID",
+        help="With `rules`: ids of low-confidence items to apply like high-confidence ones.",
+    )
     parser.add_argument(
         "--approve-drop",
         nargs="+",

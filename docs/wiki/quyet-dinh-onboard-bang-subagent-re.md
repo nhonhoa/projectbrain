@@ -10,8 +10,9 @@ covers:
   - src/pbrain/onboard.py::plan
   - src/pbrain/onboard.py::verify_file
   - src/pbrain/templates/onboard/guide.md
-verified: 2026-12-03
-verified_hash: 9f66e9727877f5a7
+  - src/pbrain/doclang.py::detect_language
+verified: 2026-12-04
+verified_hash: 8e0e962dcebb30e2
 ---
 ## Ý định
 Chủ dự án yêu cầu: khi cài pbrain lần đầu vào một dự án đã có docs và code, cần có cách quét để tạo
@@ -51,6 +52,11 @@ chạy wizard. `init` không đọc tài liệu được nên chỉ lập kế h
 nguồn tài liệu: agent đã đọc chúng ở mọi phiên, và `init` cũng ghi vào chúng. Khi file quy tắc vượt
 ngân sách token, nó có batch riêng để giảm tải, theo
 [quyết định giảm tải file quy tắc](quyet-dinh-giam-tai-file-quy-tac-agent.md).
+
+Ngôn ngữ của trang (`[wiki] lang`) được `init` đoán từ tài liệu khi tạo `pbrain.toml`
+(`src/pbrain/doclang.py`, hiện chỉ nhận tiếng Việt), không tính file quy tắc. Lý do: brief để
+subagent rẻ tự đoán ngôn ngữ theo CLAUDE.md, mà file này hay mở đầu bằng hướng dẫn chung tiếng Anh
+dù tài liệu dự án viết tiếng Việt.
 
 ## Chỗ lệch
 Ước lượng token chỉ là số ký tự chia 4, đủ để chia batch nhưng không dùng để tính tiền chính xác.
