@@ -7,7 +7,7 @@ tags: [consumers, hoi-quy, registry]
 status: active
 trust: agreed
 verified: 2026-12-04
-verified_hash: c2913e3d5af313f0
+verified_hash: e6b615f60e0d634f
 covers:
   - src/pbrain/consumers.py::scan
   - src/pbrain/consumers.py::check_warnings
@@ -34,7 +34,18 @@ tay sẽ lỗi thời ngay lần ghim bản tiếp theo.
 khoá `test` trong `pbrain.toml` của dự án đó, không có thì đoán (`pytest`, `python manage.py test`)
 và ghi rõ là đoán.
 
+Tên gói hoặc đường dẫn nằm trong comment không tính là nơi dùng (đã gặp: chữ "chuẩn pbrain/hub-ui" ở
+đầu một file JS bị đếm thành dùng pbrain). File chép hoặc port từ gói ghi một dòng comment
+`ported-from: <gói> [<file gốc>] [@<phiên bản>]`; nó được liệt kê ở dòng `copy:` của bên dùng, với
+trạng thái current/behind/ahead so với bản mới nhất, và được tính vào cảnh báo của `pbrain check`.
+Dấu `ported-from:`/`copied-from:` không phân biệt hoa thường; đường dẫn gốc không bao giờ là dấu đóng
+comment (`*/`, `-->`, `#}`). Chuỗi trong dấu nháy (`accept="image/*"`, `'a // b'`) không bị coi là comment;
+`//` chỉ là comment khi đứng đầu dòng hoặc sau khoảng trắng, và CSS chỉ có comment khối `/* */`.
+Với file markup (html, jinja, vue...), chuỗi chỉ tính trong thẻ (giá trị thuộc tính) và trong nội dung
+`<script>`/`<style>`; chữ nằm giữa các thẻ không bao giờ là chuỗi, nên dấu nháy lẻ ở đó không che mất comment.
+
 ## Chỗ lệch
+- Python chỉ bỏ comment cả dòng; `#` giữa dòng được giữ vì có thể nằm trong chuỗi. Docstring vẫn được đếm.
 - Tên import lấy từ `top_level.txt`/`RECORD` của bản cài, hoặc từ cây nguồn; thư mục `tests`, `docs`,
   `examples`... có `__init__.py` bị loại, vì một gói `tests` sẽ khớp nhầm `from tests import` của mọi
   dự án (đã gặp khi chạy thật).
@@ -45,3 +56,7 @@ và ghi rõ là đoán.
 
 ## Liên quan
 - phụ thuộc: [Behavior case cần Python của dự án](gotcha-case-can-python-cua-du-an.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Bản đồ liên kết giữa các hệ thống ở mức dự án, khai tay trong repo tri thức chung](quyet-dinh-so-lien-ket-giao-dien.md) (mở rộng)
+<!-- /pbrain:refs -->
