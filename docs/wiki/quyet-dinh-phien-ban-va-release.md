@@ -39,6 +39,8 @@ tạo GitHub Release với ghi chú lấy từ mục tương ứng trong CHANGEL
 - 0.7.0 được tag bù trên commit e5c33db (commit nâng số lên 0.7.0); các commit sau đó tới bản
   release kế tiếp ra thành 0.8.0.
 - Tag cũ (trước 0.7.0) chỉ là tag git, chưa có trang GitHub Release đi kèm.
+- Tag `v0.12.0` được đẩy khi một test hỏng (formatter gộp chuỗi trong test), workflow release thất bại
+  nên không có GitHub Release; 0.12.1 là cùng tính năng. Tag không bị xoá hay đẩy lại vì repo công khai.
 - Danh sách "phá vỡ" ở trên là quy ước, chưa có kiểm tra tự động nào bắt việc đổi `STATE_VERSION`
   hay `SCHEMA_VERSION` mà quên tăng MINOR.
 

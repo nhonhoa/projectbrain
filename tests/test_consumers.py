@@ -173,9 +173,12 @@ def test_copy_marks_make_a_project_a_consumer(helpers, tmp_path):
         tmp_path / "port-app",
         "port-app",
         {
-            "web/combo.js": "/*\nported-from: UI_Kit ui_kit/static/combo.js @0.4.0\n*/\nx();\n",
-            "web/plain.css": "/* copied-from: ui-kit */\n",
-            "web/other.js": "// ported-from: another-lib @1.0\n",
+            # split with `+` so that this file carries no mark itself (`ruff format` would join
+            # adjacent literals)
+            "web/combo.js": "/*\nported"
+            + "-from: UI_Kit ui_kit/static/combo.js @0.4.0\n*/\nx();\n",
+            "web/plain.css": "/* copied" + "-from: ui-kit */\n",
+            "web/other.js": "// ported" + "-from: another-lib @1.0\n",
         },
     )
     report = consumers.collect(load(tmp_path / "kit-repo"), ["ui-kit"])["packages"][0]
@@ -248,7 +251,7 @@ def test_copy_marks_exclude_comment_closers():
     for opener, closer in (("/* copied", "*/"), ("<!-- ported", "-->"), ("{# ported", "#}")):
         text = f"{opener}{head} {closer}"
         assert [m["from"] for m in consumers.copy_marks(text)] == [""]
-    got = consumers.copy_marks("/* ported-from: ui-kit a/b.js @0.4.0 */")
+    got = consumers.copy_marks("/* ported" + "-from: ui-kit a/b.js @0.4.0 */")
     assert got == [{"package": "ui-kit", "from": "a/b.js", "version": "0.4.0"}]
 
 
