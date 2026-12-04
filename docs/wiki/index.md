@@ -7,7 +7,7 @@
 - **Nguyên tắc thiết kế** (4) - pbrain được làm gì, không được làm gì, và viết tri thức ra sao
 - **Wiki và đồ thị liên kết** (7) - front matter, index theo chủ đề, khối ref, drift
 - **Hook và tự động hoá** (4) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
-- **Behavior case** (1) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
+- **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
 - **Skill cho agent** (4) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
 
@@ -64,6 +64,10 @@
 ### Quy tắc
 
 - [Behavior case: observed mô tả, decided là yêu cầu](quy-tac-case-observed-va-decided.md) - Case observed ghi lại hành vi hiện tại; case decided viết tay theo quyết định và không bị ghi đè. `test`
+
+### Gotcha
+
+- [Behavior case cần Python của dự án, pbrain trên PATH không đủ](gotcha-case-can-python-cua-du-an.md) - Case import code dự án (vd Django) nên pbrain phải chạy bằng Python của venv dự án; lệnh pbrain trên PATH crash vì thiếu thư viện. `cases` `venv` `hook` *(inferred)*
 
 ## Trang review
 

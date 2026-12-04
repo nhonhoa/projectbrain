@@ -199,3 +199,93 @@ def test_invalid_config_fails_open_for_hooks(tmp_path, run_cli, stdin):
     stdin("{}")
     code, out, _ = run_cli("--root", tmp_path, "hook", "stop")
     assert (code, out) == (0, "")
+
+
+def _fake_venv(root):
+    python = root / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text("", encoding="utf-8")
+    return python
+
+
+@pytest.fixture
+def reexec_calls(monkeypatch):
+    """Record subprocess runs made by the re-exec; the probe for pbrain is made to succeed."""
+    from pbrain import pyenv
+
+    calls = []
+    real_run = subprocess.run
+
+    def fake_run(command, **kwargs):
+        if command[1:3] != ["-m", "pbrain"]:
+            return real_run(command, **kwargs)  # e.g. git calls made while loading the config
+        calls.append((command, kwargs))
+        return subprocess.CompletedProcess(command, 7)
+
+    monkeypatch.delenv("PBRAIN_PYTHON", raising=False)
+    monkeypatch.delenv(pyenv.GUARD_ENV, raising=False)
+    monkeypatch.delenv("PBRAIN_NO_REEXEC", raising=False)
+    monkeypatch.setattr(pyenv, "has_pbrain", lambda python: True)
+    monkeypatch.setattr(pyenv, "is_running", lambda python: False)
+    monkeypatch.setattr(pyenv.subprocess, "run", fake_run)
+    return calls
+
+
+def test_check_reruns_under_the_project_venv(tmp_path, run_cli, reexec_calls):
+    python = _fake_venv(tmp_path)
+    code, _, _ = run_cli("--root", tmp_path, "check")
+    assert code == 7
+    command, kwargs = reexec_calls[0]
+    assert command == [str(python), "-m", "pbrain", "--root", str(tmp_path), "check"]
+    assert kwargs["env"]["PBRAIN_REEXEC"] == "1"
+    assert "stdout" not in kwargs  # streams are inherited
+
+
+def test_pbrain_python_wins_over_the_venv(tmp_path, run_cli, reexec_calls, monkeypatch):
+    _fake_venv(tmp_path)
+    other = tmp_path / "other-python"
+    other.write_text("", encoding="utf-8")
+    monkeypatch.setenv("PBRAIN_PYTHON", str(other))
+    run_cli("--root", tmp_path, "cases", "check")
+    assert reexec_calls[0][0][0] == str(other)
+
+
+@pytest.mark.parametrize("guard", ["PBRAIN_REEXEC", "PBRAIN_NO_REEXEC"])
+def test_no_rerun_when_opted_out(tmp_path, run_cli, reexec_calls, monkeypatch, guard):
+    _fake_venv(tmp_path)
+    monkeypatch.setenv(guard, "1")
+    run_cli("--root", tmp_path, "check")
+    assert reexec_calls == []
+
+
+def test_no_rerun_when_already_in_that_venv(tmp_path, run_cli, reexec_calls, monkeypatch):
+    from pbrain import pyenv
+
+    _fake_venv(tmp_path)
+    monkeypatch.setattr(pyenv, "is_running", lambda python: True)
+    run_cli("--root", tmp_path, "check")
+    assert reexec_calls == []
+
+
+def test_no_rerun_for_machine_wide_commands(tmp_path, run_cli, reexec_calls):
+    _fake_venv(tmp_path)
+    run_cli("--root", tmp_path, "projects")
+    assert reexec_calls == []
+
+
+def test_no_rerun_when_the_venv_has_no_pbrain(tmp_path, run_cli, reexec_calls, monkeypatch):
+    from pbrain import pyenv
+
+    _fake_venv(tmp_path)
+    monkeypatch.setattr(pyenv, "has_pbrain", lambda python: False)
+    run_cli("--root", tmp_path, "check")
+    assert reexec_calls == []
+
+
+def test_is_running_detects_the_current_environment(tmp_path):
+    from pathlib import Path
+
+    from pbrain import pyenv
+
+    assert pyenv.is_running(Path(sys.executable))
+    assert not pyenv.is_running(_fake_venv(tmp_path))

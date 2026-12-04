@@ -30,7 +30,7 @@ from importlib import resources
 from pathlib import Path
 
 from . import config as config_module
-from . import ecosystem
+from . import ecosystem, pyenv
 from .config import CONFIG_NAME, WikiConfig
 
 RUNNER = ".claude/hooks/pbrain_run.py"
@@ -499,8 +499,8 @@ def hook_environment(root: Path) -> list[str]:
     venv = next(
         (
             root / folder / tail
-            for folder in ("venv", ".venv", "env")
-            for tail in ("Scripts/python.exe", "bin/python")
+            for folder in pyenv.VENV_FOLDERS
+            for tail in pyenv.VENV_PYTHONS
             if (root / folder / tail).is_file()
         ),
         None,

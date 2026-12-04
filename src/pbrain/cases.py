@@ -98,8 +98,25 @@ def _resolve_callable(spec):
     return target
 
 
+class CannotImport(Exception):
+    """The code under test cannot be imported by the interpreter running pbrain."""
+
+
 def load_module(spec):
-    """Import the module of a case file, after applying `env`, the django shortcut and `setup`."""
+    """Import the module of a case file, after applying `env`, the django shortcut and `setup`.
+
+    An ImportError (a dependency missing from this interpreter) becomes ``CannotImport``.
+    """
+    try:
+        return _load_module(spec)
+    except ImportError as error:
+        raise CannotImport(
+            f"cannot import the code under test ({error}): run pbrain with the project's Python "
+            "(install pbrain in its venv, or set PBRAIN_PYTHON)"
+        ) from error
+
+
+def _load_module(spec):
     python = spec.get("python") or {}
     for key, value in (python.get("env") or {}).items():
         os.environ.setdefault(str(key), str(value))
@@ -195,7 +212,11 @@ def record(config, path, refresh=False):
         for problem in problems:
             print(f"ERROR  {path.name}: {problem}")
         return 1
-    module = load_module(spec)
+    try:
+        module = load_module(spec)
+    except CannotImport as error:
+        print(f"ERROR  {path.name}: {error}")
+        return 1
     added, changed = 0, []
     for case in spec["cases"]:
         origin = case.setdefault("origin", "observed")
@@ -239,7 +260,12 @@ def check(config, paths=None, strict=False):
         errors += len(problems)
         if problems:
             continue
-        module = load_module(spec)
+        try:
+            module = load_module(spec)
+        except CannotImport as error:
+            print(f"ERROR  {path.name}: {error}")
+            errors += 1
+            continue
         for case in spec["cases"]:
             total += 1
             if "expected" not in case:
