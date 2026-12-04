@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0
+
+Added
+- `hub_embed.identity`: `EmbedIdentity(user, claims)`, `resolve_embed_identity`, `verify_sso_identity`. A
+  verifier exposes claims by setting `user.sso_claims`; `your_sso_sdk` adapter does so with the token userinfo.
+  Reason: provisioning from a token has no session, so data scope kept there was lost.
+
+Fixed
+- The adapter needs `your_sso_sdk` >= 0.7.0; with an older SDK it reported "not installed" without saying which
+  version is needed. The log now names the version, the client gets a generic "SSO is unavailable"; README
+  states the requirement.
+
+`resolve_embed_user`, `verify_sso_token` and the verifier signature are unchanged.
+
 ## 0.1.0
 
 First release: the generic part of "embed an iframe for another app, with the caller's SSO identity".

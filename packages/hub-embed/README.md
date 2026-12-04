@@ -10,8 +10,10 @@ iframe. The URL holds an opaque signed token; the payload (user id, ...) stays i
 ## Install
 
 ```
-pip install "hub-embed @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.1.0#subdirectory=packages/hub-embed"
+pip install "hub-embed @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.2.0#subdirectory=packages/hub-embed"
 ```
+
+The default verifier (`hub_embed.contrib.your_sso_sdk`) needs `your_sso_sdk` >= 0.7.0.
 
 ```python
 INSTALLED_APPS = [
@@ -142,6 +144,19 @@ Inside the iframe page, optionally include `hub_embed/embed-frame.js` and call `
 the document height (`hub-embed:resize`) and turns any `[data-hub-embed-refresh]` element into a refresh
 button (`hub-embed:refresh`). The host only accepts messages from the iframe's own window and origin.
 
+## Claims and data scope
+
+A launch from a token creates no session, so scope that a browser login stores there is not available. Use
+`resolve_embed_identity` and derive the scope from the claims, then check it and put only what the embed view
+needs into the launch payload:
+
+```python
+identity = resolve_embed_identity(request.data, request.query_params)
+scope = get_data_scope(identity.claims)   # your SDK's claim reader
+```
+
+An empty `claims` means "unknown": deny scoped access rather than allow everything.
+
 ## Custom verifier
 
 ```python
@@ -151,5 +166,8 @@ def verify(access_token, *, external_user_id=""):
     ...  # return a User or raise hub_embed.errors.SsoIdentityError(message, status_code, error_code)
 ```
 
-The result is cached 60 s per (token, external_user_id) as a user pk; the user is re-fetched and must be active.
+To expose the token claims, the verifier sets `user.sso_claims` (a dict) on the user it returns; otherwise
+`identity.claims` is `{}`. The result is cached 60 s per (token, external_user_id) as the user pk plus those
+claims (they may hold personal data such as email or name: use a private cache); the user is re-fetched and must
+be active. Test tokens (`test-sso:`) always give empty claims.
 The `your_sso_sdk` adapter lives in `hub_embed.contrib.your_sso_sdk` and is the only place that mentions the SDK.
