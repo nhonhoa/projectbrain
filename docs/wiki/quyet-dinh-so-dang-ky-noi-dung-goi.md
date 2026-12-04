@@ -7,7 +7,7 @@ tags: [consumers, hoi-quy, registry]
 status: active
 trust: agreed
 verified: 2026-12-04
-verified_hash: d1a4a873a5c6e14f
+verified_hash: c2913e3d5af313f0
 covers:
   - src/pbrain/consumers.py::scan
   - src/pbrain/consumers.py::check_warnings
