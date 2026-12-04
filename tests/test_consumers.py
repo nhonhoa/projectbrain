@@ -145,6 +145,162 @@ def test_usage_matches_imports_not_substrings(helpers, tmp_path):
     assert result["ui-kit"]["files"] == 3 and result["ui-kit"]["matches"] == 3
 
 
+def test_usage_ignores_names_in_comments(helpers, tmp_path):
+    files = {
+        "a.js": "/* built like ui_kit/search.js */\n// see ui_kit/x.js\nconst u = 'http://h//ui_kit/';\n",
+        "b.html": "<!-- {% static 'ui_kit/old.css' %} -->\n{# 'ui_kit/x' #}\n",
+        "c.py": "# import ui_kit\nx = 1  # import ui_kit stays: inline\n",
+        "d.html": "{% static 'ui_kit/kit.css' %}\n",
+    }
+    root = make_project(helpers, tmp_path / "c", "c", files)
+    got = consumers.usages(root, consumers.project_files(root), {"ui-kit": ["ui_kit"]}, {})
+    top = {t["path"]: t["count"] for t in got["ui-kit"]["top"]}
+    assert "b.html" not in top and top["d.html"] == 1
+    assert top.get("a.js") == 1  # only the URL inside the string, not the two comments
+    assert top.get("c.py") == 1  # inline `#` is kept: it may be inside a string
+
+
+def test_strip_comments_keeps_urls():
+    js = "const a = 'https://x/y'; // gone\nb(); /* gone */\n"
+    assert consumers.strip_comments(js, ".js") == "const a = 'https://x/y'; \nb(); \n"
+    assert consumers.strip_comments("# x\ny = 1\n", ".txt") == "# x\ny = 1\n"
+
+
+def test_copy_marks_make_a_project_a_consumer(helpers, tmp_path):
+    source_repo(helpers, tmp_path, version="0.5.0")
+    make_project(
+        helpers,
+        tmp_path / "port-app",
+        "port-app",
+        {
+            "web/combo.js": "/*\nported" "-from: UI_Kit ui_kit/static/combo.js @0.4.0\n*/\nx();\n",
+            "web/plain.css": "/* copied" "-from: ui-kit */\n",
+            "web/other.js": "// ported" "-from: another-lib @1.0\n",
+        },
+    )
+    report = consumers.collect(load(tmp_path / "kit-repo"), ["ui-kit"])["packages"][0]
+    user = next(c for c in report["consumers"] if c["project"] == "port-app")
+    copies = {c["path"]: c for c in user["usage"]["copies"]}
+    assert set(copies) == {"web/combo.js", "web/plain.css"}
+    assert copies["web/combo.js"]["from"] == "ui_kit/static/combo.js"
+    combo = copies["web/combo.js"]
+    assert (combo["version"], combo["status"]) == ("0.4.0", "behind")
+    assert copies["web/plain.css"]["status"] == "unknown"
+    assert copies["web/plain.css"]["from"] == ""  # the comment closer is not a source path
+    assert user["usage"]["files"] == 0  # the mark itself is not a usage
+    text = "\n".join(consumers._format_package(report))
+    assert "copy:      web/combo.js <- ui_kit/static/combo.js @0.4.0 -> behind" in text
+
+
+def test_strip_comments_keeps_comment_openers_inside_strings():
+    html = "\n".join(
+        [
+            '<input accept="image/*">',
+            "<link href=\"{% static 'ui_kit/kit.css' %}\">",
+            "<style>/* x */</style>",
+        ]
+    )
+    got = consumers.strip_comments(html, ".html")
+    assert "ui_kit/kit.css" in got and "/* x */" not in got
+    js = "const a = 'image/*'; const b = 'ui_kit/b.js'; /* gone */\n"
+    got = consumers.strip_comments(js, ".js")
+    assert "ui_kit/b.js" in got and "gone" not in got
+
+
+def test_strip_comments_css_has_no_line_comments():
+    css = ".a{background:url(//cdn.x/ui_kit/img.png)} /* gone */\n"
+    assert consumers.strip_comments(css, ".css") == css.replace("/* gone */", "")
+
+
+def test_strip_comments_line_comment_needs_boundary_and_no_string():
+    js = "\n".join(
+        [
+            "const t = `//cdn/ui_kit/x.js`;",
+            "const u = 'a // ui_kit/b';",
+            "f(//cdn/ui_kit/y.js);",
+            "x(); // gone",
+        ]
+    )
+    got = consumers.strip_comments(js, ".js")
+    assert "`//cdn/ui_kit/x.js`" in got and "'a // ui_kit/b'" in got
+    assert "f(//cdn/ui_kit/y.js)" in got and "gone" not in got
+
+
+def test_strip_comments_vue_strips_markup_and_script_comments():
+    lines = ["<template><!-- ui_kit/a --><p/></template>", "<script>", "// ui_kit/b", "x()"]
+    vue ="\n".join(lines + ["</script>"])
+    got = consumers.strip_comments(vue, ".vue")
+    assert "ui_kit" not in got and "<p/>" in got and "x()" in got
+
+
+def test_copy_marks_are_case_insensitive_in_usages(helpers, tmp_path):
+    files = {
+        "a.js": "// Ported" + "-From: ui-kit @1.0\n",
+        "b.css": "/* COPIED" + "-FROM: ui-kit */\n",
+    }
+    root = make_project(helpers, tmp_path / "ci", "ci", files)
+    got = consumers.usages(root, consumers.project_files(root), {"ui-kit": ["ui_kit"]}, {})
+    assert {c["path"] for c in got["ui-kit"]["copies"]} == {"a.js", "b.css"}
+
+
+def test_copy_marks_exclude_comment_closers():
+    head = "-from: ui-kit"
+    for opener, closer in (("/* copied", "*/"), ("<!-- ported", "-->"), ("{# ported", "#}")):
+        text = f"{opener}{head} {closer}"
+        assert [m["from"] for m in consumers.copy_marks(text)] == [""]
+    got = consumers.copy_marks("/* ported" "-from: ui-kit a/b.js @0.4.0 */")
+    assert got == [{"package": "ui-kit", "from": "a/b.js", "version": "0.4.0"}]
+
+
+def test_no_file_in_this_repo_carries_a_copy_mark():
+    root = Path(__file__).resolve().parent.parent
+    found = []
+    for rel in consumers.project_files(root):
+        path = root / rel
+        if path.suffix.lower() not in consumers.TEXT_SUFFIXES or not path.is_file():
+            continue
+        if path.stat().st_size > consumers.MAX_BYTES:
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        found += [(rel, m["package"]) for m in consumers.copy_marks(text)]
+    assert found == []
+
+
+def test_markup_text_between_tags_is_never_a_string():
+    html = "don't <!-- ui_kit/a --> it's {% static 'ui_kit/b.css' %}"
+    got = consumers.strip_comments(html, ".html")
+    assert "ui_kit/a" not in got and "ui_kit/b.css" in got
+
+
+def test_markup_attribute_values_do_not_open_comments():
+    html = (
+        """<a title="<!-- not a comment" href="{% static 'ui_kit/a.css' %}">x</a>"""
+        '<i data-x="/* nor this">y</i> <!-- gone ui_kit/c --> <b>ui_kit/d.js</b> <!-- end -->'
+    )
+    got = consumers.strip_comments(html, ".html")
+    assert "ui_kit/a.css" in got and "ui_kit/d.js" in got and "ui_kit/c" not in got
+    assert '"<!-- not a comment"' in got and '"/* nor this"' in got
+
+
+def test_markup_style_and_script_content_is_stripped_after_apostrophe_text():
+    html = (
+        "it's text <style>/* ui_kit/s.css */ .a{}</style> don't "
+        "<script>// ui_kit/j.js" + chr(10) + "f('ui_kit/k.js')</script>"
+    )
+    got = consumers.strip_comments(html, ".html")
+    assert "ui_kit/s.css" not in got and ".a{}" in got
+    assert "ui_kit/j.js" not in got and "ui_kit/k.js" in got
+    vue = "<template><p>can't</p><!-- ui_kit/t --></template><style>/* ui_kit/v */</style>"
+    assert "ui_kit" not in consumers.strip_comments(vue, ".vue")
+
+
+def test_copy_status():
+    assert consumers.copy_status("0.4.0", "0.4.0") == "current"
+    assert consumers.copy_status("0.3", "0.4.0") == "behind"
+    assert consumers.copy_status("0.5", "0.4.0") == "ahead"
+    assert consumers.copy_status("", "0.4.0") == "unknown"
+
+
 def test_usage_lists_are_capped_but_total_is_kept(helpers, tmp_path):
     files = {f"m{i:02}.py": "import ui_kit\n" for i in range(consumers.MAX_LISTED + 5)}
     root = make_project(helpers, tmp_path / "many", "many", files)

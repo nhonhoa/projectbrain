@@ -8,7 +8,9 @@ subprocess apart from ``git ls-files`` and no network:
 
 - pins: ``requirements*.txt`` (and files they ``-r`` include, one level) and ``pyproject.toml``;
 - installed: ``*.dist-info`` in the project's virtualenv;
-- usages: imports in ``.py``, static paths and quoted names in templates, scripts and styles;
+- usages: imports in ``.py``, static paths and quoted names in templates, scripts and styles,
+  comments excluded;
+- copies: files carrying a ``ported-from: <package> [<file>] [@<version>]`` comment;
 - test command: ``test = "..."`` in the project's ``pbrain.toml``, else a guess.
 
 What scanning cannot see (use over HTTP, other machines, unregistered repos) goes in the
@@ -35,6 +37,7 @@ from . import config as config_module
 from . import registry
 from .gitutil import git
 from .pyenv import VENV_FOLDERS
+from .reuse.extract import JS_COMMENT
 
 MANUAL_FILE = "consumers.toml"
 MAX_LISTED = 20  # files listed per usage summary (the total is kept)
@@ -327,6 +330,78 @@ def project_files(root: Path) -> list[str]:
     return files[:MAX_WALKED]
 
 
+# Comments do not count as usage: "built on ui_kit/" in a header is not a static path. Quoted
+# strings are matched first and kept, so `accept="image/*"` or `'a // b'` never opens a fake
+# comment. A `//` comment needs line start or whitespace before it (URLs, `url(//cdn/x)`); CSS has
+# block comments only.
+# Python keeps inline `#` (it may sit inside a string).
+_STRING = r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"""
+_TEMPLATE = r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
+_BLOCK = r"/\*.*?\*/"
+_MARKUP = r"<!--.*?-->|\{#.*?#\}|\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}"
+_FLAGS = re.S | re.M
+_SCRIPT_COMMENT = re.compile(_TEMPLATE + "|" + JS_COMMENT.pattern, _FLAGS)  # `/* */` and `//`
+_CSS_COMMENT = re.compile(_STRING + "|" + _BLOCK, _FLAGS)
+# Markup is tokenized: a comment, a tag (its quoted attribute values are kept whole, so a `<!--` or
+# `/*` inside one opens nothing), or the content of <script>/<style>, which is stripped like JS/CSS.
+# Text between tags is never a string, so a stray apostrophe there hides nothing.
+_ATTRS = r"""(?:"[^"]*"|'[^']*'|[^>"'])*"""
+_MARKUP_TOKEN = re.compile(
+    rf"(?P<comment>{_MARKUP})"
+    rf"|(?P<open><(?P<name>script|style)\b{_ATTRS}>)(?P<body>.*?)(?P<close></(?P=name)\s*>)"
+    rf"|(?P<tag></?[A-Za-z]{_ATTRS}>)",
+    re.S | re.I,
+)
+_PY_COMMENT = re.compile(r"(?m)^[ \t]*#[^\n]*")
+_COMMENT_BY_SUFFIX = {
+    **dict.fromkeys(".js .mjs .ts .scss".split(), _SCRIPT_COMMENT),
+    ".css": _CSS_COMMENT,
+}
+_MARKUP_SUFFIXES = frozenset(".html .htm .jinja .jinja2 .j2 .tpl .vue".split())
+
+
+def _strip_markup(text: str) -> str:
+    def repl(m: re.Match) -> str:
+        if m.group("comment") is not None:
+            return ""
+        if m.group("open") is None:
+            return m.group(0)
+        inner = _CSS_COMMENT if m.group("name").lower() == "style" else _SCRIPT_COMMENT
+        body = inner.sub(lambda b: b.group(1) or "", m.group("body"))
+        return m.group("open") + body + m.group("close")
+
+    return _MARKUP_TOKEN.sub(repl, text)
+
+# A file copied or ported from a shared package says so in a comment, so that the copy is listed
+# with the package's consumers and its base version can be compared with the latest. Marks are
+# case-insensitive; the optional source path is never a comment closer. Form:
+#   <ported|copied>-from: <package> <path in the package> @<version>
+_COPY_MARK = re.compile(
+    r"(?i)\b(?:ported|copied)-from:[ \t]*([A-Za-z0-9][A-Za-z0-9._-]*)"
+    r"(?:[ \t]+(?!\*/|-->|#\}|%\}|\}\})([^\s@]+))?(?:[ \t]*@[ \t]*v?(\d+(?:\.\d+)*))?"
+)
+
+
+def strip_comments(text: str, suffix: str) -> str:
+    """``text`` without its comments, for the given file suffix (unknown suffix: unchanged)."""
+    if suffix == ".py":
+        return _PY_COMMENT.sub("", text)
+    if suffix in _MARKUP_SUFFIXES:
+        return _strip_markup(text)
+    pattern = _COMMENT_BY_SUFFIX.get(suffix)
+    if pattern is None:
+        return text
+    return pattern.sub(lambda m: m.group(1) or "", text)
+
+
+def copy_marks(text: str) -> list[dict]:
+    """``ported-from``/``copied-from`` marks: ``{package, from, version}`` (``""`` if absent)."""
+    return [
+        {"package": package_name(m.group(1)), "from": m.group(2) or "", "version": m.group(3) or ""}
+        for m in _COPY_MARK.finditer(text)
+    ]
+
+
 def _usage_patterns(names: list[str]) -> tuple[re.Pattern, re.Pattern, re.Pattern]:
     group = "|".join(re.escape(n) for n in sorted(set(names), key=len, reverse=True))
     imports = re.compile(rf"\b(?:import|from)\s+(?:{group})\b")
@@ -336,13 +411,20 @@ def _usage_patterns(names: list[str]) -> tuple[re.Pattern, re.Pattern, re.Patter
 
 
 def usages(root: Path, files: list[str], wanted: dict[str, list[str]], skip: dict) -> dict:
-    """``{package: {files, matches, top}}`` in one pass over the project's text files.
+    """``{package: {files, matches, top, copies}}`` in one pass over the project's text files.
 
     ``wanted`` maps a package to its import names; ``skip`` maps a package to a directory prefix
-    (relative) whose files do not count, the package's own source.
+    (relative) whose files do not count, the package's own source. Comments are not usages; a
+    ``ported-from`` mark in one makes the file a *copy* of the package instead.
     """
     patterns = {pkg: _usage_patterns(names) for pkg, names in wanted.items() if names}
     hits: dict[str, list[tuple[str, int]]] = {pkg: [] for pkg in patterns}
+    copies: dict[str, list[dict]] = {pkg: [] for pkg in patterns}
+
+    def skipped(pkg: str, rel: str) -> bool:
+        prefix = skip.get(pkg)
+        return prefix is not None and (not prefix or rel.startswith(prefix))
+
     for rel in files:
         suffix = Path(rel).suffix.lower()
         if suffix not in TEXT_SUFFIXES or rel.rsplit("/", 1)[-1].startswith("requirements"):
@@ -354,18 +436,22 @@ def usages(root: Path, files: list[str], wanted: dict[str, list[str]], skip: dic
             text = path.read_bytes().decode("utf-8", errors="ignore")
         except OSError:
             continue
+        if "-from:" in text.lower():
+            for mark in copy_marks(text):
+                if mark["package"] in copies and not skipped(mark["package"], rel):
+                    copies[mark["package"]].append({"path": rel, **mark})
+        code = None  # the text without comments, computed once and only when a name occurs
         for pkg, (imports, quoted, static) in patterns.items():
-            prefix = skip.get(pkg)
-            if prefix is not None and (not prefix or rel.startswith(prefix)):
+            if skipped(pkg, rel) or not any(n in text for n in wanted[pkg]):
                 continue
-            if not any(n in text for n in wanted[pkg]):
-                continue
+            if code is None:
+                code = strip_comments(text, suffix)
             if suffix == ".py":
-                count = len(imports.findall(text))
-                if "INSTALLED_APPS" in text:  # a quoted name in a .py file is a Django app entry
-                    count += len(quoted.findall(text))
+                count = len(imports.findall(code))
+                if "INSTALLED_APPS" in code:  # a quoted name in a .py file is a Django app entry
+                    count += len(quoted.findall(code))
             else:
-                count = len(static.findall(text)) + len(quoted.findall(text))
+                count = len(static.findall(code)) + len(quoted.findall(code))
             if count:
                 hits[pkg].append((rel, count))
     result = {}
@@ -375,8 +461,17 @@ def usages(root: Path, files: list[str], wanted: dict[str, list[str]], skip: dic
             "files": len(items),
             "matches": sum(c for _, c in items),
             "top": [{"path": p, "count": c} for p, c in items[:MAX_LISTED]],
+            "copies": copies[pkg],
         }
     return result
+
+
+def copy_status(version: str, latest: str) -> str:
+    """``current``, ``behind``, ``ahead`` or ``unknown`` for a copy made from ``version``."""
+    have, last = _version_key(version), _version_key(latest)
+    if have is None or last is None:
+        return "unknown"
+    return "current" if have == last else "behind" if have < last else "ahead"
 
 
 # ------------------------------------------------------------------ sources, tests
@@ -585,9 +680,11 @@ def scan(wanted, projects: list[dict], sources: dict[str, dict], manual: list[di
         command, guessed = None, False
         for pkg, report in reports.items():
             mine = [p for p in pins if p["package"] == pkg]
-            use = found.get(pkg) or {"files": 0, "matches": 0, "top": []}
+            use = found.get(pkg) or {"files": 0, "matches": 0, "top": [], "copies": []}
+            for copy in use["copies"]:
+                copy["status"] = copy_status(copy["version"], report["latest"])
             own = pkg in skip
-            if not (mine or use["files"] or (pkg in inst and not own)):
+            if not (mine or use["files"] or use["copies"] or (pkg in inst and not own)):
                 continue
             if command is None:
                 command, guessed = test_command(root)
@@ -675,6 +772,10 @@ def check_warnings(config, paths: list[str]) -> list[str]:
             pin = "pinned " + user["pins"][0]["spec"] if user["pins"] else "no pin"
             inst = user["installed"]
             have = "installed " + (inst["version"] or "?") if inst else "not installed"
+            copied = user["usage"]["copies"]
+            if copied:
+                behind = sum(c["status"] == "behind" for c in copied)
+                have += f", {len(copied)} copied file(s)" + (f", {behind} behind" if behind else "")
             parts.append(f"{user['project']} ({pin}, {have})")
         text = ", ".join(parts)
         if len(users) > MAX_NAMES:
@@ -719,8 +820,12 @@ def _format_package(report: dict) -> list[str]:
         if use["files"]:
             top = ", ".join(f"{t['path']} ({t['count']})" for t in use["top"][:3])
             lines.append(f"    usage:     {use['files']} file(s): {top}")
-        else:
+        elif not use["copies"]:
             lines.append("    usage:     none found")
+        for copy in use["copies"]:
+            base = f" <- {copy['from']}" if copy["from"] else ""
+            ver = f" @{copy['version']}" if copy["version"] else " (no version)"
+            lines.append(f"    copy:      {copy['path']}{base}{ver} -> {copy['status']}")
         test = user["test"] and f"{user['test']}{' (guessed)' if user['test_guessed'] else ''}"
         lines.append(f"    test:      {test or 'unknown'}")
     for item in report["manual"]:
