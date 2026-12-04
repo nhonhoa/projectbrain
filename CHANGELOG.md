@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-04
+
+### Added
+
+- `pbrain map [SYSTEM] [--json] [--packages] [--html FILE]`: a project-level map of how systems link, read from `links.toml` in the project and in its `extends` knowledge repos (`[[system]]` with id, name, kind, group, desc, where, `hide`; `[[link]]` with from/to as a name, a list or `*`, via, kind). Package links come from the consumers scan. `--html` writes one self-contained interactive page (force layout coloured by group, search, filter by link kind, side panel with "uses" and "used by"); `pbrain serve` shows it at `/map`.
+- The session-start hook adds one line with what the current project uses and what uses it, from `links.toml` only.
+- `pbrain consumers` lists files copied or ported from a shared package: a comment `ported-from: <package> [<file>] [@<version>]` makes the file a `copy:` entry with current/behind/ahead against the latest version, also counted in the `pbrain check` warning.
+
+### Fixed
+
+- `pbrain consumers` no longer counts a package name inside a comment as a usage.
+
 ## [0.11.0] - 2026-12-04
 
 ### Added
