@@ -1,9 +1,12 @@
-import django
-from django.conf import settings
+try:
+    import django
+    from django.conf import settings
+except ImportError:  # core / FastAPI tests still run; Django tests skip themselves
+    django = None
 
 
 def pytest_configure():
-    if settings.configured:
+    if django is None or settings.configured:
         return
     settings.configure(
         DEBUG=True,

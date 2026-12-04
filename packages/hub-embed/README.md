@@ -1,19 +1,30 @@
 # hub-embed
 
-A reusable Django app for embedding one of your pages in an iframe of another app, with the SSO identity of
-the user who is looking at it.
+Embed one of your pages in an iframe of another app, with the SSO identity of the user who is looking at it.
 
 Flow: the host app's server calls your launch API with the user's SSO access token in the body, you verify
 it, check your own business permission, and answer with a launch URL. The host page puts that URL in an
-iframe. The URL holds an opaque signed token; the payload (user id, ...) stays in your cache.
+iframe. The URL holds an opaque signed token; the payload (user id, ...) stays server-side.
+
+Three layers (0.4.0):
+
+- `hub_embed.core`: framework-free (no Django, no FastAPI): launch tokens over a pluggable store, caller SSO
+  token verification without creating a user, error types, embeddable error page and frame headers.
+- `hub_embed` Django app (`hub-embed[django]`): the API of 0.1-0.3, unchanged, now built on the core.
+- `hub_embed.fastapi` (`hub-embed[fastapi]`): responses for a FastAPI provider app. See
+  [FastAPI](#fastapi-provider-app).
 
 ## Install
 
 ```
-pip install "hub-embed @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.3.0#subdirectory=packages/hub-embed"
+pip install "hub-embed[django] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.4.0#subdirectory=packages/hub-embed"
+pip install "hub-embed[fastapi] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.4.0#subdirectory=packages/hub-embed"
 ```
 
-The default verifier (`hub_embed.contrib.hiephoa_sso`) needs `hiephoa-sso` >= 0.7.0.
+Since 0.4.0 Django is an extra: a Django project must install `hub-embed[django]` (plain `hub-embed` installs
+only the core). The Django default verifier (`hub_embed.contrib.hiephoa_sso`) needs `hiephoa-sso` >= 0.7.0;
+the FastAPI path takes a `hiephoa_sso_core.UserTokenVerifier` (from `hiephoa-sso-core`, a dependency of
+`hiephoa-sso-fastapi`).
 
 ```python
 INSTALLED_APPS = [
@@ -51,7 +62,7 @@ from hub_embed.identity import SSO_TOKEN_FIELD, read_sso_token, resolve_embed_us
 from hub_embed.views import EmbedViewMixin, issue_launch_url
 
 issue_launch_token(payload: dict, *, mode: str, ttl: int | None = None) -> str
-read_launch_token(token: str, *, allowed_modes: Iterable[str]) -> dict   # raises LaunchTokenInvalid
+read_launch_token(token: str, *, allowed_modes: Iterable[str], consume=False) -> dict  # LaunchTokenInvalid
 read_sso_token(data, query_params) -> str            # 400 sso_token_in_query if in the query string
 resolve_embed_user(data, query_params, *, require_sso=True)  # User | None; 403 sso_required
 verify_caller_token(data, query_params, *, caller_client_code) -> VerifiedClaims  # no User, see below
@@ -148,6 +159,27 @@ Inside the iframe page, optionally include `hub_embed/embed-frame.js` and call `
 the document height (`hub-embed:resize`) and turns any `[data-hub-embed-refresh]` element into a refresh
 button (`hub-embed:refresh`). The host only accepts messages from the iframe's own window and origin.
 
+### postMessage protocol
+
+| Message (frame -> host) | Sent by | Host does |
+|---|---|---|
+| `{type: 'hub-embed:resize', height}` | `init()`, on every height change | sets the iframe height |
+| `{type: 'hub-embed:refresh'}` | click on `[data-hub-embed-refresh]` | `getLaunchUrl()` again, reloads |
+| `{type: 'hub-embed:navigate', path}` | `init()` on load and on `popstate` (pathname + search) | `onEvent('navigate', {path})` |
+| `{type: 'hub-embed:event', name, data}` | `HubEmbedFrame.emit(name, data)` | `onEvent(name, data)` |
+
+```js
+// frame
+HubEmbedFrame.init({parentOrigin: 'https://host.example'});   // targetOrigin; '*' when omitted
+HubEmbedFrame.emit('invoice-saved', {id: 42});
+// host
+HubEmbed.mount(iframe, {getLaunchUrl, onEvent: (name, data) => { if (name === 'navigate') { /* data.path */ } }});
+```
+
+Pass `parentOrigin` whenever a message may carry anything sensitive: without it messages go to `'*'`.
+`init({navigate: false})` turns off the navigate messages. The embeddable error pages emit `error` with
+`{status, error_code}`. Old hosts ignore the new message types; old frames never send them.
+
 ## Claims and data scope
 
 A launch from a token creates no session, so scope that a browser login stores there is not available. Use
@@ -232,3 +264,96 @@ To expose the token claims, the verifier sets `user.sso_claims` (a dict) on the 
 claims (they may hold personal data such as email or name: use a private cache); the user is re-fetched and must
 be active. Test tokens (`test-sso:`) always give empty claims.
 The `hiephoa_sso` adapter lives in `hub_embed.contrib.hiephoa_sso` and is the only place that mentions the SDK.
+
+## FastAPI provider app
+
+The core never imports a framework; `hub_embed.fastapi` only builds responses. Plug your own store (database,
+Redis) into the launch tokens: `MemoryLaunchStore` is for tests and development only.
+
+```python
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from hiephoa_sso_core import TrustedClient, UserTokenVerifier
+
+from hub_embed.core import (
+    HmacSigner, LaunchTokenInvalid, issue_launch_token, read_launch_token, read_sso_token, verify_caller_claims,
+)
+from hub_embed.errors import EmbedLaunchError
+from hub_embed.fastapi import embed_error_response, frame_headers, launch_error_json, static_dir
+
+app = FastAPI()
+app.mount("/static/hub_embed", StaticFiles(directory=static_dir()), name="hub_embed")
+
+store = MyRedisLaunchStore()                       # set(id, payload, ttl) / get(id) / delete(id)
+signer = HmacSigner(settings.SECRET_KEY, salt="hub_embed.launch")
+# One verifier per calling client, trusting ONLY that client's OIDC client id. Create once, reuse.
+verifiers = {"shop-client": UserTokenVerifier(settings.SSO_URL, [TrustedClient("<cid of shop-client>", "shop")])}
+HOST_ORIGINS = ["https://host.example"]
+
+
+@app.post("/api/embed/launch")
+async def launch(request: Request):
+    caller = authenticate_service_client(request)   # YOUR server-to-server auth -> caller client code
+    try:
+        token = read_sso_token(await request.json(), request.query_params)   # 400 if in the query string
+        verified = verify_caller_claims(token, caller_client_code=caller, verifier=verifiers[caller])
+    except EmbedLaunchError as exc:
+        return launch_error_json(exc)                # {"error", "error_code"}, status 400/401/403/503
+    user = find_local_user_by_sub(verified.sub)      # your mapping; no user is created by hub_embed
+    if user is None or not allowed(user, ...):
+        return launch_error_json(EmbedLaunchError("No access.", 403, "no_access"))
+    launch = issue_launch_token(store, signer, {"user_id": user.id}, mode="tx", ttl=120)
+    return {"launch_url": str(request.url_for("embed_launch", token=launch))}
+
+
+@app.get("/embed/launch/{token}", name="embed_launch")
+def embed_launch(token: str):
+    try:
+        payload = read_launch_token(store, signer, token, allowed_modes=["tx"], consume=True)   # single use
+    except LaunchTokenInvalid as exc:
+        return embed_error_response(exc, allowed_origins=HOST_ORIGINS)   # 404 "session expired" + refresh
+    ...  # start your embed session, then render the page with frame_headers(HOST_ORIGINS)
+    return HTMLResponse(render_page(payload), headers=frame_headers(HOST_ORIGINS))
+```
+
+Signatures (`hub_embed.core`, re-exported names in `hub_embed.fastapi` where noted):
+
+```python
+class LaunchStore(Protocol):
+    def set(self, session_id: str, payload: dict, ttl: int) -> None: ...
+    def get(self, session_id: str) -> dict | None: ...
+    def delete(self, session_id: str) -> None: ...
+class Signer(Protocol):
+    def dumps(self, obj: dict) -> str: ...
+    def loads(self, token: str) -> dict: ...      # raise on a bad token
+HmacSigner(secret_key, *, salt="hub_embed.launch", max_age=None)
+MemoryLaunchStore()                               # also hub_embed.fastapi.MemoryLaunchStore; tests/dev only
+
+issue_launch_token(store, signer, payload: dict, *, mode: str, ttl: int = 900) -> str
+read_launch_token(store, signer, token: str, *, allowed_modes, consume: bool = False) -> dict
+    # raises hub_embed.core.LaunchTokenInvalid; consume=True deletes the payload once read
+read_sso_token(body, query) -> str                # 400 sso_token_in_query
+verify_caller_claims(access_token: str, *, caller_client_code: str, verifier, caller_client_id=None,
+                     cache=<in-process 60 s cache>, allow_test_tokens: bool = False) -> VerifiedClaims
+VerifiedClaims(claims: dict, client_code: str, subject: str)   # .sub .username .azp properties
+frame_headers(allowed_origins) -> dict            # CSP frame-ancestors + Referrer-Policy: same-origin
+static_dir() -> pathlib.Path
+
+# hub_embed.fastapi
+embed_error_response(exc_or_message, status_code=None, *, error_code="", refresh=True,
+                     allowed_origins=None) -> HTMLResponse
+launch_error_json(exc: EmbedLaunchError) -> JSONResponse
+```
+
+`verify_caller_claims` checks that the token was issued to the caller's client (`azp`, checked again after the
+verifier) and that the user is granted `caller_client_code`; errors map to the same codes as the Django path
+(`sso_wrong_client`, `sso_token_denied`, `sso_token_invalid` also for an expired token, `sso_idp_unavailable`
+503, `sso_unavailable` for an unexpected verifier error: fail closed). Results are cached 60 s (never past the
+token's `exp`) keyed by sha256 of (token, caller code, client id); `cache=None` disables it. The verifier must
+trust exactly one client, or pass `caller_client_id`. Fake `test-sso:<sub>` tokens only with
+`allow_test_tokens=True`.
+
+`frame_headers` uses `Referrer-Policy: same-origin`, never `no-referrer`: with `no-referrer` the browser sends
+`Origin: null` on form POSTs and CSRF origin checks fail. The error page inlines `embed-frame.js`, so it works
+without the static mount.

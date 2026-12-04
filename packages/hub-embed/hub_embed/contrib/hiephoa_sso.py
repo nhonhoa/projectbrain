@@ -31,9 +31,9 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils.module_loading import import_string
 
+from hub_embed.core.sso import CALLER_SDK_ERROR_MAP, SDK_ERROR_MAP, TEST_TOKEN_PREFIX
 from hub_embed.errors import (
     SSO_CALLER_UNKNOWN,
-    SSO_IDP_UNAVAILABLE,
     SSO_TOKEN_DENIED,
     SSO_TOKEN_INVALID,
     SSO_UNAVAILABLE,
@@ -42,23 +42,6 @@ from hub_embed.errors import (
 )
 
 logger = logging.getLogger(__name__)
-
-TEST_TOKEN_PREFIX = "test-sso:"
-
-# SDK ``UserTokenError.code`` -> (HTTP status, hub_embed error code).
-SDK_ERROR_MAP = {
-    "token_invalid": (401, SSO_TOKEN_INVALID),
-    "token_expired": (401, SSO_TOKEN_INVALID),
-    "token_rejected": (401, SSO_TOKEN_INVALID),
-    "wrong_client": (403, SSO_TOKEN_DENIED),
-    "signed_token_required": (403, SSO_TOKEN_DENIED),
-    "subject_mismatch": (403, SSO_TOKEN_DENIED),
-    "no_client_permission": (403, SSO_TOKEN_DENIED),
-    "idp_unavailable": (503, SSO_IDP_UNAVAILABLE),
-    "not_configured": (401, SSO_UNAVAILABLE),
-}
-# Same for the caller-bound path, where a token of another client gets its own code.
-CALLER_SDK_ERROR_MAP = {**SDK_ERROR_MAP, "wrong_client": (403, SSO_WRONG_CLIENT)}
 
 
 def _test_tokens_allowed() -> bool:

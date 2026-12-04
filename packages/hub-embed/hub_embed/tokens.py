@@ -1,16 +1,20 @@
-"""Opaque launch tokens: a signed random session id; the payload lives server-side in the cache."""
+"""Opaque launch tokens: a signed random session id; the payload lives server-side in the cache.
+
+Django implementation of :mod:`hub_embed.core.tokens`: the store is the Django cache
+(``HUB_EMBED_CACHE_ALIAS``) and the signer is ``django.core.signing`` with ``HUB_EMBED_TOKEN_SALT``.
+"""
 
 from collections.abc import Iterable
-from uuid import uuid4
 
 from django.core import signing
 
 from hub_embed import conf
+from hub_embed.core import tokens as core
 
 CACHE_KEY_PREFIX = "hub_embed:session:"
 
 
-class LaunchTokenInvalid(signing.BadSignature):
+class LaunchTokenInvalid(signing.BadSignature, core.LaunchTokenInvalid):
     """The token is malformed, tampered, expired, unknown to the cache, or not valid for this mode."""
 
 
@@ -21,6 +25,29 @@ def _cache_key(session_id: str) -> str:
     :return: cache key string.
     """
     return f"{CACHE_KEY_PREFIX}{session_id}"
+
+
+class DjangoCacheLaunchStore:
+    """:class:`hub_embed.core.LaunchStore` over the configured Django cache."""
+
+    def set(self, session_id: str, payload: dict, ttl: int) -> None:
+        conf.get_cache().set(_cache_key(session_id), payload, timeout=ttl)
+
+    def get(self, session_id: str) -> dict | None:
+        return conf.get_cache().get(_cache_key(session_id))
+
+    def delete(self, session_id: str) -> None:
+        conf.get_cache().delete(_cache_key(session_id))
+
+
+class DjangoSigner:
+    """:class:`hub_embed.core.Signer` over ``django.core.signing`` with ``HUB_EMBED_TOKEN_SALT``."""
+
+    def dumps(self, obj: dict) -> str:
+        return signing.dumps(obj, salt=conf.token_salt())
+
+    def loads(self, token: str) -> dict:
+        return signing.loads(token, salt=conf.token_salt())
 
 
 def issue_launch_token(payload: dict, *, mode: str, ttl: int | None = None) -> str:
@@ -34,29 +61,21 @@ def issue_launch_token(payload: dict, *, mode: str, ttl: int | None = None) -> s
     :return: token string safe for a URL path segment.
     """
     lifetime = int(ttl) if ttl else conf.token_ttl()
-    session_id = uuid4().hex
-    conf.get_cache().set(_cache_key(session_id), {**payload, "mode": mode}, timeout=lifetime)
-    return signing.dumps({"session_id": session_id, "ttl": lifetime}, salt=conf.token_salt())
+    return core.issue_launch_token(DjangoCacheLaunchStore(), DjangoSigner(), payload, mode=mode, ttl=lifetime)
 
 
-def read_launch_token(token: str, *, allowed_modes: Iterable[str]) -> dict:
+def read_launch_token(token: str, *, allowed_modes: Iterable[str], consume: bool = False) -> dict:
     """Verify a launch token and return its server-side payload.
 
     :param token: token produced by :func:`issue_launch_token`.
     :param allowed_modes: modes this view accepts; any other mode is rejected.
+    :param consume: True = single use (the payload is deleted once read).
     :return: the payload dict (includes ``mode``).
     :raises LaunchTokenInvalid: bad signature, expired, cache session missing, or wrong mode.
     """
     try:
-        data = signing.loads(token, salt=conf.token_salt())
-    except signing.BadSignature as exc:
+        return core.read_launch_token(
+            DjangoCacheLaunchStore(), DjangoSigner(), token, allowed_modes=allowed_modes, consume=consume
+        )
+    except core.LaunchTokenInvalid as exc:
         raise LaunchTokenInvalid(str(exc)) from exc
-    session_id = data.get("session_id", "") if isinstance(data, dict) else ""
-    if not session_id:
-        raise LaunchTokenInvalid("Launch session id is invalid.")
-    payload = conf.get_cache().get(_cache_key(session_id))
-    if not payload:
-        raise LaunchTokenInvalid("Launch session expired or does not exist.")
-    if payload.get("mode") not in set(allowed_modes):
-        raise LaunchTokenInvalid("Launch token mode is not valid for this view.")
-    return payload

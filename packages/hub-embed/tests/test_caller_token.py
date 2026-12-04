@@ -1,10 +1,13 @@
 """verify_caller_token: verify-only path bound to the calling client (no User provisioning)."""
 
+import pytest
+
+pytest.importorskip("django")
+
 import sys
 import types
 from dataclasses import dataclass, field
 
-import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import override_settings
