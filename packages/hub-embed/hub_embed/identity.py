@@ -1,6 +1,7 @@
 """Resolve the SSO user behind an embed launch request through a pluggable verifier."""
 
 import hashlib
+from dataclasses import dataclass, field
 
 from django.contrib.auth import get_user_model
 from django.utils.module_loading import import_string
@@ -16,7 +17,20 @@ from hub_embed.errors import (
 
 SSO_TOKEN_FIELD = "sso_access_token"
 IDENTITY_CACHE_TTL = 60
-IDENTITY_CACHE_PREFIX = "hub_embed:sso-user:"
+IDENTITY_CACHE_PREFIX = "hub_embed:sso-identity:"
+CLAIMS_ATTR = "sso_claims"
+
+
+@dataclass(frozen=True)
+class EmbedIdentity:
+    """A verified embedding user and the SSO claims of the token that identified them.
+
+    Provisioning outside a browser login has no session, so anything the app keeps there (data scope, roles)
+    must be read from ``claims``. ``claims`` is empty when the verifier provides none.
+    """
+
+    user: object
+    claims: dict = field(default_factory=dict)
 
 
 def read_sso_token(data, query_params) -> str:
@@ -49,20 +63,29 @@ def _identity_cache_key(access_token: str, external_user_id: str) -> str:
 
 
 def verify_sso_token(access_token: str, *, external_user_id: str = ""):
+    """Like :func:`verify_sso_identity`, returning only the user."""
+    return verify_sso_identity(access_token, external_user_id=external_user_id).user
+
+
+def verify_sso_identity(access_token: str, *, external_user_id: str = "") -> EmbedIdentity:
     """Verify a token with the configured verifier, caching the result for 60 seconds.
+
+    A verifier exposes the token claims by setting ``sso_claims`` (a dict) on the user it returns.
 
     :param access_token: non-empty SSO access token.
     :param external_user_id: optional id the caller claims; passed to the verifier.
-    :return: an active user.
+    :return: identity with an active user.
     :raises EmbedLaunchError: verifier rejected the token (its status/code), or the user is inactive (403).
     """
     cache = conf.get_cache()
     user_model = get_user_model()
     key = _identity_cache_key(access_token, external_user_id)
     user = None
-    cached_pk = cache.get(key)
-    if cached_pk:
-        user = user_model._default_manager.filter(pk=cached_pk).first()
+    claims = {}
+    cached = cache.get(key)
+    if cached:
+        user = user_model._default_manager.filter(pk=cached["pk"]).first()
+        claims = cached["claims"]
     if user is None:
         verifier = import_string(conf.verifier_path())
         try:
@@ -71,20 +94,27 @@ def verify_sso_token(access_token: str, *, external_user_id: str = ""):
             raise EmbedLaunchError(str(exc), status_code=exc.status_code, error_code=exc.error_code) from exc
         if user is None:
             raise EmbedLaunchError("SSO account is not allowed.", 403, SSO_TOKEN_DENIED)
-        cache.set(key, user.pk, timeout=IDENTITY_CACHE_TTL)
+        claims = dict(getattr(user, CLAIMS_ATTR, None) or {})
+        cache.set(key, {"pk": user.pk, "claims": claims}, timeout=IDENTITY_CACHE_TTL)
         user = user_model._default_manager.get(pk=user.pk)
     if not user.is_active:
         raise EmbedLaunchError("Account is disabled.", 403, SSO_TOKEN_DENIED)
-    return user
+    return EmbedIdentity(user, claims)
 
 
 def resolve_embed_user(data, query_params, *, require_sso=True):
-    """Resolve the embedding user from the request body.
+    """Like :func:`resolve_embed_identity`, returning only the user (or ``None``)."""
+    identity = resolve_embed_identity(data, query_params, require_sso=require_sso)
+    return identity.user if identity else None
+
+
+def resolve_embed_identity(data, query_params, *, require_sso=True):
+    """Resolve the embedding user and their claims from the request body.
 
     :param data: request body (dict-like); may carry ``sso_access_token`` and ``external_user_id``.
     :param query_params: query string (dict-like) or ``None``.
     :param require_sso: when True a missing token is an error; when False it yields ``None`` (anonymous).
-    :return: an active user, or ``None`` (only when there is no token and ``require_sso`` is False).
+    :return: :class:`EmbedIdentity`, or ``None`` (only when there is no token and ``require_sso`` is False).
     :raises EmbedLaunchError: 400 token in query, 403 ``sso_required`` when required and missing, or the
         verifier's 401/403/503 error.
     """
@@ -98,4 +128,4 @@ def resolve_embed_user(data, query_params, *, require_sso=True):
             )
         return None
     external_user_id = str(data.get("external_user_id") or "").strip()
-    return verify_sso_token(access_token, external_user_id=external_user_id)
+    return verify_sso_identity(access_token, external_user_id=external_user_id)

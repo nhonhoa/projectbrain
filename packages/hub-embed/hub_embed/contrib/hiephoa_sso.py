@@ -1,4 +1,4 @@
-"""Verifier adapter for the ``hiephoa_sso`` SDK (optional; the SDK is imported lazily).
+"""Verifier adapter for the ``hiephoa_sso`` SDK >= 0.7.0 (optional; the SDK is imported lazily).
 
 Two steps, as in a normal SSO login:
 
@@ -116,7 +116,12 @@ def _verify_with_sdk(access_token: str):
     try:
         from hiephoa_sso.user_token import UserTokenError, verify_user_token
     except ImportError as exc:
-        raise SsoIdentityError("hiephoa_sso is not installed.", 401, SSO_UNAVAILABLE) from exc
+        logger.error(
+            "hiephoa_sso.user_token is unavailable (hub_embed needs hiephoa-sso >= 0.7.0): %s", exc
+        )
+        raise SsoIdentityError(
+            "SSO is unavailable in this app.", 401, SSO_UNAVAILABLE
+        ) from exc
 
     code = getattr(settings, "HUB_EMBED_SSO_CLIENT_CODE", "") or getattr(settings, "SSO_CLIENT_CODE", "")
     try:
@@ -161,7 +166,7 @@ def verify_and_provision(access_token, *, external_user_id=""):
     :param access_token: SSO access token sent by the calling app.
     :param external_user_id: unused here (the SDK already checks ``sub``); callers needing an extra match
         should wrap this verifier.
-    :return: the provisioned user.
+    :return: the provisioned user, with the token userinfo claims in ``user.sso_claims``.
     :raises SsoIdentityError: token invalid (401), denied (403), SSO unavailable (401) or IdP down (503).
     """
     user = _resolve_test_token(access_token)
@@ -171,4 +176,5 @@ def verify_and_provision(access_token, *, external_user_id=""):
     user = _provision_with_sdk(access_token, verified)
     if user is None:
         raise SsoIdentityError("This SSO account is not granted access to the app.", 403, SSO_TOKEN_DENIED)
+    user.sso_claims = dict(verified.userinfo or {})
     return user
