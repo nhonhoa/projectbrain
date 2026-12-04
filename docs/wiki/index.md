@@ -9,6 +9,7 @@
 - **Hook và tự động hoá** (4) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
 - **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
+- **Gói dùng chung** (1) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
 - **Skill cho agent** (4) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
@@ -74,6 +75,12 @@
 ### Quy tắc
 
 - [Trang review chỉ chạy cục bộ và không bao giờ push](quy-tac-trang-review-chi-cuc-bo.md) - Máy chủ review kiểm Host, Origin, token cho mọi thao tác ghi; chỉ commit thư mục wiki. `bao-mat`
+
+## Gói dùng chung
+
+### Quyết định
+
+- [Sổ đăng ký nơi dùng gói chung sinh bằng quét, phần khai tay để ngoài repo](quyet-dinh-so-dang-ky-noi-dung-goi.md) - pbrain consumers quét các dự án đã đăng ký trên máy để biết ai dùng một gói chung, bản nào và kiểm hồi quy ở đâu; chỉ phần quét không thấy mới khai tay, trong file của máy. `consumers` `hoi-quy` `registry`
 
 ## Skill cho agent
 

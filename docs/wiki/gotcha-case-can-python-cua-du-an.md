@@ -40,3 +40,7 @@ trống và dùng bản trên PATH.
 ## Liên quan
 - xem thêm: [Hook luôn fail-open](quy-tac-hook-fail-open.md)
 - xem thêm: [Behavior case: observed và decided](quy-tac-case-observed-va-decided.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Sổ đăng ký nơi dùng gói chung sinh bằng quét, phần khai tay để ngoài repo](quyet-dinh-so-dang-ky-noi-dung-goi.md) (phụ thuộc)
+<!-- /pbrain:refs -->
