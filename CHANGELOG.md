@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-04
+
+The same features as 0.12.0, whose tag was pushed with a failing test and never published as a GitHub Release: install 0.12.1.
+
+### Fixed
+
+- A test fixture of the copy marks was joined into one literal by the formatter, so the repository itself carried marks and the "no copy marks in this repo" test failed.
+
 ## [0.12.0] - 2026-12-04
 
 ### Added
