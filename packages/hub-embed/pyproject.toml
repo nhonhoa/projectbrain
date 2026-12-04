@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hub-embed"
+version = "0.1.0"
+description = "Reusable Django app: embed an iframe for another app with SSO user identity (launch tokens, SSO token verification, embeddable views, host/frame JS)."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["Django>=4.2"]
+
+[tool.setuptools.packages.find]
+include = ["hub_embed*"]
+
+[tool.setuptools.package-data]
+hub_embed = ["static/hub_embed/*", "templates/hub_embed/*"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
