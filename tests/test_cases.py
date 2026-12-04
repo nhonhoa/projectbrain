@@ -226,3 +226,21 @@ def test_record_resolves_path_under_root(project, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path.parent)
     assert cases.record(project, "cases/" + path.name) == 0
     assert json.loads(path.read_text(encoding="utf-8"))["cases"][0]["expected"] == 4
+
+
+def test_unimportable_code_is_an_error_line_not_a_crash(project, capsys):
+    (project.root / "pbtarget_missing_dependency.py").write_text(
+        "import no_such_dependency_xyz\n", encoding="utf-8"
+    )
+    path = write_spec(
+        project,
+        [{"id": "a", "fn": "double", "args": [1]}],
+        python={"module": "pbtarget_missing_dependency"},
+    )
+    errors, _, _ = cases.check(project, [str(path)])
+    out = capsys.readouterr().out
+    assert errors == 1
+    assert "ERROR  a.json: cannot import the code under test" in out
+    assert "no_such_dependency_xyz" in out
+    assert cases.record(project, str(path)) == 1
+    sys.modules.pop("pbtarget_missing_dependency", None)

@@ -10,8 +10,8 @@ covers:
   - src/pbrain/cases.py::record
   - src/pbrain/cases.py::check
   - src/pbrain/cases.py::validate
-verified: 2026-12-03
-verified_hash: bd1f2e9563fae568
+verified: 2026-12-04
+verified_hash: 432f89944cf2122c
 ---
 ## Ý định
 Case giữ hành vi tinh vi (làm tròn, chuẩn hoá chuỗi, giá trị rỗng) dưới dạng dữ liệu, để cài đặt lại
@@ -33,3 +33,7 @@ này chưa có file case nào.
 
 ## Liên quan
 - xem thêm: [Không gọi LLM khi tra cứu, chỉ dùng thư viện chuẩn](quy-tac-khong-goi-llm-khong-phu-thuoc.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Behavior case cần Python của dự án, pbrain trên PATH không đủ](gotcha-case-can-python-cua-du-an.md) (xem thêm)
+<!-- /pbrain:refs -->

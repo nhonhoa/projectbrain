@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `pbrain check` and `pbrain cases` run again under the project's own Python (PBRAIN_PYTHON, else its `venv`/`.venv`/`env`) when that has pbrain installed, so a machine-wide `pbrain` no longer fails on the project's dependencies (such as Django). Set `PBRAIN_NO_REEXEC=1` to stay in the current interpreter. A case file whose code cannot be imported is now one `ERROR` line, not a traceback.
+
 ## [0.10.0] - 2026-12-03
 
 ### Added
