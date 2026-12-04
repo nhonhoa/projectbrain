@@ -29,7 +29,7 @@ Lệnh khác (setup, serve, projects...) không chuyển. Con được đặt `P
 file case là một dòng `ERROR ... cannot import the code under test`, không còn traceback.
 
 Cách dùng: dự án có case import code thì cài pbrain vào venv và ghim bản trong file phụ thuộc (vd
-`pbrain @ git+...@v0.10.0` trong `requirements-dev.txt`); dự án không có case như vậy thì để venv
+`pbrain @ git+...@v0.11.0` trong `requirements-dev.txt`); dự án không có case như vậy thì để venv
 trống và dùng bản trên PATH.
 
 ## Chỗ lệch

@@ -7,10 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-04
+
 ### Added
 
 - `pbrain consumers [PACKAGE ...] [--json]`: which registered projects use a shared package, found by scanning (pins in requirements and pyproject, the version installed in the venv, imports and template/static references in tracked files), with drift against the latest source version and the project's test command (new optional `test` key in `pbrain.toml`). What scanning cannot see goes in the machine-local `~/.pbrain/consumers.toml`. `pbrain check` in a publishing repo warns when a package directory changed and names where to check for regressions.
-
 - `pbrain onboard rules --approve ID` applies low-confidence moves. A rule file still over budget after the planned changes gets an `OVER` line naming the two ways out: approve items, or raise `[rules] max_tokens`.
 - Rule-file sections that copy an existing repo document are flagged in the onboarding plan and brief (`duplicate of <path> (N% of lines)`); the new `link` action removes such a section and points the moved block at the existing file, writing no new file.
 - `pbrain init` detects the wiki language (Vietnamese for now) from the project's documents and writes `[wiki] lang` when it creates `pbrain.toml`. It also notes when the project's venv has no pbrain, with the pip command to install it there.
@@ -155,7 +156,8 @@ Version 0.5.0 was never tagged; its changes are included here.
 
 - Initial release: wiki lint, behavior cases, reuse index and guard, hooks, `pbrain check`, `pbrain init`, and `extends`.
 
-[Unreleased]: https://github.com/nhonhoa/projectbrain/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/nhonhoa/projectbrain/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/nhonhoa/projectbrain/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/nhonhoa/projectbrain/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/nhonhoa/projectbrain/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nhonhoa/projectbrain/compare/v0.7.0...v0.8.0
