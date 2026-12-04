@@ -7,6 +7,7 @@ DEFAULT_TOKEN_TTL = 900
 DEFAULT_TOKEN_SALT = "hub_embed.launch"
 DEFAULT_CACHE_ALIAS = "default"
 DEFAULT_VERIFIER = "hub_embed.contrib.hiephoa_sso.verify_and_provision"
+DEFAULT_CLAIMS_VERIFIER = "hub_embed.contrib.hiephoa_sso.verify_caller_claims"
 
 
 def token_ttl() -> int:
@@ -47,3 +48,11 @@ def verifier_path() -> str:
     :return: dotted path.
     """
     return str(getattr(settings, "HUB_EMBED_SSO_VERIFIER", DEFAULT_VERIFIER))
+
+
+def claims_verifier_path() -> str:
+    """Dotted path of the claims-only verifier (``HUB_EMBED_SSO_CLAIMS_VERIFIER``).
+
+    :return: dotted path of ``(access_token, *, caller_client_code) -> dict``.
+    """
+    return str(getattr(settings, "HUB_EMBED_SSO_CLAIMS_VERIFIER", DEFAULT_CLAIMS_VERIFIER))

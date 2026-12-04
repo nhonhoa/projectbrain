@@ -6,6 +6,9 @@ SSO_TOKEN_DENIED = "sso_token_denied"
 SSO_UNAVAILABLE = "sso_unavailable"
 SSO_IDP_UNAVAILABLE = "sso_idp_unavailable"
 TOKEN_IN_QUERY = "sso_token_in_query"
+# Caller-bound verification (``verify_caller_token``):
+SSO_WRONG_CLIENT = "sso_wrong_client"  # 403: token was not issued to the caller's client
+SSO_CALLER_UNKNOWN = "sso_caller_unknown"  # 403: no caller client code given, or not configured
 
 
 class EmbedLaunchError(Exception):

@@ -10,7 +10,7 @@ iframe. The URL holds an opaque signed token; the payload (user id, ...) stays i
 ## Install
 
 ```
-pip install "hub-embed @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.2.0#subdirectory=packages/hub-embed"
+pip install "hub-embed @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.3.0#subdirectory=packages/hub-embed"
 ```
 
 The default verifier (`hub_embed.contrib.hiephoa_sso`) needs `hiephoa-sso` >= 0.7.0.
@@ -33,6 +33,8 @@ INSTALLED_APPS = [
 | `HUB_EMBED_SSO_VERIFIER` | `"hub_embed.contrib.hiephoa_sso.verify_and_provision"` | Dotted path to `(access_token, *, external_user_id="") -> User`, raising `SsoIdentityError`. |
 | `HUB_EMBED_SSO_TRUSTED_CLIENTS` | `[]` | Extra trusted OIDC client ids (contrib adapter). The SDK already trusts the app's own client. |
 | `HUB_EMBED_SSO_CLIENT_CODE` | `SSO_CLIENT_CODE` | Client code the user must be granted (contrib adapter). |
+| `HUB_EMBED_SSO_CLAIMS_VERIFIER` | `"hub_embed.contrib.hiephoa_sso.verify_caller_claims"` | Dotted path to `(access_token, *, caller_client_code) -> dict` (claims with `sub`), raising `SsoIdentityError`. Used by `verify_caller_token`. |
+| `HUB_EMBED_SSO_CALLER_CLIENTS` | `{}` | Caller client code -> OIDC client id, or `{"client_id": ..., "slug": ...}` (contrib adapter, `verify_caller_token`). Unlisted callers are refused. |
 | `HUB_EMBED_SSO_TEST_TOKENS_ALLOWED` | `False` | Accept fake `test-sso:<sub>` tokens (contrib adapter). Never in production. |
 | `HUB_EMBED_SSO_TEST_USER_LOOKUP` | username == sub | Dotted path to `(sub) -> User \| None` for fake tokens. |
 
@@ -52,12 +54,14 @@ issue_launch_token(payload: dict, *, mode: str, ttl: int | None = None) -> str
 read_launch_token(token: str, *, allowed_modes: Iterable[str]) -> dict   # raises LaunchTokenInvalid
 read_sso_token(data, query_params) -> str            # 400 sso_token_in_query if in the query string
 resolve_embed_user(data, query_params, *, require_sso=True)  # User | None; 403 sso_required
+verify_caller_token(data, query_params, *, caller_client_code) -> VerifiedClaims  # no User, see below
 issue_launch_url(request, url_name, payload, *, mode, ttl=None) -> str
 ```
 
 Error codes (`hub_embed.errors`): `sso_required` (403), `sso_token_invalid` (401, refresh the token and
 retry), `sso_token_denied` (403), `sso_unavailable` (401), `sso_idp_unavailable` (503, retry later, do not log
-the user out), `sso_token_in_query` (400).
+the user out), `sso_token_in_query` (400), `sso_wrong_client` (403, token not issued to the calling client),
+`sso_caller_unknown` (403, no or unconfigured caller client code).
 
 ## Minimal example
 
@@ -156,6 +160,63 @@ scope = get_data_scope(identity.claims)   # your SDK's claim reader
 ```
 
 An empty `claims` means "unknown": deny scoped access rather than allow everything.
+
+## Verify only, for the caller's client (no user provisioning)
+
+When the end users of the embedding app (e.g. shop staff) are granted the caller's SSO client but not yours,
+`resolve_embed_identity` rejects them: it provisions a local user through your own client. Use
+`verify_caller_token` instead. It checks that the token was issued to the caller's client (`azp`), that the
+user has access to that client (`allowed_client_codes`), and returns the verified claims; no `User` is created
+or looked up.
+
+The caller client code is YOUR decision, derived from how the calling service authenticated (API key, service
+account). Never read it from the request body, query string or headers.
+
+```python
+# settings.py
+HUB_EMBED_SSO_CALLER_CLIENTS = {
+    "shop-client": "<OIDC client id of shop-client>",
+    "portal-app": {"client_id": "<OIDC client id of portal-app>", "slug": "portal-app"},
+}
+
+# api.py
+from hub_embed.errors import EmbedLaunchError
+from hub_embed.identity import verify_caller_token
+from hub_embed.views import issue_launch_url
+
+
+class ShopReportLaunchView(APIView):
+    authentication_classes = [MyServiceClientAuthentication]   # sets request.auth to the service client
+
+    def post(self, request, report_id):
+        caller_code = request.auth.sso_client_code              # your mapping: service client -> client code
+        try:
+            verified = verify_caller_token(request.data, request.query_params, caller_client_code=caller_code)
+        except EmbedLaunchError as exc:
+            return Response(exc.as_response_data(), status=exc.status_code)
+        scope = get_data_scope(verified.claims)                 # your SDK's claim reader
+        if not scope_allows_report(scope, report_id):            # your business permission
+            return Response({"error": "No access."}, status=403)
+        url = issue_launch_url(
+            request, "embed-report",
+            {"sub": verified.subject, "client_code": verified.client_code, "report_id": report_id},
+            mode="report",
+        )
+        return Response({"launch_url": url})
+```
+
+The payload has no `user_id`, so `EmbedViewMixin.embed_user` is `None`: the embed view checks
+`launch_payload` itself. With the `hiephoa_sso` adapter the SDK gets only the caller's client as trusted, so a
+token issued to another client fails with `sso_wrong_client` before any network call; a caller missing from
+`HUB_EMBED_SSO_CALLER_CLIENTS` gets `sso_caller_unknown`; a user not granted the caller's client gets
+`sso_token_denied`. Results are cached 60 s per (token, caller client code). A custom claims verifier:
+
+```python
+HUB_EMBED_SSO_CLAIMS_VERIFIER = "myapp.sso.verify_claims"
+
+def verify_claims(access_token, *, caller_client_code):
+    ...  # return the verified claims (with "sub") or raise SsoIdentityError(message, status_code, error_code)
+```
 
 ## Custom verifier
 

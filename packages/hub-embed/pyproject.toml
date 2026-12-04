@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hub-embed"
-version = "0.2.0"
+version = "0.3.0"
 description = "Reusable Django app: embed an iframe for another app with SSO user identity (launch tokens, SSO token verification, embeddable views, host/frame JS)."
 readme = "README.md"
 license = "MIT"
