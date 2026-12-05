@@ -7,6 +7,7 @@ tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
 status: active
 trust: requested
 verified: 2026-12-05
+verified_hash: 9146684de2fc1243
 covers:
   - packages/hub-ui/pyproject.toml
   - packages/hub-ui/tests/test_showcase.py
