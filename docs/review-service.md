@@ -40,7 +40,7 @@ entry and the registry.
 
 ```json
 {"version": 1, "projects": [
-  {"root": "Z:\\projects\\bank-hub", "name": "bank-hub",
+  {"root": "C:\\work\\shop-api", "name": "shop-api",
    "added": "2026-11-27T10:00:00+00:00", "last_seen": "2026-11-27T10:00:00+00:00"}
 ]}
 ```
