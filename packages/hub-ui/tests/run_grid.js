@@ -356,7 +356,7 @@ test("server mode: setFilter emits params and replaceState keeps unrelated param
     const calls = [];
     const events = [];
     const g = w.HubGrid.init("#g", {
-        mode: "server", resetParams: ["after", "partial"], fixedParams: { partial: "1" },
+        mode: "server", urlMode: "query", loading: false, resetParams: ["after", "partial"], fixedParams: { partial: "1" },
         sortParam: "sort", onChange: (st, p, gr) => calls.push([st, p.toString(), gr]),
     });
     w.document.getElementById("g").addEventListener("hubgrid:change", (e) => events.push(e.detail));
@@ -394,12 +394,12 @@ test("server mode: initial state from URL, then th data-value; defaultSort", () 
     const html = TABLE.replace('data-key="store"', 'data-key="store" data-value="CH01"');
     const w = make(html, "http://localhost/x?name=dau&amt=100&amt_op=gt&sort=-amt#frag");
     const calls = [];
-    const g = w.HubGrid.init("#g", { mode: "server", defaultSort: "-date", onChange: (s, p) => calls.push(p.toString()) });
+    const g = w.HubGrid.init("#g", { mode: "server", urlMode: "query", loading: false, defaultSort: "-date", onChange: (s, p) => calls.push(p.toString()) });
     assert.strictEqual(g.state.filters.name.value, "dau");
     assert.strictEqual(g.state.filters.store.value, "CH01");
     assert.deepStrictEqual(g.state.sort, { key: "amt", dir: "desc" });
     const w2 = make(TABLE, "http://localhost/x");
-    const g2 = w2.HubGrid.init("#g", { mode: "server", defaultSort: "-date", onChange: () => {} });
+    const g2 = w2.HubGrid.init("#g", { mode: "server", urlMode: "query", loading: false, defaultSort: "-date", onChange: () => {} });
     assert.deepStrictEqual(g2.state.sort, { key: "date", dir: "desc" });
     assert.strictEqual(g2.params().toString(), "");
     w2.document.querySelector('#g th[data-key="date"]').click();
@@ -535,6 +535,289 @@ test("thead cells are opaque (css contract for sticky headers)", () => {
     assert(/\.hub-grid-table > thead > tr > th \{[^}]*background-color: var\(--hub-grid-head-bg/.test(css));
     assert(/border-bottom-width: 0/.test(css) && /box-shadow: inset 0 -1px 0/.test(css));
 });
+// ------------------------------------------------------------------ 1.0: loading state + URL modes
+const BASE = "http://localhost/list?keep=1&after=5&q=old";
+test("defaults: server mode = hash + loading, client mode = query, no loading; attributes override", () => {
+    const w = make(TABLE);
+    const gs = w.HubGrid.init("#g", { mode: "server" });
+    assert.strictEqual(gs.opts.urlMode, "hash");
+    assert.strictEqual(gs.opts.loading, true);
+    assert.strictEqual(gs.opts.loadingTimeout, 15000);
+    assert.strictEqual(gs.opts.historyPush, false);
+    const w2 = make(TABLE);
+    const gc = w2.HubGrid.init("#g");
+    assert.strictEqual(gc.opts.urlMode, "query");
+    assert.strictEqual(gc.opts.loading, false);
+    const w3 = make(TABLE.replace('<div id="g">', '<div id="g" data-mode="server" data-url-mode="query" data-loading="false">'));
+    const g3 = w3.HubGrid.init("#g");
+    assert.strictEqual(g3.opts.urlMode, "query");
+    assert.strictEqual(g3.opts.loading, false);
+    const w4 = make(TABLE.replace('<div id="g">', '<div id="g" data-mode="server" data-url-mode="bogus" data-history-push>'));
+    assert.strictEqual(w4.HubGrid.init("#g").opts.urlMode, "hash");
+    assert.strictEqual(w4.HubGrid.get("#g").opts.historyPush, true);
+});
+test("loading: class + aria-busy on emit, ends when tbody rows are added", async () => {
+    const w = make(TABLE);
+    const g = w.HubGrid.init("#g", { mode: "server" });
+    const root = w.document.getElementById("g");
+    g.setFilter("name", "dau", { silent: true });
+    assert(!root.classList.contains("is-loading"));          // silent: nothing emitted
+    g.setFilter("name", "dau2");
+    assert(root.classList.contains("is-loading") && root.getAttribute("aria-busy") === "true");
+    assert(g.loading() === true);
+    assert.strictEqual(w.HubGrid.anyBusy(), false);           // anyBusy stays focus/popover only
+    root.querySelector("tbody").innerHTML = '<tr><td></td><td></td><td>CH01</td><td>Mới</td><td>1</td><td></td></tr>';
+    await tick(w, 5);
+    assert(!root.classList.contains("is-loading") && !root.hasAttribute("aria-busy"));
+    assert.strictEqual(g.loading(), false);
+});
+test("loading: ends when the table is replaced (rebind), manual on/off, static helper, timeout, client no-op", async () => {
+    const w = make(TABLE);
+    const g = w.HubGrid.init("#g", { mode: "server", loadingTimeout: 40 });
+    const root = w.document.getElementById("g");
+    g.setFilter("name", "a");
+    assert(root.classList.contains("is-loading"));
+    root.innerHTML = INNER;
+    await tick(w, 5);
+    assert(!root.classList.contains("is-loading"));
+    g.loading(true);
+    assert(root.classList.contains("is-loading"));
+    g.loading(false);
+    assert(!root.classList.contains("is-loading"));
+    w.HubGrid.loading(root, true);
+    assert(root.classList.contains("is-loading") && w.HubGrid.loading(g) === true);
+    w.HubGrid.loading(g, false);
+    assert(!root.classList.contains("is-loading"));
+    g.loading(true);
+    await tick(w, 80);                                         // safety timeout
+    assert(!root.classList.contains("is-loading"));
+    const wc = make(TABLE);
+    const gc = wc.HubGrid.init("#g");
+    gc.loading(true);
+    gc.setFilter("name", "dau");
+    assert(!wc.document.getElementById("g").classList.contains("is-loading"));
+    // loading:false in server mode never starts by itself
+    const w2 = make(TABLE);
+    const g2 = w2.HubGrid.init("#g", { mode: "server", loading: false, urlMode: "query" });
+    g2.setFilter("name", "x");
+    assert(!w2.document.getElementById("g").classList.contains("is-loading"));
+});
+test("hash mode: state goes into the hash, query untouched, no hash when empty", () => {
+    const w = make(TABLE, BASE);
+    const calls = [];
+    const g = w.HubGrid.init("#g", { mode: "server", fixedParams: { partial: "1" }, onChange: (s, p) => calls.push(p.toString()) });
+    g.setFilter("name", "dau");
+    assert.strictEqual(w.location.hash, "#name=dau");
+    assert.strictEqual(w.location.search, "?keep=1&after=5&q=old");
+    assert.strictEqual(calls[0], "name=dau&partial=1");        // params() keeps fixedParams, the hash does not
+    w.document.querySelector('#g th[data-key="amt"]').click();
+    assert.strictEqual(w.location.hash, "#name=dau&sort=amt");
+    g.reset();
+    assert.strictEqual(w.location.hash, "");
+    assert.strictEqual(w.location.search, "?keep=1&after=5&q=old");
+    const w2 = make(TABLE, BASE);
+    const g2 = w2.HubGrid.init("#g", { mode: "server", url: false });
+    g2.setFilter("name", "dau");
+    assert.strictEqual(w2.location.hash, "");                  // url:false disables URL sync in every mode
+});
+test("hash mode: initial state read from the hash, one initial change is emitted", async () => {
+    const w = make(TABLE, "http://localhost/list?keep=1#name=dau&amt=100&amt_op=gt&sort=-amt");
+    const calls = [];
+    const events = [];
+    w.document.getElementById("g").addEventListener("hubgrid:change", (e) => events.push(e.detail));
+    const g = w.HubGrid.init("#g", {
+        mode: "server", onChange: (st, p, gr, info) => calls.push([p.toString(), info.initial]),
+    });
+    assert.strictEqual(g.state.filters.name.value, "dau");
+    assert.strictEqual(g.state.filters.amt.value, "100");
+    assert.deepStrictEqual(g.state.sort, { key: "amt", dir: "desc" });
+    assert.strictEqual(calls.length, 0);                       // emitted after init returns
+    await tick(w, 5);
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0][1], true);
+    assert(calls[0][0].includes("name=dau") && calls[0][0].includes("amt=100") && calls[0][0].includes("sort=-amt"));
+    assert.strictEqual(events.length, 1);
+    assert.strictEqual(events[0].initial, true);
+    assert(w.document.getElementById("g").classList.contains("is-loading"));   // app is expected to fetch
+    g.setFilter("name", "zz");
+    assert.strictEqual(events[1].initial, false);
+});
+test("hash mode: empty state emits nothing; unrelated hash counts as empty", async () => {
+    const w = make(TABLE, "http://localhost/list?keep=1#tab-a");
+    const calls = [];
+    w.HubGrid.init("#g", { mode: "server", onChange: (s, p) => calls.push(p.toString()) });
+    await tick(w, 5);
+    assert.strictEqual(calls.length, 0);
+    assert.strictEqual(w.location.hash, "#tab-a");
+});
+test("hash mode: old query links fall back, are moved into the hash and emit initially", async () => {
+    const w = make(TABLE, "http://localhost/list?keep=1&name=dau&sort=-amt&after=3");
+    const calls = [];
+    const g = w.HubGrid.init("#g", { mode: "server", resetParams: ["after"], onChange: (s, p, gr, info) => calls.push([p.toString(), info.initial]) });
+    assert.strictEqual(g.state.filters.name.value, "dau");
+    assert.deepStrictEqual(g.state.sort, { key: "amt", dir: "desc" });
+    assert.strictEqual(w.location.search, "?keep=1&after=3");  // managed params left the query, others stay
+    assert.strictEqual(w.location.hash, "#name=dau&sort=-amt");
+    await tick(w, 5);
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0][1], true);
+});
+test("hash mode + historyPush: pushes entries, back/hashchange re-reads state and emits", async () => {
+    const w = make(TABLE, BASE);
+    const calls = [];
+    const g = w.HubGrid.init("#g", { mode: "server", historyPush: true, loading: false, onChange: (s, p) => calls.push(p.toString()) });
+    const len = w.history.length;
+    g.setFilter("name", "dau");
+    assert.strictEqual(w.history.length, len + 1);
+    assert.strictEqual(w.location.hash, "#name=dau");
+    w.location.hash = "name=zz&sort=-amt";                     // like the back button: hashchange fires
+    await tick(w, 20);
+    assert.strictEqual(g.state.filters.name.value, "zz");
+    assert.deepStrictEqual(g.state.sort, { key: "amt", dir: "desc" });
+    assert.strictEqual(w.document.getElementById(ctlId(g, "name")).value, "zz");
+    assert.strictEqual(calls[calls.length - 1], "name=zz&sort=-amt");
+    let writes = 0;
+    ["pushState", "replaceState"].forEach((k) => { const o = w.history[k].bind(w.history); w.history[k] = (...a) => { writes++; return o(...a); }; });
+    w.location.hash = "";
+    await tick(w, 20);
+    assert.deepStrictEqual(g.state, { filters: {}, sort: null });
+    assert.strictEqual(writes, 0);                             // re-reading never writes the URL again
+    g.destroy();
+    w.location.hash = "name=late";
+    await tick(w, 20);
+    assert.strictEqual(calls[calls.length - 1], "");           // destroyed: listener removed
+});
+test("reload mode: navigates to the URL with the new query, keeps loading until unload", () => {
+    const w = make(TABLE, BASE + "#frag");
+    const seen = [];
+    w.HubGrid._navigate = (u) => seen.push(String(u));
+    const g = w.HubGrid.init("#g", { mode: "server", urlMode: "reload", resetParams: ["after"] });
+    g.setFilter("name", "dau");
+    assert.deepStrictEqual(seen, ["http://localhost/list?keep=1&q=old&name=dau#frag"]);
+    assert.strictEqual(w.location.search, "?keep=1&after=5&q=old");   // no replaceState: the page reloads instead
+    assert(w.document.getElementById("g").classList.contains("is-loading"));
+    const w2 = make(TABLE, BASE);
+    const s2 = [];
+    w2.HubGrid._navigate = (u) => s2.push(u);
+    const g2 = w2.HubGrid.init("#g", { mode: "server", urlMode: "reload", url: false });
+    g2.setFilter("name", "dau");
+    assert.strictEqual(s2.length, 0);
+    // initial state of a reload-mode grid comes from the query string, no initial emit
+    const w3 = make(TABLE, "http://localhost/x?name=dau");
+    const c3 = [];
+    const g3 = w3.HubGrid.init("#g", { mode: "server", urlMode: "reload", onChange: () => c3.push(1) });
+    assert.strictEqual(g3.state.filters.name.value, "dau");
+    assert.strictEqual(c3.length, 0);
+});
+test("query mode (0.5 behaviour) still replaces the query string and never touches the hash", () => {
+    const w = make(TABLE, BASE + "#keep");
+    const g = w.HubGrid.init("#g", { mode: "server", urlMode: "query", loading: false });
+    g.setFilter("name", "dau");
+    assert.strictEqual(w.location.search, "?keep=1&after=5&q=old&name=dau");
+    assert.strictEqual(w.location.hash, "#keep");
+    assert(!w.document.getElementById("g").classList.contains("is-loading"));
+});
+// ------------------------------------------------------------------ 1.0: reset-all-filters button
+test("reset button sits in the rownum filter cell, is dim at default and highlighted when state differs", () => {
+    const w = make(TABLE);
+    const g = w.HubGrid.init("#g");
+    const btn = w.document.querySelector("tr.hub-grid-filter-row th:first-child .hub-grid-reset");
+    assert(btn, "in the rownum cell");
+    assert(btn.querySelector("svg") && btn.textContent === "");     // icon only
+    assert.strictEqual(btn.title, "Chưa có bộ lọc nào");             // nothing to reset
+    assert.strictEqual(btn.getAttribute("aria-label"), "Chưa có bộ lọc nào");
+    assert.strictEqual(btn.disabled, true);
+    assert(!btn.classList.contains("is-active"));
+    g.setFilter("name", "dau");
+    assert.strictEqual(btn.disabled, false);
+    assert(btn.classList.contains("is-active"));
+    assert.strictEqual(btn.title, "Xóa tất cả bộ lọc");
+    assert.strictEqual(btn.getAttribute("aria-label"), "Xóa tất cả bộ lọc");
+    g.clear("name");
+    assert.strictEqual(btn.disabled, true);
+    w.document.querySelector('#g th[data-key="name"]').click();     // a sort alone also counts
+    assert.strictEqual(btn.disabled, false);
+    // survives a rebind
+    w.document.getElementById("g").innerHTML = INNER;
+    return tick(w, 5).then(() => {
+        const b2 = w.document.querySelectorAll("tr.hub-grid-filter-row .hub-grid-reset");
+        assert.strictEqual(b2.length, 1);
+        assert(b2[0].closest("th") === w.document.querySelector("tr.hub-grid-filter-row th:first-child"));
+    });
+});
+test("reset button click resets filters and sort, keeps fixedParams, emits exactly once", () => {
+    const w = make(TABLE, BASE);
+    const calls = [];
+    const g = w.HubGrid.init("#g", { mode: "server", urlMode: "query", loading: false, defaultSort: "-date",
+        fixedParams: { partial: "1" }, onChange: (s, p) => calls.push(p.toString()) });
+    g.setFilter("name", "dau");
+    g.setFilter("store", "CH01");
+    w.document.querySelector('#g th[data-key="amt"]').click();
+    calls.length = 0;
+    const btn = w.document.querySelector(".hub-grid-reset");
+    assert.strictEqual(btn.disabled, false);
+    btn.click();
+    assert.deepStrictEqual(calls, ["partial=1"]);
+    assert.deepStrictEqual(g.state, { filters: {}, sort: { key: "date", dir: "desc" } });
+    assert.strictEqual(btn.disabled, true);
+    assert.strictEqual(w.document.getElementById(ctlId(g, "name")).value, "");
+    btn.click();                                                   // disabled: nothing more
+    assert.strictEqual(calls.length, 1);
+});
+test("reset restores th data-value defaults; the button is dim while the state equals them", () => {
+    const html = TABLE.replace('data-key="store"', 'data-key="store" data-value="CH01"');
+    const w = make(html);
+    const g = w.HubGrid.init("#g");
+    const btn = w.document.querySelector(".hub-grid-reset");
+    assert.strictEqual(g.state.filters.store.value, "CH01");
+    assert.strictEqual(btn.disabled, true);
+    g.setFilter("store", "CH02");
+    assert.strictEqual(btn.disabled, false);
+    btn.click();
+    assert.strictEqual(g.state.filters.store.value, "CH01");
+    assert.strictEqual(btn.disabled, true);
+    g.clear("store");                                              // cleared by the user: differs from the default
+    assert.strictEqual(btn.disabled, false);
+});
+test("reset button fallback: first filter cell without a control, else the toolbar", () => {
+    const noRownum = INNER.replace('<th data-rownum>#</th>', '<th><input type="checkbox"></th>');
+    const w = make(`<div id="g">${noRownum}</div>`);
+    w.HubGrid.init("#g");
+    assert(w.document.querySelector("tr.hub-grid-filter-row th:first-child .hub-grid-reset"));
+    const allFilter = `<div id="g"><table><thead><tr><th data-key="a" data-filter="text">A</th><th data-key="b" data-filter="select" data-options='["x"]'>B</th></tr></thead><tbody><tr><td>1</td><td>x</td></tr></tbody></table></div>`;
+    const w2 = make(allFilter);
+    w2.HubGrid.init("#g");
+    assert.strictEqual(w2.document.querySelectorAll(".hub-grid-reset").length, 1);
+    assert(w2.document.querySelector(".hub-grid-toolbar .hub-grid-tools .hub-grid-reset"));
+    assert.strictEqual(w2.document.querySelector("tr.hub-grid-filter-row .hub-grid-reset"), null);
+});
+test("resetButton:false and data-reset-button=false hide it", () => {
+    const w = make(TABLE);
+    w.HubGrid.init("#g", { resetButton: false });
+    assert.strictEqual(w.document.querySelector(".hub-grid-reset"), null);
+    const w2 = make(TABLE.replace('<div id="g">', '<div id="g" data-reset-button="false">'));
+    w2.HubGrid.init("#g");
+    assert.strictEqual(w2.document.querySelector(".hub-grid-reset"), null);
+    assert.strictEqual(w2.document.querySelector(".hub-grid-panel-reset"), null);
+});
+test("compact panel has the same icon-only reset button at the top", () => {
+    const w = make(TABLE);
+    w.matchMedia = () => ({ matches: true, addEventListener() {} });
+    const g = w.HubGrid.init("#g");
+    const panel = w.document.querySelector("#g .hub-grid-panel");
+    const btn = panel.firstElementChild;
+    assert(btn.classList.contains("hub-grid-reset") && btn.classList.contains("hub-grid-panel-reset"));
+    assert(btn.textContent === "" && btn.querySelector("svg"));
+    assert.strictEqual(btn.disabled, true);
+    assert.strictEqual(btn.title, "Chưa có bộ lọc nào");
+    g.setFilter("name", "dau");
+    assert.strictEqual(btn.disabled, false);
+    assert.strictEqual(btn.title, "Xóa tất cả bộ lọc");
+    assert.strictEqual(btn.getAttribute("aria-label"), "Xóa tất cả bộ lọc");
+    btn.click();
+    assert.deepStrictEqual(g.state, { filters: {}, sort: null });
+    assert.strictEqual(w.document.querySelector(".hub-grid-toolbar .hub-grid-reset"), null);
+});
 test("uses HubFmt.stripVN when present", () => {
     const w = make();
     w.HubFmt = { stripVN: (s) => "X" + String(s).toLowerCase(), escapeHtml: (s) => s };
@@ -554,5 +837,5 @@ test("works with require() and no window", () => {
         try { await fn(); results.push({ name, ok: true }); }
         catch (e) { results.push({ name, ok: false, err: String((e && e.stack) || e) }); }
     }
-    process.stdout.write(JSON.stringify(results));
+    process.stdout.write(JSON.stringify(results), () => process.exit(0));   // jsdom timers (loading timeout) must not keep node alive
 })();

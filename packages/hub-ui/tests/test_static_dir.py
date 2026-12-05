@@ -19,4 +19,4 @@ print(hub_ui.__version__)
 def test_static_dir_without_django():
     proc = subprocess.run([sys.executable, "-c", SCRIPT], capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == "0.5.0"
+    assert proc.stdout.strip() == "1.0.0"

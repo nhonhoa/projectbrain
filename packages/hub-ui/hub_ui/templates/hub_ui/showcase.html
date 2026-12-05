@@ -317,7 +317,17 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
             </div>
         </div>
         <div class="small text-muted mt-3 mb-1">Chế độ server (bộ lọc chỉ sinh tham số; ứng dụng tự tải lại bảng):</div>
-        <div id="sc-grid-server" data-hub-grid data-mode="server" data-url="false" data-default-sort="-time">
+        <div class="d-flex gap-3 align-items-center mb-1 small">
+            <label>urlMode
+                <select id="sc-gs-urlmode" class="form-select form-select-sm d-inline-block w-auto">
+                    <option value="hash" selected>hash (mặc định)</option>
+                    <option value="query">query</option>
+                    <option value="reload">reload</option>
+                </select></label>
+            <label class="form-check-label"><input type="checkbox" class="form-check-input" id="sc-gs-loading" checked> loading</label>
+            <span class="text-muted">Mỗi lần đổi bộ lọc, trang giả lập tải 700 ms rồi thay tbody.</span>
+        </div>
+        <div id="sc-grid-server" data-hub-grid data-mode="server" data-default-sort="-time">
             <table class="table table-sm table-bordered mb-1">
                 <thead><tr>
                     <th data-key="time" data-filter="daterange" data-param-from="from" data-param-to="to" data-sort>Ngày</th>
@@ -327,6 +337,7 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
                 <tbody><tr class="hub-empty-row"><td colspan="3" class="text-muted">Bảng này do ứng dụng nạp lại sau mỗi lần đổi bộ lọc.</td></tr></tbody>
             </table>
             <div class="sc-demo-out" id="sc-grid-server-out">params: (chưa lọc)</div>
+            <div class="sc-demo-out" id="sc-grid-server-url"></div>
         </div>
     </section>
 
@@ -436,9 +447,29 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
 
     // --- HubGrid / HubDateRange
     HubGrid.init($("sc-grid-client"));
-    HubGrid.init($("sc-grid-server"), {
-        onChange: (state, params) => { $("sc-grid-server-out").textContent = "params: " + (params.toString() || "(chưa lọc)"); },
-    });
+    const gsRoot = $("sc-grid-server");
+    const gsShowUrl = () => { $("sc-grid-server-url").textContent = "URL: " + location.pathname + location.search + location.hash; };
+    function gsFakeFetch(params, initial) {
+        $("sc-grid-server-out").textContent = "params: " + (params.toString() || "(chưa lọc)") + (initial ? " (tải lần đầu)" : "");
+        gsShowUrl();
+        setTimeout(() => {   // the app replaces the rows; the grid leaves its loading state by itself
+            const n = 3;
+            gsRoot.querySelector("tbody").innerHTML = Array.from({ length: n }, (_, i) =>
+                "<tr><td>0" + (i + 1) + "/12/2026</td><td>Dòng " + (i + 1) + " (" + (params.get("q") || "tất cả") + ")</td><td>Loại A</td></tr>").join("");
+        }, 700);
+    }
+    function gsInit() {
+        const old = HubGrid.get(gsRoot);
+        if (old) old.destroy();
+        HubGrid.init(gsRoot, {
+            urlMode: $("sc-gs-urlmode").value, loading: $("sc-gs-loading").checked,
+            onChange: (state, params, grid, info) => gsFakeFetch(params, info && info.initial),
+        });
+        gsShowUrl();
+    }
+    $("sc-gs-urlmode").addEventListener("change", gsInit);
+    $("sc-gs-loading").addEventListener("change", gsInit);
+    gsInit();
     const drState = {};
     [["sc-dr-date", "date"], ["sc-dr-range", "daterange"], ["sc-dr-dt", "datetimerange"]].forEach(([id, mode]) => {
         const inp = $(id);

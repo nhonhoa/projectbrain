@@ -1,5 +1,5 @@
 /* ==========================================================================
-   HubGrid / HubDateRange (hub-ui 0.5.0) - stylesheet for hub-grid.js.
+   HubGrid / HubDateRange (hub-ui 1.0.0) - stylesheet for hub-grid.js.
    Only .hub-grid*, .hub-dr*, .hub-pop* classes. Colours come from --hub-* variables WITH fallbacks,
    so it works on a plain Bootstrap 5 / Tabler page without hub-ui-base.css.
    ========================================================================== */
@@ -100,3 +100,31 @@
     .hub-dr-cals { flex-direction: column; gap: .6rem; }
     .hub-dr-cal { width: 100%; }
 }
+
+/* ---- loading state (server mode; root gets .is-loading + aria-busy) ----- */
+/* A thin indeterminate bar along the bottom edge of the filter row (header row when the filter row is
+   hidden in compact mode); drawn inside the cells, so nothing shifts and a sticky thead carries it along.
+   The gradient is `fixed` to the viewport, so the cells show ONE continuous bar sweeping across. */
+.hub-grid.is-loading .hub-grid-table > thead > tr.hub-grid-filter-row > th,
+.hub-grid.is-loading.hub-grid-compact .hub-grid-table > thead > tr:not(.hub-grid-filter-row) > th { position: relative; }
+.hub-grid.is-loading .hub-grid-table > thead > tr.hub-grid-filter-row > th::after,
+.hub-grid.is-loading.hub-grid-compact .hub-grid-table > thead > tr:not(.hub-grid-filter-row) > th::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--hub-primary, #0d6efd) 50%, transparent) no-repeat;
+    background-size: 40vw 100%; background-attachment: fixed;
+    animation: hub-grid-bar 1.1s linear infinite;
+}
+.hub-grid.is-loading.hub-grid-compact .hub-grid-table > thead > tr.hub-grid-filter-row > th::after { content: none; }
+.hub-grid.is-loading .hub-grid-table > tbody { opacity: .5; pointer-events: none; }
+.hub-grid-table > tbody { transition: opacity .15s; }
+@keyframes hub-grid-bar { from { background-position: -40vw 0; } to { background-position: 100vw 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .hub-grid.is-loading .hub-grid-table > thead > tr > th::after { animation: none; background: var(--hub-primary, #0d6efd); opacity: .5; }
+}
+
+/* ---- reset-all-filters button -------------------------------------------- */
+.hub-grid-reset { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--hub-muted, #6c757d); }
+.hub-grid-reset:disabled { opacity: .35; cursor: default; }
+.hub-grid-reset.is-active { color: var(--hub-primary, #0d6efd); background: var(--hub-primary-soft, #e7f1ff); }
+.hub-grid-reset.is-active:hover { background: rgba(13, 110, 253, .18); }
+.hub-grid-panel-reset { align-self: flex-start; width: 32px; height: 32px; border: 1px solid var(--hub-line, #dee2e6); background: var(--hub-surface, #fff); }

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   HubGrid + HubDateRange (hub-ui 0.5.0) - standalone, does NOT need hub-ui.js.
+   HubGrid + HubDateRange (hub-ui 1.0.0) - standalone, does NOT need hub-ui.js.
    Uses window.HubFmt (stripVN / escapeHtml) when present, else an identical internal fallback.
 
    HubGrid: declarative column filters / sort / column chooser on top of an existing <table>.
@@ -78,6 +78,7 @@
         sortNone: svg('<path d="M8 2.5l3.2 4.2H4.8z"/><path d="M8 13.5l-3.2-4.2h6.4z"/>', 12),
         sortAsc: svg('<path d="M8 2.5l4 4.6H9v6.4H7V7.1H4z"/>', 12),
         sortDesc: svg('<path d="M8 13.5l-4-4.6h3V2.5h2v6.4h3z"/>', 12),
+        funnelX: svg('<path d="M1.5 2.5h12L9.2 8v4.4L6.4 13.8V8z"/><path d="M10.4 9.4l4 4m0-4l-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>', 14),
         funnel: svg('<path d="M1.5 2.5h13L9.6 8.3v4.6L6.4 14.3V8.3z"/>', 12),
         gear: svg('<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" '
             + 'stroke-dasharray="2.355 2.355"/><circle cx="8" cy="8" r="4.3" fill="none" stroke="currentColor" '
@@ -550,6 +551,13 @@
         return { filters, sort };
     }
 
+    /** Does a query string carry a non-empty grid state (an active filter, or an explicit sort)? */
+    function stateNonEmpty(columns, sp, opts) {
+        const st = fromParams(columns, sp, opts);
+        const sv = sp.get((opts && opts.sortParam) || "sort");
+        return Object.keys(st.filters).length > 0 || (sv != null && sv !== "");
+    }
+
     // ------------------------------------------------------------------ Grid instance
     let GID = 0;
     const INSTANCES = new Set();
@@ -571,6 +579,15 @@
             defaultSort: pick(o.defaultSort, d.defaultSort, ""),
             compactBelow: Number(pick(o.compactBelow, d.compactBelow, 768)) || 768,
             resetParams: o.resetParams || [], fixedParams: fixed, onChange: o.onChange,
+            loading: o.loading !== undefined ? !!o.loading
+                : (d.loading !== undefined ? !/^(false|0|no)$/i.test(d.loading) : mode === "server"),
+            loadingTimeout: Number(pick(o.loadingTimeout, d.loadingTimeout, 15000)),
+            urlMode: ["query", "hash", "reload"].indexOf(pick(o.urlMode, d.urlMode, "")) >= 0
+                ? pick(o.urlMode, d.urlMode, "") : (mode === "server" ? "hash" : "query"),
+            resetButton: o.resetButton !== undefined ? !!o.resetButton
+                : (d.resetButton !== undefined ? !/^(false|0|no)$/i.test(d.resetButton) : true),
+            historyPush: o.historyPush !== undefined ? !!o.historyPush
+                : (d.historyPush !== undefined ? !/^(false|0|no)$/i.test(d.historyPush) : false),
         };
     }
     const mk = (tag, cls, html) => {
@@ -592,6 +609,10 @@
             this._ctl = {};
             this._hidden = new Set();
             this._seen = new Set();
+            this._defaults = {};
+            this._loading = false;
+            this._loadTimer = 0;
+            this._initFrom = "";
             this._hasStored = false;
             this._depth = 0;
             this._alive = true;
@@ -621,11 +642,23 @@
             this._setupToolbar();
             this._initCompact();
             this._lastQS = this.params().toString();
+            if (this._initFrom === "query") this._writeHash(this._hashParams(), true, true);   // move old query links into the hash
+            if (this.opts.urlMode === "hash" && this.opts.historyPush && this.opts.url) {
+                G.addEventListener("hashchange", this._onHash = () => { if (this._alive) this._applyFromHash(); });
+            }
+            if (this._initFrom) {
+                // server-rendered first paint only knows the query string: ask the app for the filtered data once
+                Promise.resolve().then(() => {
+                    if (!this._alive) return;
+                    if (this.opts.loading) this._setLoading(true);
+                    this._emit(this.params(), true);
+                });
+            }
 
             root.addEventListener("click", this._onClick = (e) => this._headerClick(e));
             root.addEventListener("focusin", this._onFocusIn = (e) => this._rememberFocus(e.target));
             root.addEventListener("focusout", this._onFocusOut = (e) => { if (e.target.isConnected) this._lastFocus = null; });
-            this._mo = new MutationObserver(() => this._check());
+            this._mo = new MutationObserver((records) => this._check(records));
             this._mo.observe(root, { childList: true, subtree: true });
             this._ro = null;
             const relayout = () => this._schedLayout();
@@ -642,7 +675,7 @@
         _own(fn) {
             if (this._depth === 0 && this._mo) {
                 const pre = this._mo.takeRecords();
-                if (pre.length) { this._depth++; try { this._check(); } finally { this._depth--; } }
+                if (pre.length) { this._depth++; try { this._check(pre); } finally { this._depth--; } }
             }
             this._depth++;
             try { return fn(); } finally {
@@ -653,8 +686,10 @@
         _tableNow() { return this.root.querySelector(this.opts.table || "table"); }
         _headNow(table) { return table ? table.querySelector("thead tr:not(.hub-grid-filter-row)") : null; }
         /** Detects replaced table / header / filter row and rebinds; re-applies client filter for new rows. */
-        _check() {
+        _check(records) {
             if (!this._alive) return;
+            if (this._loading && records && records.some((r) => Array.from(r.addedNodes).some((n) => n.nodeType === 1
+                && (/^(TR|TBODY|TABLE)$/.test(n.tagName) || (n.querySelector && n.querySelector("tr")))))) this._setLoading(false);
             const t = this._tableNow();
             const need = t !== this.table || (t && (this._headNow(t) !== this.headerRow
                 || !this.filterRow || !this.filterRow.isConnected));
@@ -706,9 +741,16 @@
                 const cols = parseColumns(headerRow);
                 let initial = { filters: {}, sort: null };
                 if (first) {
-                    initial = this.mode === "server" && o.url
-                        ? fromParams(cols, G.location.search, o)
-                        : { filters: {}, sort: parseSortSpec(o.defaultSort) };
+                    initial = { filters: {}, sort: parseSortSpec(o.defaultSort) };
+                    if (this.mode === "server" && o.url) {
+                        const qsp = new URLSearchParams(G.location.search);
+                        if (o.urlMode === "hash") {
+                            // hash first; a hash without grid params counts as empty -> fall back to the query string
+                            const hsp = new URLSearchParams(String(G.location.hash || "").replace(/^#/, ""));
+                            if (stateNonEmpty(cols, hsp, o)) { initial = fromParams(cols, hsp, o); this._initFrom = "hash"; }
+                            else if (stateNonEmpty(cols, qsp, o)) { initial = fromParams(cols, qsp, o); this._initFrom = "query"; }
+                        } else initial = fromParams(cols, qsp, o);
+                    }
                     let stored = null;
                     if (o.storeKey) {
                         try { stored = JSON.parse(G.localStorage.getItem("hub.grid." + o.storeKey + ".hidden")); } catch (e) { stored = null; }
@@ -739,6 +781,15 @@
                         } else f.value = String(col.value);
                     }
                     nf[col.key] = f;
+                });
+                cols.forEach((c) => {   // defaults for "reset": th data-value seen the FIRST time a key appears
+                    if (!c.type || this._defaults[c.key]) return;
+                    const d = { op: c.defaultOp, value: "", value2: "" };
+                    if (c.value != null) {
+                        if (RANGE_TYPES.indexOf(c.type) >= 0) { const p = String(c.value).split("|"); d.value = p[0] || ""; d.value2 = p[1] || ""; }
+                        else d.value = String(c.value);
+                    }
+                    this._defaults[c.key] = d;
                 });
                 this._f = nf;
                 if (this._sort && !cols.some((c) => c.key === this._sort.key && c.sortable)) this._sort = parseSortSpec(o.defaultSort);
@@ -786,6 +837,7 @@
                 this._applyHidden();
                 this._refreshUI();
                 if (this.mode === "client") this._applyClient();
+                this._setLoading(false);   // the app delivered a new table
             });
         }
 
@@ -855,11 +907,41 @@
             sel.innerHTML = list.map((x) => `<option value="${esc(x.value)}">${esc(x.label)}</option>`).join("");
             sel.value = cur !== "" ? cur : col.allValue;
         }
+        _isDefaultState() {
+            const sig = (c, f) => (isActive(c, f) ? JSON.stringify([f.op || "", String(f.value), String(f.value2 || "")]) : "");
+            const same = this._cols.every((c) => !c.type || !this._f[c.key]
+                || sig(c, this._f[c.key]) === sig(c, this._defaults[c.key] || { value: "" }));
+            const ds = parseSortSpec(this.opts.defaultSort), cs = this._sort;
+            return same && ((!ds && !cs) || !!(ds && cs && ds.key === cs.key && ds.dir === cs.dir));
+        }
+        _placeReset() {
+            if (!this.opts.resetButton) return;
+            if (!this._resetBtn) {
+                const b = mk("button", "hub-grid-reset", ICON.funnelX);
+                b.type = "button";
+                b.title = "Xóa tất cả bộ lọc";
+                b.setAttribute("aria-label", "Xóa tất cả bộ lọc");
+                b.addEventListener("click", () => this.reset());
+                this._resetBtn = b;
+            }
+            const b = this._resetBtn;
+            if (this._compact) { if (b.parentNode && b.parentNode.classList.contains("hub-grid-tools")) b.parentNode.removeChild(b); return; }
+            const host = this._cols.find((c) => c.rownum && c._fth) || this._cols.find((c) => !c.type && c._fth);
+            if (host) { if (b.parentNode !== host._fth) host._fth.appendChild(b); }
+            else if (this._tools && b.parentNode !== this._tools) this._tools.insertBefore(b, this._tools.firstChild);
+        }
         _placeControls() {
             if (!this.table) return;
+            this._placeReset();
             if (this._compact) {
                 const panel = this._ensurePanel();
                 panel.textContent = "";
+                if (this.opts.resetButton) {
+                    this._panelReset = mk("button", "hub-grid-reset hub-grid-panel-reset", ICON.funnelX);
+                    this._panelReset.type = "button";
+                    this._panelReset.addEventListener("click", () => this.reset());
+                    panel.appendChild(this._panelReset);
+                }
                 this._cols.forEach((col) => {
                     const ctl = this._ctl[col.key];
                     if (!col.type || !ctl) return;
@@ -920,6 +1002,16 @@
                 const ic = col.th.querySelector(".hub-grid-sorticon");
                 if (ic) ic.innerHTML = s === "asc" ? ICON.sortAsc : s === "desc" ? ICON.sortDesc : ICON.sortNone;
             });
+            if (this.opts.resetButton) {
+                const dflt = this._isDefaultState();
+                [this._resetBtn, this._panelReset].forEach((b) => {
+                    if (!b) return;
+                    b.disabled = dflt;
+                    b.classList.toggle("is-active", !dflt);
+                    b.title = dflt ? "Chưa có bộ lọc nào" : "Xóa tất cả bộ lọc";
+                    b.setAttribute("aria-label", b.title);
+                });
+            }
             if (this._toggle) {
                 const n = this._activeCount();
                 const b = this._toggle.querySelector(".hub-grid-badge");
@@ -1057,7 +1149,7 @@
         params() {
             return toParams(this._cols, this.state, this.opts);
         }
-        _commit(silent) {
+        _commit(silent, noUrl) {
             this._own(() => {
                 this._refreshUI();
                 if (this.mode === "client") this._applyClient();
@@ -1067,18 +1159,89 @@
             const qs = params.toString();
             if (qs === this._lastQS) return;
             this._lastQS = qs;
-            if (this.opts.url) this._pushUrl(params);
-            const detail = { state: this.state, params, grid: this, shown: this.shown, total: this.total };
-            if (typeof this.opts.onChange === "function") this.opts.onChange(detail.state, params, this);
+            const o = this.opts;
+            if (o.url && !noUrl && o.urlMode !== "reload") {
+                if (o.urlMode === "hash") this._writeHash(this._hashParams(), false, false);
+                else this._pushUrl(params);
+            }
+            if (this.mode === "server" && o.loading) this._setLoading(true);
+            this._emit(params, false);
+            if (o.url && !noUrl && o.urlMode === "reload" && this.mode === "server") {
+                const u = this._queryUrl(params);
+                HubGrid._navigate(u);
+            }
+        }
+        _emit(params, initial) {
+            const detail = { state: this.state, params, grid: this, shown: this.shown, total: this.total, initial: !!initial };
+            if (typeof this.opts.onChange === "function") this.opts.onChange(detail.state, params, this, { initial: !!initial });
             this.root.dispatchEvent(new G.CustomEvent("hubgrid:change", { detail, bubbles: true }));
         }
-        _pushUrl(params) {
-            const u = new URL(G.location.href);
-            const names = new Set([this.opts.sortParam].concat(this.opts.resetParams));
+        _managedNames() {
+            const names = new Set([this.opts.sortParam]);
             this._cols.forEach((c) => { if (c.type) [c.param, c.pFrom, c.pTo, c.pOp].forEach((n) => { if (n) names.add(n); }); });
+            return names;
+        }
+        /** Current URL with the grid-managed query params replaced by `params` (other params and hash kept). */
+        _queryUrl(params) {
+            const u = new URL(G.location.href);
+            const names = this._managedNames();
+            this.opts.resetParams.forEach((n) => names.add(n));
             names.forEach((n) => u.searchParams.delete(n));
             params.forEach((v, k) => u.searchParams.set(k, v));
+            return u;
+        }
+        _pushUrl(params) {
+            const u = this._queryUrl(params);
             G.history.replaceState(G.history.state, "", u.pathname + u.search + u.hash);
+        }
+        /** Grid params only (no fixedParams): what goes into the hash. */
+        _hashParams() {
+            return toParams(this._cols, this.state, { sortParam: this.opts.sortParam, defaultSort: this.opts.defaultSort });
+        }
+        _writeHash(p, dropQuery, forceReplace) {
+            const u = new URL(G.location.href);
+            if (dropQuery) this._managedNames().forEach((n) => u.searchParams.delete(n));
+            const h = p.toString();
+            const target = u.pathname + u.search + (h ? "#" + h : "");
+            if (target === G.location.pathname + G.location.search + G.location.hash) return;
+            if (this.opts.historyPush && !forceReplace) G.history.pushState(G.history.state, "", target);
+            else G.history.replaceState(G.history.state, "", target);
+        }
+        _setStateFrom(st) {
+            this._cols.forEach((c) => {
+                const f = this._f[c.key];
+                if (!c.type || !f) return;
+                const n = st.filters[c.key];
+                f.op = (n && n.op) || c.defaultOp;
+                f.value = n ? n.value : "";
+                f.value2 = n ? (n.value2 || "") : "";
+            });
+            this._sort = st.sort;
+        }
+        _applyFromHash() {
+            this._check();
+            const sp = new URLSearchParams(String(G.location.hash || "").replace(/^#/, ""));
+            this._setStateFrom(fromParams(this._cols, sp, this.opts));
+            this._commit(false, true);
+        }
+        // ---------------------------------------------------------------- loading state (server mode, opt-in)
+        loading(on) {
+            if (on === undefined) return this._loading;
+            this._setLoading(!!on);
+            return this;
+        }
+        _setLoading(on) {
+            clearTimeout(this._loadTimer);
+            this._loadTimer = 0;
+            if (this.mode !== "server") on = false;
+            if (on === this._loading && !on) return;
+            this._loading = on;
+            this.root.classList.toggle("is-loading", on);
+            if (on) {
+                this.root.setAttribute("aria-busy", "true");
+                const t = this.opts.loadingTimeout;
+                if (t > 0) this._loadTimer = setTimeout(() => { this._loadTimer = 0; this._setLoading(false); }, t);
+            } else this.root.removeAttribute("aria-busy");
         }
         _cycleSort(col) {
             const cur = this._sort;
@@ -1200,6 +1363,7 @@
                 this._tools.appendChild(this._gear);
                 tb.appendChild(this._tools);
                 this._toggle = null;
+                this._placeReset();
                 if (this._compact) this._addToggle();
             });
         }
@@ -1309,7 +1473,10 @@
         }
         reset(o) {
             this._check();
-            this._cols.forEach((c) => { const f = this._f[c.key]; if (f) { f.value = ""; f.value2 = ""; f.op = c.defaultOp; } });
+            this._cols.forEach((c) => {
+                const f = this._f[c.key], d = this._defaults[c.key];
+                if (f) { f.value = d ? d.value : ""; f.value2 = d ? d.value2 : ""; f.op = c.defaultOp; }
+            });
             this._sort = parseSortSpec(this.opts.defaultSort);
             this._commit(!!(o && o.silent));
             return this;
@@ -1342,11 +1509,15 @@
             this.root.removeEventListener("focusin", this._onFocusIn);
             this.root.removeEventListener("focusout", this._onFocusOut);
             clearTimeout(this._applyTimer);
+            clearTimeout(this._loadTimer);
+            if (this._onHash) G.removeEventListener("hashchange", this._onHash);
+            this.root.classList.remove("is-loading");
+            this.root.removeAttribute("aria-busy");
             if (Pop.cur && Pop.cur.owner === this) Pop.close(true);
             const rm = (n) => { if (n && n.parentNode) n.parentNode.removeChild(n); };
             // give moved overflow buttons back to the toolbar
             if (this._actions) (this._actItems || []).forEach((el) => this._actions.appendChild(el));
-            rm(this._more); rm(this._tools); rm(this._panel); rm(this.filterRow); rm(this._style);
+            rm(this._resetBtn); rm(this._more); rm(this._tools); rm(this._panel); rm(this.filterRow); rm(this._style);
             if (this.toolbar && this.toolbar.parentNode === this.root && !this.toolbar.children.length) rm(this.toolbar);
             if (this.table) {
                 this.table.classList.remove("hub-grid-table");
@@ -1377,6 +1548,13 @@
             if (typeof root === "string") root = document.querySelector(root);
             return (root && root.__hubGrid) || null;
         },
+        /** Busy state of a server-mode grid (grid, root element or selector); `on` omitted = read. */
+        loading(target, on) {
+            const g = target instanceof Grid ? target : HubGrid.get(target);
+            return g ? g.loading(on) : null;
+        },
+        /** Navigation used by urlMode "reload" (overridable seam for tests). */
+        _navigate(url) { G.location.assign(String(url)); },
         anyBusy() {
             if (Pop.cur) return true;
             for (const g of INSTANCES) if (g.isBusy()) return true;
