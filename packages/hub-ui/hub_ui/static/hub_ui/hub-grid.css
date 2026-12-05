@@ -1,0 +1,102 @@
+/* ==========================================================================
+   HubGrid / HubDateRange (hub-ui 0.5.0) - stylesheet for hub-grid.js.
+   Only .hub-grid*, .hub-dr*, .hub-pop* classes. Colours come from --hub-* variables WITH fallbacks,
+   so it works on a plain Bootstrap 5 / Tabler page without hub-ui-base.css.
+   ========================================================================== */
+
+/* ---- toolbar ---------------------------------------------------------- */
+.hub-grid-toolbar { display: flex; align-items: center; gap: .4rem; margin-bottom: .4rem; min-width: 0; }
+.hub-grid-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.hub-grid-actions > * { flex: 0 0 auto; white-space: nowrap; }
+.hub-grid-tools { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; flex: 0 0 auto; }
+.hub-grid-gear, .hub-grid-more, .hub-grid-filter-toggle { display: inline-flex; align-items: center; gap: .3rem; }
+.hub-grid-badge { background: var(--hub-primary, #0d6efd); color: #fff; border-radius: 10px; font-size: .68rem; padding: .1rem .4rem; }
+.hub-grid-badge[hidden] { display: none; }
+
+/* ---- table ------------------------------------------------------------ */
+.hub-grid-table { font-size: .8125rem; }
+.hub-grid-table > :not(caption) > * > * { padding: .35rem .5rem; }
+.hub-grid-table tr[hidden] { display: none; }
+.hub-grid-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.hub-grid-sorticon { display: inline-flex; vertical-align: middle; margin-left: .3rem; color: var(--hub-muted, #6c757d); opacity: .5; }
+.hub-grid-sortable:hover .hub-grid-sorticon { opacity: .9; }
+.hub-grid-sortable.is-asc .hub-grid-sorticon, .hub-grid-sortable.is-desc .hub-grid-sorticon { opacity: 1; color: var(--hub-primary, #0d6efd); }
+.hub-grid-norows td { text-align: center; color: var(--hub-muted, #6c757d); padding: 1rem; }
+
+/* ---- header + filter row ---------------------------------------------- */
+/* Every thead cell has an OPAQUE background and no border-top/bottom (separation is an inset shadow), so a
+   sticky thead leaves no transparent gap between the header row and the filter row. Make the WHOLE thead
+   sticky (`thead { position: sticky; top: 0 }`), not each th. */
+.hub-grid-table > thead > tr > th {
+    background-color: var(--hub-grid-head-bg, var(--hub-surface-2, #f8f9fa)); background-clip: padding-box;
+    border-top-width: 0; border-bottom-width: 0; box-shadow: inset 0 -1px 0 var(--hub-line, #dee2e6);
+}
+.hub-grid-table > thead > tr.hub-grid-filter-row > th { padding: .25rem .3rem; font-weight: 400; }
+.hub-grid-f { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.hub-grid-f-text, .hub-grid-f-number { min-width: 72px; }
+.hub-grid-f-select { min-width: 84px; }
+.hub-grid-f-date { min-width: 96px; }
+.hub-grid-f-daterange, .hub-grid-f-datetimerange { min-width: 130px; }
+.hub-grid-f .form-control, .hub-grid-f .form-select {
+    height: 28px; min-height: 28px; min-width: 0; width: 100%; padding: 0 .4rem; font-size: .8125rem;
+}
+.hub-grid-f .form-select { padding-right: 1.5rem; background-position: right .4rem center; background-size: 12px 9px; text-overflow: ellipsis; }
+.hub-grid-f .hub-grid-date { cursor: pointer; background-color: var(--hub-surface, #fff); text-overflow: ellipsis; }
+.hub-grid-f.is-active .form-control, .hub-grid-f.is-active .form-select {
+    border-color: var(--hub-primary, #0d6efd); background-color: var(--hub-primary-soft, #e7f1ff);
+}
+.hub-grid-fbtn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--hub-muted, #6c757d); border-radius: 4px; opacity: .6; }
+.hub-grid-fbtn:hover { opacity: 1; background: rgba(0, 0, 0, .06); }
+.hub-grid-fbtn.is-active { opacity: 1; color: var(--hub-primary, #0d6efd); }
+
+/* ---- compact (mobile) panel ------------------------------------------- */
+.hub-grid-compact .hub-grid-filter-row { display: none; }
+.hub-grid-panel { display: flex; flex-direction: column; gap: .5rem; padding: .6rem; margin-bottom: .5rem; border: 1px solid var(--hub-line, #dee2e6); border-radius: var(--hub-radius, 8px); background: var(--hub-surface-2, #f8f9fa); }
+.hub-grid-panel[hidden] { display: none; }
+.hub-grid-pf[hidden] { display: none; }
+.hub-grid-pl { display: block; font-size: .75rem; color: var(--hub-muted, #6c757d); margin-bottom: .15rem; }
+
+/* ---- popover layer ---------------------------------------------------- */
+.hub-pop { position: absolute; z-index: 1080; background: var(--hub-surface, #fff); color: var(--hub-text, #212529); border: 1px solid var(--hub-line, #dee2e6); border-radius: 6px; box-shadow: 0 6px 24px rgba(0, 0, 0, .16); font-size: .8125rem; max-width: calc(100vw - 16px); }
+.hub-grid-menu { display: flex; flex-direction: column; min-width: 11rem; max-height: 60vh; overflow-y: auto; padding: .25rem 0; }
+.hub-grid-menu-item { display: flex; align-items: center; gap: .5rem; width: 100%; padding: .3rem .75rem; border: 0; background: transparent; text-align: left; color: inherit; font-size: .8125rem; white-space: nowrap; cursor: pointer; }
+.hub-grid-menu-item:hover { background: var(--hub-primary-soft, #e7f1ff); }
+.hub-grid-check { display: inline-flex; width: 14px; color: var(--hub-primary, #0d6efd); }
+.hub-grid-checkrow input { margin: 0; }
+.hub-grid-divider { height: 1px; margin: .25rem 0; background: var(--hub-line, #dee2e6); }
+.hub-grid-ovf { padding: .25rem; gap: .2rem; }
+.hub-grid-ovf .btn { display: block; width: 100%; text-align: left; border: 0; }
+.hub-grid-ovf .btn-outline-secondary { color: var(--hub-text, #212529); }
+
+/* ---- date range ------------------------------------------------------- */
+.hub-pop-dr { max-height: calc(100vh - 16px); overflow-y: auto; }
+.hub-dr { padding: .6rem; }
+.hub-dr-presets { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .6rem; }
+.hub-dr-preset { border: 1px solid var(--hub-line, #dee2e6); background: var(--hub-surface, #fff); color: inherit; border-radius: 12px; padding: .1rem .6rem; font-size: .75rem; cursor: pointer; }
+.hub-dr-preset:hover { background: var(--hub-primary-soft, #e7f1ff); border-color: var(--hub-primary, #0d6efd); }
+.hub-dr-cals { display: flex; gap: 1rem; }
+.hub-dr-cal { width: 14.5rem; }
+.hub-dr-caltitle { font-size: .72rem; color: var(--hub-muted, #6c757d); text-transform: uppercase; letter-spacing: .03em; margin-bottom: .2rem; }
+.hub-dr-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .3rem; font-weight: 600; }
+.hub-dr-nav { border: 0; background: transparent; color: inherit; font-size: 1.2rem; line-height: 1; width: 1.8rem; height: 1.8rem; border-radius: 4px; cursor: pointer; }
+.hub-dr-nav:hover { background: var(--hub-primary-soft, #e7f1ff); }
+.hub-dr-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px 0; }
+.hub-dr-wd { text-align: center; font-size: .7rem; color: var(--hub-muted, #6c757d); padding: .1rem 0; }
+.hub-dr-day { border: 0; background: transparent; color: inherit; height: 1.9rem; font-size: .78rem; cursor: pointer; border-radius: 0; }
+.hub-dr-day:hover:not(:disabled) { background: var(--hub-primary-soft, #e7f1ff); }
+.hub-dr-day:disabled { opacity: .3; cursor: default; }
+.hub-dr-day.is-other { color: var(--hub-muted, #adb5bd); opacity: .6; }
+.hub-dr-day.is-today { box-shadow: inset 0 0 0 1px var(--hub-primary, #0d6efd); border-radius: 4px; }
+.hub-dr-day.is-in { background: var(--hub-primary-soft, #e7f1ff); }
+.hub-dr-day.is-start, .hub-dr-day.is-end { background: var(--hub-primary, #0d6efd); color: #fff; opacity: 1; border-radius: 4px; }
+.hub-dr-time { display: flex; align-items: center; justify-content: center; gap: .2rem; margin-top: .5rem; }
+.hub-dr-spin { display: inline-flex; flex-direction: column; align-items: center; }
+.hub-dr-sbtn { border: 0; background: transparent; color: var(--hub-muted, #6c757d); width: 2rem; height: 1.2rem; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.hub-dr-sbtn:hover { color: var(--hub-primary, #0d6efd); }
+.hub-dr-tin { width: 2.2rem; text-align: center; border: 1px solid var(--hub-line, #dee2e6); border-radius: 4px; padding: .1rem 0; font-size: .85rem; background: var(--hub-surface, #fff); color: inherit; }
+.hub-dr-foot { display: flex; align-items: center; gap: .4rem; justify-content: flex-end; margin-top: .6rem; padding-top: .5rem; border-top: 1px solid var(--hub-line, #dee2e6); }
+.hub-dr-summary { margin-right: auto; color: var(--hub-muted, #6c757d); font-size: .78rem; }
+@media (max-width: 575.98px) {
+    .hub-dr-cals { flex-direction: column; gap: .6rem; }
+    .hub-dr-cal { width: 100%; }
+}

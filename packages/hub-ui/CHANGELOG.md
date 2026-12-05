@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0
+
+Additive.
+
+Added
+- `HubGrid` and `HubDateRange` (`hub-grid.js`, `hub-grid.css`): standalone column filters (text, number,
+  select, date, date range, date-time range), sorting, column chooser, toolbar "…" overflow, mobile filter
+  panel; client and server modes, URL sync, rebind when the app replaces the table. See the README.
+- HubGrid filter controls: funnel button only for text/number; select/date show activity via
+  `.hub-grid-f.is-active`; per-type minimum widths and tighter padding; opaque thead cells
+  (`--hub-grid-head-bg`) so a sticky thead has no gap.
+- `hub_ui.static_dir()`: absolute path of the static folder, importable without Django.
+- Showcase sections `#sc-grid` and `#sc-daterange`; node + jsdom tests (`tests/run_grid.js`).
+
+Changed
+- Django is now optional: `dependencies = []`, extras `django` and `test`. Install `hub-ui[django]` for
+  the Django app (templates, tags, showcase view); behaviour for existing Django installs is unchanged.
+
 ## 0.4.0
 
 Additive, plus one display fix found on the new showcase page.

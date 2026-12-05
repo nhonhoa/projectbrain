@@ -20,7 +20,7 @@ SHOWCASE = TEMPLATES / "showcase.html"
 # Public JS modules (window.X). A new one must be added here AND shown on the showcase page.
 JS_MODULES = [
     "HubFmt", "HubNumber", "HubState", "HubTabs", "HubApi", "HubDom", "HubFilterBar", "HubDate",
-    "HubPeriod", "HubTable", "HubPager", "SearchCombobox", "UIDialog",
+    "HubPeriod", "HubTable", "HubPager", "SearchCombobox", "UIDialog", "HubGrid", "HubDateRange",
 ]
 
 
@@ -35,7 +35,8 @@ def test_renders_with_debug():
     response = get()
     html = response.content.decode()
     assert response.status_code == 200
-    for asset in ("hub-ui-base.css", "hub-ui.css", "hub-ui.js", "search-combobox.js"):
+    for asset in ("hub-ui-base.css", "hub-ui.css", "hub-ui.js", "search-combobox.js",
+                  "hub-grid.css", "hub-grid.js"):
         assert f"hub_ui/{asset}" in html
     assert "1.234.567,89" in html  # server-side formatting ran
     assert "Trang 3/13" in html and "window.UIDialog" in html

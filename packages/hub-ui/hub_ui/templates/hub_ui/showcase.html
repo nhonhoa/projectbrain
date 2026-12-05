@@ -15,6 +15,7 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="{% static 'hub_ui/hub-ui-base.css' %}">
 <link rel="stylesheet" href="{% static 'hub_ui/hub-ui.css' %}">
+<link rel="stylesheet" href="{% static 'hub_ui/hub-grid.css' %}">
 <style>
     .sc-demo-section { border-top: 2px solid #dee2e6; padding-top: 1rem; margin-top: 1.5rem; }
     .sc-demo-section > h2 { font-size: 1.05rem; font-weight: 700; margin-bottom: .75rem; }
@@ -245,6 +246,103 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
         <div class="sc-demo-out" id="sc-pager-out"></div>
     </section>
 
+    <section class="sc-demo-section" id="sc-grid">
+        <h2>HubGrid <small>lọc theo cột, sắp xếp, chọn cột, nút "…" khi hẹp (hub-grid.js)</small></h2>
+        <div class="small text-muted mb-1">Chế độ client (12 dòng, lọc và sắp xếp ngay trên trang):</div>
+        <div id="sc-grid-client" data-hub-grid data-mode="client" data-store-key="showcase-grid">
+            <div data-hub-grid-toolbar>
+                <div data-hub-grid-actions>
+                    <button type="button" class="btn btn-sm btn-outline-primary">Tải dữ liệu</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">Nhập Excel</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">Lập hóa đơn</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">Xuất dữ liệu</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">In</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger">Hủy</button>
+                </div>
+            </div>
+            <div class="table-responsive">
+            <table class="table table-sm table-bordered mb-0">
+                <thead><tr>
+                    <th data-rownum data-hide="no">#</th>
+                    <th data-key="time" data-filter="datetimerange" data-sort="date" data-placeholder="Chọn khoảng">Thời gian</th>
+                    <th data-key="store" data-filter="select" data-options='["CH01","CH02","CH03"]'>Cửa hàng</th>
+                    <th data-key="dispenser" data-filter="text" data-ops="contains,equals">Trụ</th>
+                    <th data-key="product" data-filter="text" data-sort>Mặt hàng</th>
+                    <th data-key="qty" data-filter="number" data-sort="num">Số lượng</th>
+                    <th data-key="price" data-filter="number" data-sort="num" data-hidden>Đơn giá</th>
+                    <th data-key="amount" data-filter="number" data-sort="num">Thành tiền</th>
+                    <th data-key="status" data-filter="select" data-options='["Đã xuất","Chưa xử lý","Đã hủy"]' data-sort>Trạng thái</th>
+                    <th data-hide="no">Thao tác</th>
+                </tr></thead>
+                <tbody>
+                    <tr><td class="text-end"></td><td data-value="2026-12-05T08:12:00">05/12 08:12</td><td>CH01</td><td>Trụ 1</td><td>Xăng A95</td>
+                        <td class="text-end" data-value="32.50">32,50</td><td class="text-end" data-value="23450">23.450</td><td class="text-end" data-value="762125">762.125</td><td>Đã xuất</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-05T09:40:00">05/12 09:40</td><td>CH01</td><td>Trụ 2</td><td>Dầu DO</td>
+                        <td class="text-end" data-value="80.00">80,00</td><td class="text-end" data-value="20100">20.100</td><td class="text-end" data-value="1608000">1.608.000</td><td>Chưa xử lý</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-05T10:05:00">05/12 10:05</td><td>CH02</td><td>Trụ 1</td><td>Xăng A95</td>
+                        <td class="text-end" data-value="15.20">15,20</td><td class="text-end" data-value="23450">23.450</td><td class="text-end" data-value="356440">356.440</td><td>Đã xuất</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-04T17:30:00">04/12 17:30</td><td>CH02</td><td>Trụ 3</td><td>Dầu DO</td>
+                        <td class="text-end" data-value="120.00">120,00</td><td class="text-end" data-value="20100">20.100</td><td class="text-end" data-value="2412000">2.412.000</td><td>Chưa xử lý</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-04T11:15:00">04/12 11:15</td><td>CH01</td><td>Trụ 1</td><td>Xăng E5</td>
+                        <td class="text-end" data-value="20.00">20,00</td><td class="text-end" data-value="22700">22.700</td><td class="text-end" data-value="454000">454.000</td><td>Đã hủy</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-04T06:50:00">04/12 06:50</td><td>CH03</td><td>Trụ 2</td><td>Xăng A95</td>
+                        <td class="text-end" data-value="41.70">41,70</td><td class="text-end" data-value="23450">23.450</td><td class="text-end" data-value="977865">977.865</td><td>Đã xuất</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-03T19:20:00">03/12 19:20</td><td>CH03</td><td>Trụ 4</td><td>Dầu hỏa</td>
+                        <td class="text-end" data-value="10.00">10,00</td><td class="text-end" data-value="19800">19.800</td><td class="text-end" data-value="198000">198.000</td><td>Chưa xử lý</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-03T14:00:00">03/12 14:00</td><td>CH02</td><td>Trụ 2</td><td>Dầu DO</td>
+                        <td class="text-end" data-value="60.00">60,00</td><td class="text-end" data-value="20100">20.100</td><td class="text-end" data-value="1206000">1.206.000</td><td>Đã xuất</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-02T08:45:00">02/12 08:45</td><td>CH01</td><td>Trụ 3</td><td>Xăng A95</td>
+                        <td class="text-end" data-value="28.00">28,00</td><td class="text-end" data-value="23450">23.450</td><td class="text-end" data-value="656600">656.600</td><td>Đã xuất</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-02T13:05:00">02/12 13:05</td><td>CH03</td><td>Trụ 1</td><td>Xăng E5</td>
+                        <td class="text-end" data-value="35.50">35,50</td><td class="text-end" data-value="22700">22.700</td><td class="text-end" data-value="805850">805.850</td><td>Chưa xử lý</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-01T16:10:00">01/12 16:10</td><td>CH02</td><td>Trụ 4</td><td>Dầu DO</td>
+                        <td class="text-end" data-value="95.00">95,00</td><td class="text-end" data-value="20100">20.100</td><td class="text-end" data-value="1909500">1.909.500</td><td>Đã xuất</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                    <tr><td class="text-end"></td><td data-value="2026-12-01T07:30:00">01/12 07:30</td><td>CH01</td><td>Trụ 2</td><td>Dầu hỏa</td>
+                        <td class="text-end" data-value="12.40">12,40</td><td class="text-end" data-value="19800">19.800</td><td class="text-end" data-value="245520">245.520</td><td>Đã hủy</td>
+                        <td><button type="button" class="btn btn-sm btn-outline-secondary py-0">Sửa</button></td></tr>
+                </tbody>
+                <tfoot><tr><th colspan="7">Tổng cộng</th><th class="text-end">11.591.900</th><th colspan="2"></th></tr></tfoot>
+            </table>
+            </div>
+        </div>
+        <div class="small text-muted mt-3 mb-1">Chế độ server (bộ lọc chỉ sinh tham số; ứng dụng tự tải lại bảng):</div>
+        <div id="sc-grid-server" data-hub-grid data-mode="server" data-url="false" data-default-sort="-time">
+            <table class="table table-sm table-bordered mb-1">
+                <thead><tr>
+                    <th data-key="time" data-filter="daterange" data-param-from="from" data-param-to="to" data-sort>Ngày</th>
+                    <th data-key="name" data-filter="text" data-param="q" data-param-op="q_op" data-ops="contains,equals,startsWith">Tên</th>
+                    <th data-key="kind" data-filter="select" data-options='[["a","Loại A"],["b","Loại B"]]'>Loại</th>
+                </tr></thead>
+                <tbody><tr class="hub-empty-row"><td colspan="3" class="text-muted">Bảng này do ứng dụng nạp lại sau mỗi lần đổi bộ lọc.</td></tr></tbody>
+            </table>
+            <div class="sc-demo-out" id="sc-grid-server-out">params: (chưa lọc)</div>
+        </div>
+    </section>
+
+    <section class="sc-demo-section" id="sc-daterange">
+        <h2>HubDateRange <small>chọn ngày, khoảng ngày, khoảng ngày giờ (popover)</small></h2>
+        <div class="row g-2 align-items-end">
+            <div class="col-auto"><label class="form-label small" for="sc-dr-date">date</label>
+                <input type="text" id="sc-dr-date" class="form-control form-control-sm" readonly placeholder="Chọn ngày" style="width: 12rem"></div>
+            <div class="col-auto"><label class="form-label small" for="sc-dr-range">daterange</label>
+                <input type="text" id="sc-dr-range" class="form-control form-control-sm" readonly placeholder="Chọn khoảng ngày" style="width: 15rem"></div>
+            <div class="col-auto"><label class="form-label small" for="sc-dr-dt">datetimerange</label>
+                <input type="text" id="sc-dr-dt" class="form-control form-control-sm" readonly placeholder="Chọn khoảng ngày giờ" style="width: 17rem"></div>
+        </div>
+        <div class="sc-demo-out mt-2" id="sc-dr-out"></div>
+    </section>
+
     <section class="sc-demo-section" id="sc-dialog">
         <h2>UIDialog <small>alert / confirm / prompt / toast (bấm để mở)</small></h2>
         <div class="d-flex gap-2 flex-wrap">
@@ -262,6 +360,7 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="{% static 'hub_ui/hub-ui.js' %}"></script>
 <script src="{% static 'hub_ui/search-combobox.js' %}"></script>
+<script src="{% static 'hub_ui/hub-grid.js' %}"></script>
 <script>
 (function () {
     "use strict";
@@ -334,6 +433,25 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
         onChange: ({ page, pageSize }) => { out.textContent = "page=" + page + " pageSize=" + pageSize; },
     });
     out.textContent = "offset=" + pager.get().offset + " pageSize=" + pager.get().pageSize;
+
+    // --- HubGrid / HubDateRange
+    HubGrid.init($("sc-grid-client"));
+    HubGrid.init($("sc-grid-server"), {
+        onChange: (state, params) => { $("sc-grid-server-out").textContent = "params: " + (params.toString() || "(chưa lọc)"); },
+    });
+    const drState = {};
+    [["sc-dr-date", "date"], ["sc-dr-range", "daterange"], ["sc-dr-dt", "datetimerange"]].forEach(([id, mode]) => {
+        const inp = $(id);
+        inp.addEventListener("click", () => HubDateRange.open(inp, {
+            mode, from: (drState[id] || [])[0], to: (drState[id] || [])[1],
+            onApply: (a, b) => {
+                drState[id] = [a, b];
+                inp.value = HubDateRange.format(mode, a, b);
+                $("sc-dr-out").textContent = id + " = " + JSON.stringify([a, b]);
+            },
+            onClear: () => { drState[id] = null; inp.value = ""; $("sc-dr-out").textContent = id + " đã xóa"; },
+        }));
+    });
 
     // --- UIDialog
     const say = (text) => { $("sc-dialog-out").textContent = text; };

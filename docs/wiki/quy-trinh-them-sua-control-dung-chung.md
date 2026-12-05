@@ -73,8 +73,8 @@ thật. Với `hub-ui`:
 ## Thực tế
 - `hub-embed` từ 0.4.0 có lõi không phụ thuộc framework và `hub_embed.core.static_dir()`
   ([quyết định](quyet-dinh-hub-embed-loi-khong-framework.md)).
-- `hub-ui` đến 0.4.0 khai Django là phụ thuộc bắt buộc và chưa có `static_dir()`; bản 0.5.0 (đang làm,
-  thêm HubGrid) chuyển Django thành extra `[django]`.
+- `hub-ui` từ 0.5.0 không bắt buộc Django (extra `[django]`), có `hub_ui.static_dir()` và control
+  HubGrid/HubDateRange dựng từ `data-*`, dùng được ở app FastAPI + Jinja.
 
 ## Chỗ lệch
 - `pbrain consumers` không đọc dòng nguồn ghi dạng comment cạnh wheel trong requirements, nên app cài
