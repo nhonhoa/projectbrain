@@ -7,8 +7,8 @@ formatting (`1.234.567,89`) for templates. Vietnamese is the language of the UI 
 ## Install
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v0.5.0#subdirectory=packages/hub-ui"
-pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v0.5.0#subdirectory=packages/hub-ui"  # Django app
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v1.0.0#subdirectory=packages/hub-ui"
+pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v1.0.0#subdirectory=packages/hub-ui"  # Django app
 ```
 
 Since 0.5.0 Django is an optional extra (`[django]`): the JS/CSS and `hub_ui.static_dir()` work without it.
@@ -119,19 +119,26 @@ notContains, equals, startsWith, endsWith; number ops: eq (default), ne, gt, gte
 a decimal point (`1.234` = 1.234); `1.234,5` and `1.234.567` are read as Vietnamese.
 
 Root attributes / options (`HubGrid.init(root, opts)`; options win over attributes): `mode`
-(`client`|`server`), `url` (`data-url`; history.replaceState, default true in server mode),
+(`client`|`server`), `url` (`data-url`; URL sync on/off, default true in server mode), `urlMode`
+(`data-url-mode`) and `loading` (`data-loading`), see "URL modes and loading state" below,
 `storeKey` (`data-store-key`; hidden columns in localStorage `hub.grid.<key>.hidden`), `sortParam`
 (`data-sort-param`, default `sort`), `defaultSort` (`-key`; marks the indicator, never sent as a param;
 "no sort" returns to it), `resetParams` (removed from the URL on every change, e.g. `["after","offset"]`),
 `fixedParams` (always merged, kept by `reset`), `onChange(state, params, grid)`, `toolbar`, `table`
 (selector inside root, default `table`), `compactBelow` (px, default 768).
 
-Events: `onChange` and `hubgrid:change` on the root (`detail = {state, params, grid, shown, total}`);
+Events: `onChange(state, params, grid, {initial})` and `hubgrid:change` on the root (`detail = {state, params, grid, shown, total, initial}`);
 fired only when the resulting params change. Instance: `state`, `params()`,
 `setFilter(key, value, {op, value2, silent})`, `clear(key)`, `reset({silent})`,
 `setOptions(key, options)`, `rebind()`, `apply()`, `isBusy()`, `destroy()`. Static: `HubGrid.init`,
 `get(root)`, `anyBusy()` (focus in a control or a popover open: skip auto-refresh), `match(type, op, cell,
 {value, value2})`, `toParams(columns, state, opts)`, `fromParams(columns, search, opts)`.
+
+Reset button: a small funnel-with-x button (`.hub-grid-reset`, "Xóa tất cả bộ lọc") sits in the filter cell of the
+`data-rownum` column (else the first filter-row cell with no control, else the toolbar). It is dim while the
+state equals the defaults (`th data-value` values and `defaultSort`) and primary-coloured otherwise; a click
+calls `grid.reset()` (`fixedParams` are kept, one change is emitted). In compact mode the panel starts with
+the same icon-only button. Its title is "Xóa tất cả bộ lọc" when active, "Chưa có bộ lọc nào" otherwise. Hide it with `resetButton: false` / `data-reset-button="false"`.
 
 Filter controls: text and number filters have a funnel button (op menu + "Xóa lọc"); select and date
 filters have none (the "Tất cả" option and the popover's "Xóa" clear them). An active filter is shown by
@@ -147,6 +154,44 @@ shadow instead of borders, so scrolled rows never show through between the two r
 Keep the grid compact: mark rarely used columns `data-hidden` (hidden until the user ticks them in the gear
 menu). This also holds for server-mode grids after the app replaces the table, and for columns that first
 appear on a later rebind; a stored choice (`storeKey`) replaces it.
+
+### URL modes and loading state (server mode)
+
+Server mode defaults (since 1.0): `urlMode: "hash"`, `loading: true` - the page is rendered once and the app
+loads the filtered data in the background. Client mode is unaffected (`urlMode` has no effect there, and
+`loading` is a no-op). `url: false` turns URL sync off in every mode.
+
+| `urlMode` | Where the state lives | What happens on a change | Use when |
+|---|---|---|---|
+| `"hash"` (default) | `location.hash` as a query string (`#name=dau&sort=-amt`); the query string is never touched | `history.replaceState` on the hash, then `onChange`; the app fetches data with `grid.params()` | list pages that load rows with fetch (no page reload) |
+| `"query"` | the query string (`?name=dau`), as in 0.5 | `history.replaceState` on the query, then `onChange`; the app loads data itself | the server also reads the same query on a normal request, or you keep 0.5 behaviour |
+| `"reload"` | the query string | `onChange`, then `location.assign()` to the URL with the new query (full page load) | pages rendered entirely by the server |
+
+Hash mode details. Initial state is read from the hash; a hash without grid parameters counts as empty and the
+query string is used instead (old `?status=pending` links keep working) - those grid params are then moved
+out of the query into the hash (`replaceState`, other query params stay). When the initial state is not
+empty, ONE change is emitted after `init` returns (microtask) with `initial: true` (`event.detail.initial` and
+`onChange(state, params, grid, {initial: true})`), because the server-rendered first paint only knows the
+query string. Apps must build their fetch URL from `grid.params()` and must NOT read `location.search` for
+grid filters in hash mode. The hash holds only grid params (never `fixedParams`, which `params()` adds).
+Do not use the same hash for anything else (tabs); a hash with no grid params is left alone until the first
+change. `historyPush: true` (`data-history-push`) pushes a history entry per change instead of replacing,
+and the grid listens to `hashchange`: back/forward re-read the state, update the controls and emit a change.
+
+Loading state. In server mode with `loading: true` the grid enters the busy state when it emits a change:
+the root gets `.is-loading` and `aria-busy="true"`; CSS shows a thin indeterminate bar on the bottom edge of
+the filter row and dims `tbody` (opacity .5, no pointer events), without moving the layout (works with a
+sticky `thead` and inside scroll containers). The state ends by itself when the table is replaced (rebind)
+or rows are added to `tbody`, explicitly with `grid.loading(false)`, or after `loadingTimeout` ms
+(default 15000). `grid.loading(true)` / `HubGrid.loading(rootOrGridOrSelector, on)` start it manually (for
+app-driven refreshes); `grid.loading()` reads it. In `reload` mode the bar stays until the page unloads.
+`HubGrid.anyBusy()` is unchanged (focus in a control or an open popover only).
+
+```js
+HubGrid.init(root, {mode: "server", onChange: (state, params) =>
+    fetch("/rows?" + params).then(r => r.text()).then(html => { root.querySelector("tbody").innerHTML = html; })});
+// keep the 0.5 behaviour: {urlMode: "query", loading: false}  (data-url-mode="query" data-loading="false")
+```
 
 Server pattern: the root stays, the app replaces the table (`root.innerHTML = html`). The grid notices
 (MutationObserver), rebinds, keeps filter values and focus, and re-reads `data-options`:
@@ -167,7 +212,7 @@ onClear(), presets: true, min, max})`; values are `YYYY-MM-DD` / `YYYY-MM-DDTHH:
 ## Use from a non-Django app
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v0.5.0#subdirectory=packages/hub-ui"
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v1.0.0#subdirectory=packages/hub-ui"
 ```
 
 ```python

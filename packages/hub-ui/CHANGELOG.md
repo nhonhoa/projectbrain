@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.0
+
+Major: the DEFAULT of server-mode `HubGrid` changed (client mode and everything else is unchanged).
+
+Upgrade from 0.5: server-mode grids now default to `urlMode: "hash"` and `loading: true`. To keep 0.5
+behaviour set `urlMode: "query", loading: false` (or `data-url-mode="query" data-loading="false"`).
+Apps that read grid filters from `location.search` must switch to `grid.params()` or keep `urlMode: "query"`.
+
+Added
+- `urlMode` (`data-url-mode`): `"hash"` (default in server mode; state in `location.hash`, query untouched,
+  query-string fallback with migration into the hash, one `initial` change after init, optional
+  `historyPush` with `hashchange` support), `"query"` (0.5 behaviour), `"reload"` (`location.assign` to the
+  URL with the new query).
+- Loading state: `loading` (`data-loading`, default true in server mode), `loadingTimeout`,
+  `grid.loading(on)`, `HubGrid.loading(rootOrGrid, on)`; `.is-loading` + `aria-busy`, a progress bar on the
+  filter row and a dimmed `tbody`; ends on rebind / rows added / timeout.
+- Reset-all-filters button (`.hub-grid-reset`, title "Xóa tất cả bộ lọc"): in the row-number filter cell, else the
+  first filter-row cell without a control, else the toolbar; dim at the default state, primary when any
+  filter/sort differs; click = `grid.reset()` (one change). In the compact panel the same icon-only button is the first item. Its title/aria-label is "Xóa tất cả bộ lọc" when something can be reset and "Chưa có bộ lọc nào" otherwise.
+  New UI that is ON by default in 1.0: set `resetButton: false` / `data-reset-button="false"` to hide it.
+  `reset()` now restores `th data-value` defaults (and `defaultSort`) instead of clearing them.
+- `onChange` gets a 4th argument `{initial}`; `hubgrid:change` detail has `initial`.
+- Showcase: urlMode selector, loading toggle and a simulated 700 ms fetch in the server demo.
+
 ## 0.5.0
 
 Additive.
