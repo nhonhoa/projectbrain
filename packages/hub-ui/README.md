@@ -1,14 +1,17 @@
 # hub-ui
 
-A reusable Django app with the shared admin UI layer: a small vanilla-JS toolkit, one stylesheet
+A reusable package (Django app optional) with the shared admin UI layer: a small vanilla-JS toolkit, one stylesheet
 (on top of Bootstrap 5.3 and Bootstrap Icons), a few template components, and Vietnamese number
 formatting (`1.234.567,89`) for templates. Vietnamese is the language of the UI strings.
 
 ## Install
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v0.1.0#subdirectory=packages/hub-ui"
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v0.5.0#subdirectory=packages/hub-ui"
+pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v0.5.0#subdirectory=packages/hub-ui"  # Django app
 ```
+
+Since 0.5.0 Django is an optional extra (`[django]`): the JS/CSS and `hub_ui.static_dir()` work without it.
 
 ```python
 INSTALLED_APPS = [
@@ -76,6 +79,106 @@ disabled), or call `SearchCombobox.refresh(select)`. Free-text creation (TomSele
 `UIDialog.alert/confirm/prompt(message, {detail})`: `
 ` in `message` breaks lines, `detail` is an extra
 small scrollable block; both are plain text (never parsed as HTML).
+
+## HubGrid / HubDateRange
+
+`hub-grid.js` + `hub-grid.css` (standalone: no `hub-ui.js` needed; uses `window.HubFmt` when present).
+Column filters, sorting, column chooser, toolbar overflow and a mobile filter panel on top of a plain
+`<table>`; Bootstrap 5 / Tabler classes, inline SVG icons, Vietnamese UI strings.
+
+```html
+<link rel="stylesheet" href="hub-grid.css"><script src="hub-grid.js"></script>
+<div id="grid" data-hub-grid data-mode="client" data-store-key="orders">
+  <div data-hub-grid-toolbar><div data-hub-grid-actions>
+    <button class="btn btn-sm btn-outline-primary">Tải dữ liệu</button> ...
+  </div></div>
+  <table class="table table-sm"><thead><tr>
+    <th data-rownum>#</th>
+    <th data-key="time" data-filter="datetimerange" data-sort="date">Thời gian</th>
+    <th data-key="store" data-filter="select" data-options='["CH01","CH02"]'>Cửa hàng</th>
+    <th data-key="name" data-filter="text" data-sort>Tên</th>
+    <th data-key="amount" data-filter="number" data-sort="num">Thành tiền</th>
+    <th data-hide="no">Thao tác</th>
+  </tr></thead><tbody>...</tbody><tfoot>...</tfoot></table>
+</div>
+```
+
+Columns are read from the FIRST `thead tr` (single header row, no colspan in thead / data rows; tfoot may
+use colspan). Cell value for client filter/sort: `td.dataset.value`, else trimmed text. Rows with class
+`hub-empty-row` or attribute `data-hub-grid-skip` are ignored.
+
+`th` attributes: `data-key`; `data-filter` = `text|number|select|date|daterange|datetimerange`;
+`data-param` (default key), `data-param-from` / `data-param-to` (default `key_from` / `key_to`),
+`data-param-op` (op parameter; without it the op menu is not offered in server mode); `data-ops`
+(subset); `data-options` (JSON: strings, `[value,label]` or `{value,label}`), `data-all-label`
+(default "Tất cả"), `data-all-value` (default ""; equal to it = no filter); `data-placeholder`;
+`data-sort` (`text|num|date`; in server mode only columns that have it can sort); `data-hide="no"`;
+`data-hidden` (hidden by default); `data-rownum` (client mode renumbers visible rows);
+`data-value` (initial filter; ranges `"from|to"`; the URL wins). Text ops: contains (default),
+notContains, equals, startsWith, endsWith; number ops: eq (default), ne, gt, gte, lt, lte. A single dot is
+a decimal point (`1.234` = 1.234); `1.234,5` and `1.234.567` are read as Vietnamese.
+
+Root attributes / options (`HubGrid.init(root, opts)`; options win over attributes): `mode`
+(`client`|`server`), `url` (`data-url`; history.replaceState, default true in server mode),
+`storeKey` (`data-store-key`; hidden columns in localStorage `hub.grid.<key>.hidden`), `sortParam`
+(`data-sort-param`, default `sort`), `defaultSort` (`-key`; marks the indicator, never sent as a param;
+"no sort" returns to it), `resetParams` (removed from the URL on every change, e.g. `["after","offset"]`),
+`fixedParams` (always merged, kept by `reset`), `onChange(state, params, grid)`, `toolbar`, `table`
+(selector inside root, default `table`), `compactBelow` (px, default 768).
+
+Events: `onChange` and `hubgrid:change` on the root (`detail = {state, params, grid, shown, total}`);
+fired only when the resulting params change. Instance: `state`, `params()`,
+`setFilter(key, value, {op, value2, silent})`, `clear(key)`, `reset({silent})`,
+`setOptions(key, options)`, `rebind()`, `apply()`, `isBusy()`, `destroy()`. Static: `HubGrid.init`,
+`get(root)`, `anyBusy()` (focus in a control or a popover open: skip auto-refresh), `match(type, op, cell,
+{value, value2})`, `toParams(columns, state, opts)`, `fromParams(columns, search, opts)`.
+
+Filter controls: text and number filters have a funnel button (op menu + "Xóa lọc"); select and date
+filters have none (the "Tất cả" option and the popover's "Xóa" clear them). An active filter is shown by
+`.hub-grid-f.is-active` (primary border and light tint). Controls keep a readable minimum width (select
+84px, date 96px, range 130px, text/number 72px), so a narrow column makes the table wider instead of
+cutting the text; a date input too narrow for its text shows an ellipsis and the full text as `title`.
+
+Sticky header: make the WHOLE `thead` sticky (`thead { position: sticky; top: 0; z-index: 2 }`), not each
+`th` with `top: 0`, so the header row and the filter row move together. All thead cells have an opaque
+background (`--hub-grid-head-bg`, default `--hub-surface-2`/`#f8f9fa`) and separate rows with an inset
+shadow instead of borders, so scrolled rows never show through between the two rows.
+
+Keep the grid compact: mark rarely used columns `data-hidden` (hidden until the user ticks them in the gear
+menu). This also holds for server-mode grids after the app replaces the table, and for columns that first
+appear on a later rebind; a stored choice (`storeKey`) replaces it.
+
+Server pattern: the root stays, the app replaces the table (`root.innerHTML = html`). The grid notices
+(MutationObserver), rebinds, keeps filter values and focus, and re-reads `data-options`:
+
+```js
+HubGrid.init(root, {mode: "server", resetParams: ["after"], onChange: (state, params) =>
+    fetch("/rows?" + params).then(r => r.text()).then(html => { root.innerHTML = html; })});
+if (!HubGrid.anyBusy()) refresh();   // in a polling loop
+```
+
+Toolbar: buttons inside `[data-hub-grid-actions]` that do not fit move (from the right) into a "…" menu.
+Below `compactBelow` the filter controls move into a panel opened by a "Lọc" button with a badge.
+
+`HubDateRange.open(anchor, {mode: "date"|"daterange"|"datetimerange", from, to, onApply(from, to),
+onClear(), presets: true, min, max})`; values are `YYYY-MM-DD` / `YYYY-MM-DDTHH:MM:SS`. Pure helpers:
+`HubDateRange.format(mode, from, to)` and `HubDateRange.parse("dd/mm/yyyy[ HH:mm[:ss]]")` (ISO or null).
+
+## Use from a non-Django app
+
+```
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v0.5.0#subdirectory=packages/hub-ui"
+```
+
+```python
+import hub_ui
+from fastapi.staticfiles import StaticFiles
+app.mount("/hub-ui/static", StaticFiles(directory=hub_ui.static_dir()))
+# <script src="/hub-ui/static/hub-grid.js"></script>  <link href="/hub-ui/static/hub-grid.css" rel="stylesheet">
+```
+
+`hub_ui.static_dir()` returns the folder holding every JS/CSS file; importing `hub_ui` never imports
+Django. Templates, template tags and the showcase need the `[django]` extra.
 
 Number rounding (Python and JS alike): half away from zero on the decimal as written (`1.005` -> `1,01`,
 `-2.5` -> `-3`), no `-0`, empty/non-numeric -> `""`.
