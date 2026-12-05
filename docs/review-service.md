@@ -116,9 +116,9 @@ starts first the daemon waits, and if the daemon was first the managed process w
 alive, so the manager's port health check still passes against the daemon). Whichever stops,
 the other takes over within a poll interval. A machine without the manager needs nothing else.
 
-### myprobrain (the shared knowledge repo)
+### The private knowledge repo (listed in `extends`)
 
-Until 0.6.0 the shared repo `myprobrain` ran the page through its `webhost.bat`, with the project
+Until 0.6.0 a private knowledge repo could run the page through its `webhost.bat`, with the project
 list in `review_projects.txt`, and its `scan.bat` scanned that list. After 0.6.0:
 
 - `webhost.bat` runs `pbrain serve --standby --no-open --roots-file review_projects.txt`. On a
