@@ -49,4 +49,5 @@ tạo GitHub Release với ghi chú lấy từ mục tương ứng trong CHANGEL
 
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Dự án tự biết pbrain của mình đã cũ, nhắc lúc mở phiên để agent của dự án tự nâng](quyet-dinh-nhac-nang-pbrain-luc-mo-phien.md) (phụ thuộc)
+- được trỏ tới bởi: [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md) (xem thêm)
 <!-- /pbrain:refs -->

@@ -1,0 +1,87 @@
+---
+title: Quy trình thêm hoặc sửa control trong gói dùng chung
+type: rule
+topic: goi-dung-chung
+summary: Sổ tay từng bước để thêm hay sửa control trong gói dùng chung (hub-ui, hub-embed) mà không phải khảo sát lại - tra trước, viết, kiểm, phát hành, đăng ký, cài vào app Django hoặc FastAPI.
+tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
+status: active
+trust: requested
+verified: 2026-12-05
+covers:
+  - packages/hub-ui/pyproject.toml
+  - packages/hub-ui/tests/test_showcase.py
+---
+## Ý định
+Chủ dự án yêu cầu (2026-12-05): agent nào cũng làm được việc thêm hay sửa control dùng chung bằng
+cách đọc trang này, ở bất kỳ máy nào, không phải khảo sát lại repo. Agent phải tự khảo sát một bước
+không có ở đây thì ghi bước đó vào trang này trong cùng việc đang làm. Phần riêng của một máy (đường
+dẫn bản sao, app nào đang dùng bản nào) ghi ở repo kiến thức riêng, xem
+[Tri thức công khai và tri thức riêng](quy-tac-tri-thuc-cong-khai-va-rieng.md).
+
+### 1. Tra trước khi viết
+1. Đọc index wiki của dự án và của repo kiến thức riêng (`extends`), rồi chạy
+   `pbrain reuse <3-5 từ khóa không dấu>`: control đã có thì dùng hoặc mở rộng, không viết bản thứ hai.
+2. `pbrain consumers <gói>`: app nào dùng, ghim bản nào, file nào dùng, lệnh test.
+3. Thay đổi giao diện đáng kể (control mới, đổi cách dùng ở nhiều trang): gửi chủ dự án danh sách chỗ
+   bị ảnh hưởng và phương án trước khi viết code.
+
+### 2. Nơi đặt code
+Gói nằm ở `packages/<gói>` của repo này (public): không tên khách hàng, máy chủ, dự án nội bộ, dữ liệu
+thật. Với `hub-ui`:
+- `hub_ui/static/hub_ui/`: JS và CSS. `hub-ui.js` gom module nhỏ; control lớn đặt file riêng. Module công
+  khai gắn vào `window.<Tên>`.
+- `hub-ui.css` chỉ chứa class của gói (`.hub-*`...), màu lấy biến `--hub-*` có giá trị dự phòng;
+  `hub-ui-base.css` là diện mạo chung, không bắt buộc.
+- `hub_ui/templates/hub_ui/showcase.html`: trang trưng bày mọi control.
+- `tests/`: test Python, test JS chạy bằng node (`run_*.js`), chốt chặn trang trưng bày
+  (`test_showcase.py`), ca mẫu định dạng số (`number_format_cases.json`) phải khớp cả Python lẫn JS.
+
+### 3. Viết control
+- JS thuần, không thêm thư viện. Control mà app không dùng Django cũng cần thì không phụ thuộc Django:
+  dựng từ thuộc tính `data-*` trên HTML để template Django, Jinja hay HTML tĩnh đều dùng được.
+- Icon bằng SVG nhúng: các app dùng thư viện icon khác nhau.
+- Chữ giao diện tiếng Việt; số và ngày qua `HubFmt`; không `alert/confirm/prompt` gốc; popup và menu nổi
+  gắn vào `body` để khung cuộn không cắt.
+- Logic thuần (tính toán, trạng thái sang tham số URL) export được để test bằng node.
+
+### 4. Kiểm trước khi phát hành
+1. Thêm control vào `showcase.html` (khối `#sc-<tên>`, dữ liệu giả) và tên module vào `JS_MODULES`
+   của `tests/test_showcase.py`.
+2. Test node cho logic, test Python cho template/tag; chạy toàn bộ `pytest` của gói, không sửa test
+   của bản đã phát hành.
+3. Chụp trang trưng bày trước và sau (`python -m hub_ui.tools.showcase_snap`), so bằng mắt.
+4. Có nơi dùng: chạy test của nơi đó với bản mới và mở thật chức năng bị chạm
+   ([Sổ đăng ký nơi dùng gói chung](quyet-dinh-so-dang-ky-noi-dung-goi.md)).
+
+### 5. Phát hành và đăng ký
+1. Lên số phiên bản ở `pyproject.toml` và `__version__`, ghi `CHANGELOG.md` (đổi hành vi hay tên là số
+   lớn, thêm tùy chọn là số giữa, sửa lỗi là số nhỏ).
+2. Commit, gắn tag `<gói>-v<x.y.z>`, push nhánh và tag (repo public: hỏi chủ dự án trước khi push).
+3. Ở repo kiến thức riêng: thêm entry vào reuse catalog cho mỗi control mới (`use_when` ghi
+   `[package <gói> >= x.y.z, file]`, từ khóa không dấu), cập nhật trang mô tả gói, ghi log; push. App lấy
+   về bằng `pbrain sync`.
+
+### 6. Cài vào một app
+- Django: `pip install "<gói> @ git+https://github.com/nhonhoa/projectbrain@<gói>-v<x.y.z>#subdirectory=packages/<gói>"`,
+  thêm vào `INSTALLED_APPS`, nạp static bằng `{% static %}`.
+- Build không có git (image `python:slim`): `python -m pip wheel "<gói> @ git+...@<tag>#subdirectory=packages/<gói>" --no-deps -w vendor/wheels`,
+  ghi đường dẫn wheel vào requirements kèm comment dòng nguồn `git+...@<tag>`.
+- FastAPI hay app không Django: cài không kèm extra `django`, mount thư mục static của gói
+  (`static_dir()` của gói) bằng `StaticFiles` dưới một đường dẫn riêng, rồi nạp `<script>`/`<link>`.
+- Nâng bản ở app là commit riêng: test của app qua, đã mở thật các trang dùng control bị đổi.
+
+## Thực tế
+- `hub-embed` từ 0.4.0 có lõi không phụ thuộc framework và `hub_embed.core.static_dir()`
+  ([quyết định](quyet-dinh-hub-embed-loi-khong-framework.md)).
+- `hub-ui` đến 0.4.0 khai Django là phụ thuộc bắt buộc và chưa có `static_dir()`; bản 0.5.0 (đang làm,
+  thêm HubGrid) chuyển Django thành extra `[django]`.
+
+## Chỗ lệch
+- `pbrain consumers` không đọc dòng nguồn ghi dạng comment cạnh wheel trong requirements, nên app cài
+  bằng wheel bị báo "not pinned". Chưa có cách khai bản gốc thống nhất cho trường hợp này.
+- Trang trưng bày `hub-ui` chỉ chạy dưới Django; app FastAPI chưa có trang tương đương.
+
+## Liên quan
+- phụ thuộc: [Tri thức công khai và tri thức riêng](quy-tac-tri-thuc-cong-khai-va-rieng.md)
+- xem thêm: [Sổ đăng ký nơi dùng gói chung](quyet-dinh-so-dang-ky-noi-dung-goi.md)
+- xem thêm: [Phiên bản và phát hành](quyet-dinh-phien-ban-va-release.md)

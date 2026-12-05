@@ -60,4 +60,6 @@ Với file markup (html, jinja, vue...), chuỗi chỉ tính trong thẻ (giá t
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Bản đồ liên kết giữa các hệ thống ở mức dự án, khai tay trong repo tri thức chung](quyet-dinh-so-lien-ket-giao-dien.md) (mở rộng)
 - được trỏ tới bởi: [hub-embed tách lõi không phụ thuộc framework, Django và FastAPI là lớp mỏng bên trên](quyet-dinh-hub-embed-loi-khong-framework.md)
+- được trỏ tới bởi: [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md) (xem thêm)
+- được trỏ tới bởi: [Tri thức công khai và tri thức riêng](quy-tac-tri-thuc-cong-khai-va-rieng.md) (xem thêm)
 <!-- /pbrain:refs -->

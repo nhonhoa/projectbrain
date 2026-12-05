@@ -51,3 +51,7 @@ tự skip). Trang lỗi Django (`embed_error.html`) vẫn là template riêng, c
 
 ## Liên quan
 - [Sổ đăng ký nội dung gói](quyet-dinh-so-dang-ky-noi-dung-goi.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md)
+<!-- /pbrain:refs -->

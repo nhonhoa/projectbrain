@@ -4,12 +4,12 @@
 
 ## Chủ đề
 
-- **Nguyên tắc thiết kế** (5) - pbrain được làm gì, không được làm gì, và viết tri thức ra sao
+- **Nguyên tắc thiết kế** (6) - pbrain được làm gì, không được làm gì, và viết tri thức ra sao
 - **Wiki và đồ thị liên kết** (7) - front matter, index theo chủ đề, khối ref, drift
 - **Hook và tự động hoá** (4) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
 - **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
-- **Gói dùng chung** (3) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
+- **Gói dùng chung** (4) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
 - **Skill cho agent** (4) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
@@ -17,6 +17,7 @@
 ### Quy tắc
 
 - [Không gọi LLM khi tra cứu, chỉ dùng thư viện chuẩn](quy-tac-khong-goi-llm-khong-phu-thuoc.md) - Kết quả tra cứu và kiểm tra phải ổn định, test được, không cần API key hay dịch vụ ngoài. `stdlib`
+- [Tri thức công khai và tri thức riêng](quy-tac-tri-thuc-cong-khai-va-rieng.md) - Quy trình, luật chung và sổ tay dùng được ở mọi máy thì đưa vào repo pbrain công khai; thông tin gắn với dự án, máy, khách hàng thì để ở repo kiến thức riêng của từng máy, và repo công khai không bao giờ nêu tên repo riêng đó. `wiki` `bao-mat` `extends` `cong-khai` *(requested)*
 
 ### Quyết định
 
@@ -78,6 +79,10 @@
 - [Trang review chỉ chạy cục bộ và không bao giờ push](quy-tac-trang-review-chi-cuc-bo.md) - Máy chủ review kiểm Host, Origin, token cho mọi thao tác ghi; chỉ commit thư mục wiki. `bao-mat`
 
 ## Gói dùng chung
+
+### Quy tắc
+
+- [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md) - Sổ tay từng bước để thêm hay sửa control trong gói dùng chung (hub-ui, hub-embed) mà không phải khảo sát lại - tra trước, viết, kiểm, phát hành, đăng ký, cài vào app Django hoặc FastAPI. `hub-ui` `hub-embed` `control` `phat-hanh` `so-tay` *(requested)*
 
 ### Quyết định
 
