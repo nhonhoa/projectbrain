@@ -16,6 +16,10 @@ leaves a working setup:
 - ``--extends URL`` link the project to a shared knowledge repo (repeatable): writes ``extends``,
   fetches the repo and fills in the wiki headings and cases directory from its ``pbrain.toml``.
   On a terminal, ``--config``/``--all`` ask for a repo when none is set (``--no-extends`` skips).
+  In a public repo the entry goes to ``pbrain.local.toml`` (git-ignored), never to ``pbrain.toml``.
+- ``--public``      mark the repo public: ``[privacy] public = true``, ``pbrain.local.toml`` in
+  ``.gitignore``, and a commit-msg hook; ``pbrain check`` then refuses private terms
+  (``pbrain privacy``).
 
 Every step is idempotent and never overwrites content it did not write.
 """
@@ -71,6 +75,14 @@ AGY_HOOKS_SPEC = {
     "SessionStart": [{"type": "command", "command": f"{AGY_RUN} hook session-start"}],
     "Stop": [{"type": "command", "command": f"{AGY_RUN} hook stop"}],
 }
+
+COMMIT_MSG_BLOCK = f"""{HOOK_START}
+# Public repo: refuse commit messages that name a private term (exit 1). Any other failure (no
+# pbrain, an older pbrain without the command) lets the commit through.
+python "$(git rev-parse --show-toplevel)/{RUNNER}" privacy msg "$1"
+if [ $? -eq 1 ]; then exit 1; fi
+{HOOK_END}
+"""
 
 PRE_COMMIT_BLOCK = f"""{HOOK_START}
 # Verify staged files against the project knowledge. Does nothing if pbrain is not installed.
@@ -236,6 +248,8 @@ def link_extends(config, entry: str):
     Writes ``extends`` into ``pbrain.toml`` (creating it if needed), fetches the repo, then adds
     the wiki headings, page limits and cases directory of the shared repo for every key the
     project has not set itself. Nothing already in ``pbrain.toml`` is overwritten.
+    A public repo gets the entry in ``pbrain.local.toml`` instead: the private share is not named
+    in anything committed.
     """
     path = config.root / CONFIG_NAME
     created = not path.exists()
@@ -244,12 +258,21 @@ def link_extends(config, entry: str):
         if created
         else path.read_text(encoding="utf-8")
     )
-    text, added = _ensure_extends(text, entry)
     messages = [f"created  {CONFIG_NAME}"] if created else []
+    if config.privacy.public:
+        local = config.root / config_module.LOCAL_CONFIG_NAME
+        local_text = local.read_text(encoding="utf-8") if local.exists() else ""
+        local_text, added = _ensure_extends(local_text, entry)
+        _write(local, local_text)
+        name = config_module.LOCAL_CONFIG_NAME
+        messages.append(ensure_gitignored(config, name))
+    else:
+        text, added = _ensure_extends(text, entry)
+        name = CONFIG_NAME
     if added:
-        messages.append(f"added    extends = {entry}")
+        messages.append(f"added    extends = {entry} ({name})")
     elif entry not in config.extends:
-        messages.append(f"kept     extends in {CONFIG_NAME} (already set; add {entry} by hand)")
+        messages.append(f"kept     extends in {name} (already set; add {entry} by hand)")
     _write(path, text)
     config = config_module.load(config.root)
     messages += ecosystem.sync(config, force=True)
@@ -582,26 +605,76 @@ def hook_environment(root: Path) -> list[str]:
     return lines
 
 
+def ensure_gitignored(config, name: str) -> str:
+    """Add ``name`` to the project's ``.gitignore`` unless a line already ignores it."""
+    path = config.root / ".gitignore"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if any(line.strip() in (name, f"/{name}") for line in text.splitlines()):
+        return f"kept     .gitignore ({name})"
+    _write(path, (text.rstrip("\n") + "\n" if text.strip() else "") + f"{name}\n")
+    return f"updated  .gitignore ({name}: machine-local, never committed)"
+
+
+def install_public(config) -> list[str]:
+    """Mark the repo public: ``[privacy] public = true``, local config ignored, commit-msg hook."""
+    path = config.root / CONFIG_NAME
+    created = not path.exists()
+    text = (
+        CONFIG_TEMPLATE.format(project=config.root.name, roots="[]", lang_line="")
+        if created
+        else path.read_text(encoding="utf-8")
+    )
+    text, added = _ensure_key(text, "privacy", "public", True)
+    _write(path, text)
+    steps = [f"created  {CONFIG_NAME}"] if created else []
+    steps.append(f"{'added   ' if added else 'kept    '} [privacy] public = true")
+    steps.append(ensure_gitignored(config, config_module.LOCAL_CONFIG_NAME))
+    config = config_module.load(config.root)
+    steps.append(install_commit_msg(config))
+    from . import privacy
+
+    if not privacy.load_terms(config):
+        steps.append(
+            f"next     list private names in ~/.pbrain/{privacy.TERMS_FILE} or in "
+            f"{privacy.TERMS_FILE} of your private share "
+            f"(extends in {config_module.LOCAL_CONFIG_NAME})"
+        )
+    steps.append("next     audit what is already there: pbrain privacy scan --history")
+    return steps
+
+
+def install_commit_msg(config) -> str:
+    """Public repos only: refuse commit messages naming a private term."""
+    if not config.privacy.public:
+        return "skipped  commit-msg: the repo is not public"
+    return _install_git_hook(config, "commit-msg", COMMIT_MSG_BLOCK)
+
+
 def install_pre_commit(config) -> str:
+    return _install_git_hook(config, "pre-commit", PRE_COMMIT_BLOCK)
+
+
+def _install_git_hook(config, name: str, block: str) -> str:
+    """Create ``.git/hooks/<name>`` or add the pbrain block after its first line; never twice."""
     hooks_dir = config.root / ".git" / "hooks"
     if not hooks_dir.is_dir():
-        return "skipped  pre-commit: no .git/hooks directory"
-    path = hooks_dir / "pre-commit"
+        return f"skipped  {name}: no .git/hooks directory"
+    path = hooks_dir / name
     if not path.exists():
-        _write(path, "#!/usr/bin/env bash\n" + PRE_COMMIT_BLOCK)
+        _write(path, "#!/usr/bin/env bash\n" + block)
         try:
             path.chmod(0o755)
         except OSError:
             pass
-        return "created  .git/hooks/pre-commit"
+        return f"created  .git/hooks/{name}"
     text = path.read_text(encoding="utf-8", errors="replace")
     if HOOK_START in text:
-        return "kept     .git/hooks/pre-commit"
+        return f"kept     .git/hooks/{name}"
     lines = text.split("\n")
     at = 1 if lines and lines[0].startswith("#!") else 0
-    lines[at:at] = PRE_COMMIT_BLOCK.rstrip("\n").split("\n")
+    lines[at:at] = block.rstrip("\n").split("\n")
     _write(path, "\n".join(lines))
-    return "updated  .git/hooks/pre-commit (pbrain block added after the first line)"
+    return f"updated  .git/hooks/{name} (pbrain block added after the first line)"
 
 
 def install_rules(config, file_name: str) -> str:
@@ -642,6 +715,7 @@ def _run(args, config) -> int:
         args.extends,
         args.packs,
         args.onboard,
+        args.public,
     )
     roots = ()
     lang, lang_docs = "", 0
@@ -657,6 +731,9 @@ def _run(args, config) -> int:
         lang, lang_docs = choice["lang"], choice["lang_docs"]
         if choice["extends"]:
             args.extends = [choice["extends"]]
+    if args.public:
+        steps += install_public(config)
+        config = config_module.load(config.root)
     entries = list(args.extends or [])
     if (
         not entries
@@ -689,6 +766,8 @@ def _run(args, config) -> int:
         steps += install_hooks(config)
     if args.pre_commit or args.all:
         steps.append(install_pre_commit(config))
+        if config_module.load(config.root).privacy.public:
+            steps.append(install_commit_msg(config_module.load(config.root)))
     if args.rules:
         steps.append(install_rules(config, args.rules))
     if args.packs:
@@ -820,6 +899,12 @@ def add_parser(subparsers) -> None:
         help="Run the wizard without asking: detect the project and take every default.",
     )
     parser.add_argument("--all", action="store_true", help="config + wiki + hooks + pre-commit.")
+    parser.add_argument(
+        "--public",
+        action="store_true",
+        help="The repo is public: refuse private terms in files and commit messages, and keep the "
+        "private share (extends) in the git-ignored pbrain.local.toml.",
+    )
     parser.add_argument(
         "--onboard",
         action="store_true",

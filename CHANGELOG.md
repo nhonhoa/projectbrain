@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-06
+### Added
+
+- Public repositories: `[privacy] public = true` (`pbrain init --public`) makes `pbrain check` fail on changed files that name a private term, and a commit-msg hook check the message. Terms come from `~/.pbrain/private-terms.txt`, `private-terms.txt` of each `extends` repo and the other registered projects, never from the public repo; `[privacy] allow` exempts names. `pbrain privacy scan [--history]` audits files or every blob, path and message in git; `pbrain privacy replacements` writes a `git filter-repo --replace-text` file.
+- `pbrain.local.toml` (git-ignored) adds machine-local `extends` entries; in a public repo `pbrain init --extends` writes there so the private knowledge repo is never named in a commit.
+
 ## [0.15.0] - 2026-12-06
 ### Added
 

@@ -29,6 +29,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 CONFIG_NAME = "pbrain.toml"
+# Machine-local settings, never committed (a public repo adds it to .gitignore): `extends` here is
+# appended to the project's, so a public repo can reach a private shared repo without naming it.
+LOCAL_CONFIG_NAME = "pbrain.local.toml"
 
 
 @dataclass(frozen=True)
@@ -97,6 +100,14 @@ class PacksConfig:
 
 
 @dataclass(frozen=True)
+class PrivacyConfig:
+    # The repo is public: `pbrain check` refuses files that name private terms (`pbrain privacy`).
+    public: bool = False
+    # Words that look like a private term but are public (e.g. the name of a public tool).
+    allow: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Config:
     root: Path
     project: str = ""
@@ -110,6 +121,7 @@ class Config:
     check: CheckConfig = field(default_factory=CheckConfig)
     rules: RulesConfig = field(default_factory=RulesConfig)
     packs: PacksConfig = field(default_factory=PacksConfig)
+    privacy: PrivacyConfig = field(default_factory=PrivacyConfig)
 
     @property
     def wiki_dir(self) -> Path:
@@ -171,9 +183,14 @@ def load(root: Path | None = None) -> Config:
     root = find_root(root)
     path = root / CONFIG_NAME
     raw = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    extends = raw.get("extends", ())
-    if isinstance(extends, str):
-        extends = (extends,)
+    local_path = root / LOCAL_CONFIG_NAME
+    local = tomllib.loads(local_path.read_text(encoding="utf-8")) if local_path.is_file() else {}
+    extends = []
+    for source in (raw, local):
+        value = source.get("extends", ())
+        for entry in (value,) if isinstance(value, str) else value:
+            if entry not in extends:
+                extends.append(entry)
     wiki_raw = raw.get("wiki", {})
     return Config(
         root=root,
@@ -186,4 +203,5 @@ def load(root: Path | None = None) -> Config:
         check=_section(CheckConfig, raw.get("check", {})),
         rules=_section(RulesConfig, raw.get("rules", {})),
         packs=_section(PacksConfig, raw.get("packs", {})),
+        privacy=_section(PrivacyConfig, raw.get("privacy", {})),
     )

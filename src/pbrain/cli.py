@@ -30,6 +30,7 @@ COMMAND_MODULES = (
     "pbrain.serve",
     "pbrain.onboard",
     "pbrain.packs",
+    "pbrain.privacy",
 )
 
 

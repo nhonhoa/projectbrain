@@ -9,6 +9,7 @@ Steps, in order:
 5. Behavior cases.
 6. Agent rule files: dead links in the moved block (error), files over the token budget (warning).
 7. Shared rule packs waiting for `pbrain packs sync` (warning).
+8. Public repo (``[privacy] public = true``): changed files that name a private term (error).
 
 Errors make the command exit 1. Warnings are printed and leave the exit code at 0.
 """
@@ -111,7 +112,14 @@ def run(
     except Exception:  # noqa: BLE001
         pass
     rule_errors, rule_warnings = rules.check_rule_files(config, paths, everything)
-    return errors + rule_errors, warnings + rule_warnings
+    from . import privacy
+
+    scope = privacy.tracked_files(config) if everything and config.privacy.public else paths
+    privacy_errors, privacy_warnings = privacy.check_lines(config, scope)
+    return (
+        errors + rule_errors + privacy_errors,
+        warnings + rule_warnings + privacy_warnings,
+    )
 
 
 def _run(args, config) -> int:

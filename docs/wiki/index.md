@@ -17,7 +17,7 @@
 ### Quy tắc
 
 - [Không gọi LLM khi tra cứu, chỉ dùng thư viện chuẩn](quy-tac-khong-goi-llm-khong-phu-thuoc.md) - Kết quả tra cứu và kiểm tra phải ổn định, test được, không cần API key hay dịch vụ ngoài. `stdlib`
-- [Tri thức công khai và tri thức riêng](quy-tac-tri-thuc-cong-khai-va-rieng.md) - Quy trình, luật chung và sổ tay dùng được ở mọi máy thì đưa vào repo pbrain công khai; thông tin gắn với dự án, máy, khách hàng thì để ở repo kiến thức riêng của từng máy, và repo công khai không bao giờ nêu tên repo riêng đó. `wiki` `bao-mat` `extends` `cong-khai` *(requested)*
+- [Tri thức công khai và tri thức riêng](quy-tac-tri-thuc-cong-khai-va-rieng.md) - Repo công khai (khai [privacy] public) chỉ chứa thông tin công khai, kể cả trong lịch sử git và message commit; tên và thông tin riêng nằm ở share riêng gắn qua extends trong pbrain.local.toml không commit; pbrain check, hook commit-msg và pbrain privacy scan --history chặn bằng máy. `wiki` `bao-mat` `extends` `cong-khai` `privacy` *(requested)*
 
 ### Quyết định
 

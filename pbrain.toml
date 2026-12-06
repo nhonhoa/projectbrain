@@ -24,3 +24,9 @@ cases = { title = "Behavior case", summary = "cặp vào/ra của hàm thuần, 
 review = { title = "Trang review", summary = "trang web cục bộ cho người duyệt tri thức" }
 goi-dung-chung = { title = "Gói dùng chung", summary = "gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu" }
 skills = { title = "Skill cho agent", summary = "skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit" }
+
+[privacy]
+public = true
+
+[cases]
+dir = "docs/wiki/cases"

@@ -128,6 +128,8 @@ pbrain sync                      fetch the shared knowledge repos
 pbrain consumers [PACKAGE ...]   who uses a shared package: pins, installed version, usages, copies
 pbrain map [SYSTEM] [--html F]   how systems link (links.toml); --html writes an interactive page
 pbrain onboard guide|plan|status|brief|verify|done  seed the first wiki of an existing project
+pbrain privacy scan [--history]  public repo: private names in files, or in all of git history
+pbrain privacy terms|msg|replacements  where the terms come from; check a commit message; scrub file
 ```
 
 ## Review page
@@ -162,7 +164,7 @@ macOS: a LaunchAgent; Linux: a systemd user unit or an XDG autostart entry) and 
 `~/.pbrain/serve.log`; `pbrain serve --status` shows what serves the port. `pbrain review` opens the
 running page, or starts a foreground one when none runs (`--port 0` for any free port, `--host`,
 `--no-open`, `--no-registry`). See [docs/review-service.md](docs/review-service.md), which also
-covers running it under a process manager such as procman.
+covers running it under a process manager.
 
 ## Scheduled scan
 
@@ -214,7 +216,14 @@ skip_files = ["test_*.py", "tests_*.py", "*_test.py", "*_tests.py", "tests.py"] 
 
 [check]
 ruff = true
+
+[privacy]
+public = true                  # a public repo: refuse private names (see "Public repositories")
+allow = ["herdr"]              # names that look private on this machine but are fine here
 ```
+
+`pbrain.local.toml` (git-ignored, machine-local) may add `extends` entries; a public repo keeps its
+private knowledge repo there so the repo's name is never committed.
 
 ## Wiki pages
 
@@ -367,6 +376,31 @@ to = "billing-api"
 via = "internal reconcile API"
 kind = "api"              # api | sso | package | data | queue | embed | infra
 ```
+
+## Public repositories
+
+A public repo must not name private projects, customers, hosts or internal SDKs, and that includes
+its git history: commit messages, old file names and deleted text are as public as the current
+files, and an AI reads all of it in seconds. `pbrain init --public` marks the repo
+(`[privacy] public = true`), git-ignores `pbrain.local.toml`, installs a commit-msg hook, and from
+then on `--extends` writes the private knowledge repo into `pbrain.local.toml`.
+
+The list of private names is never kept in the public repo. It is read from
+`~/.pbrain/private-terms.txt`, from `private-terms.txt` at the root of each `extends` repo, and from
+the folder names of the other projects registered on the machine:
+
+```
+# one term per line; "-", "_" and a space are interchangeable; whole words, any case
+acme-shop
+re:10\.20\.\d+\.\d+          # a regular expression
+billing_core => your_sdk     # replacement used when the history is rewritten
+```
+
+`pbrain check` (and so the pre-commit hook) fails when a changed file names a term; the commit-msg
+hook checks the message. `pbrain privacy scan --history` audits every blob, path, commit and tag
+message; if something already leaked, `pbrain privacy replacements --out r.txt` writes the input for
+`git filter-repo --replace-text r.txt --replace-message r.txt`, after which the remote repository has to be
+recreated (forks and release archives keep the old history).
 
 ## Shared rule packs
 

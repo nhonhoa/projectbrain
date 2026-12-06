@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from pbrain import packs, rules
 from pbrain.config import load
 
@@ -23,21 +25,26 @@ def test_builtin_packs_are_complete(tmp_path):
     assert len(found["core"].body.splitlines()) <= 15
 
 
-def test_builtin_packs_name_no_project():
-    """The public repo carries no names of private projects, hosts or customers."""
-    banned = (
-        "bank-app",
-        "bank-app",
-        "accounting",
-        "doc-hub",
-        "logs-app",
-        "captcha-app",
-        "doc-app",
-        "payment-gateway",
-    )
-    for pack in packs.available(load(Path("."))).values():
-        text = f"{pack.title} {pack.summary} {pack.when} {pack.body}".lower()
-        assert not [word for word in banned if word in text], pack.name
+def test_builtin_packs_name_no_private_term(tmp_path, pbrain_home):
+    """Built-in packs name no private project, host or customer.
+
+    The terms are this machine's (`pbrain privacy terms`), never listed in the public repo; the test
+    is skipped where none are known (CI).
+    """
+    import os
+
+    from pbrain import privacy
+
+    real_home = os.environ.get("PBRAIN_REAL_HOME") or str(Path.home() / ".pbrain")
+    terms_file = Path(real_home) / privacy.TERMS_FILE
+    if not terms_file.is_file():
+        pytest.skip("no private terms on this machine")
+    terms = privacy.parse_terms(terms_file.read_text(encoding="utf-8-sig"), str(terms_file))
+    for pack in packs.available(load(tmp_path)).values():
+        if pack.source != packs.BUILTIN:
+            continue
+        text = f"{pack.title}\n{pack.summary}\n{pack.when}\n{pack.body}"
+        assert not privacy.find_hits(text, terms, pack.name), pack.name
 
 
 def test_add_writes_block_and_files(tmp_path, run_cli, helpers):
