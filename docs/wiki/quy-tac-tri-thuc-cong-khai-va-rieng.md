@@ -7,7 +7,7 @@ tags: [wiki, bao-mat, extends, cong-khai, privacy]
 status: active
 trust: requested
 verified: 2026-12-06
-verified_hash: 4f0042258d77dcfe
+verified_hash: 03220ed3027eaa6c
 covers:
   - src/pbrain/privacy.py
   - src/pbrain/config.py::PrivacyConfig
