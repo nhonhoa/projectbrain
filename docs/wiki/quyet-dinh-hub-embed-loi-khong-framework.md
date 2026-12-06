@@ -6,8 +6,8 @@ summary: Từ 0.4.0 hub-embed có lõi không Django (token khởi chạy với 
 tags: [hub-embed, iframe, fastapi, django, sso]
 status: active
 trust: agreed
-verified: 2026-12-04
-verified_hash: 4043aaf47ab4e029
+verified: 2026-12-06
+verified_hash: e2b07af54e85db2e
 covers:
   - packages/hub-embed/hub_embed/core/tokens.py::read_launch_token
   - packages/hub-embed/hub_embed/core/sso.py::verify_caller_claims
@@ -35,6 +35,11 @@ Cách tách đã chốt:
   Django, thêm thuộc tính `sub/username/azp` cho bên FastAPI, thay vì hai lớp trùng tên.
 - **Trang lỗi nhúng FastAPI nhúng thẳng `embed-frame.js`** thay vì trỏ tới đường static: trang lỗi phải
   chạy được cả khi app chưa mount static hoặc mount ở đường khác.
+- **Adapter SDK đăng nhập mang tên chung (0.5.0, 2026-12-06)**: `hub_embed.contrib.oidc_sdk` không biết
+  tên SDK nào; app khai module token của SDK (`HUB_EMBED_SSO_SDK_TOKENS`) và backend tạo user
+  (`HUB_EMBED_SSO_SDK_BACKEND`). Lõi ở gói công khai, cấu hình của từng tổ chức ở dự án hoặc share riêng
+  (xem [luật tri thức công khai và riêng](quy-tac-tri-thuc-cong-khai-va-rieng.md)). Thiếu setting thì
+  từ chối với `sso_unavailable` và check `hub_embed.W003` cảnh báo lúc khởi động, không đoán.
 - **postMessage mở rộng tương thích hai chiều**: `hub-embed:event` và `hub-embed:navigate` là loại mới,
   host cũ bỏ qua; `parentOrigin` tùy chọn để không gửi qua `'*'`.
 

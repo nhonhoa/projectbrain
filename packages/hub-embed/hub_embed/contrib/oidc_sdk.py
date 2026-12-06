@@ -1,11 +1,19 @@
-"""Verifier adapter for the ``your_sso_sdk`` SDK >= 0.7.0 (optional; the SDK is imported lazily).
+"""Verifier adapter for an OIDC SSO SDK named in settings (optional; the SDK is imported lazily).
+
+No SDK is named here: each app points the adapter at its own SDK.
+
+- ``HUB_EMBED_SSO_SDK_TOKENS`` (required): dotted path of the SDK module that provides
+  ``verify_user_token(token, *, allowed_clients, require_client_code)``, ``UserTokenError`` (with ``code``),
+  ``TrustedClient(client_id, slug=None)`` and ``trusted_clients()``.
+- ``HUB_EMBED_SSO_SDK_BACKEND`` (for :func:`verify_and_provision`): dotted path of the SDK's OIDC
+  authentication backend class (``get_or_create_user(access_token, id_token, payload)``).
 
 :func:`verify_and_provision` (default ``HUB_EMBED_SSO_VERIFIER``) has two steps, as in a normal SSO login:
 
-1. verify the access token with ``your_sso_sdk.user_token.verify_user_token``: it must be a JWT issued to the
-   app's own client or a trusted client (checked before any network call), with a valid issuer, not expired,
-   and a matching ``sub`` from userinfo;
-2. provision the user through ``YourOIDCBackend.get_or_create_user`` (client gate, group mapping,
+1. verify the access token with the SDK's ``verify_user_token``: it must be a JWT issued to the app's own
+   client or a trusted client (checked before any network call), with a valid issuer, not expired, and a
+   matching ``sub`` from userinfo;
+2. provision the user through the SDK backend's ``get_or_create_user`` (client gate, group mapping,
    authentication callback), pre-loading the userinfo already fetched in step 1.
 
 :func:`verify_caller_claims` (default ``HUB_EMBED_SSO_CLAIMS_VERIFIER``) only verifies: the SDK is given the
@@ -15,7 +23,7 @@ before any network call) and ``require_client_code`` = the caller's client code;
 Settings:
 
 - ``HUB_EMBED_SSO_TRUSTED_CLIENTS``: extra trusted OIDC client ids (list). The SDK already trusts the app's
-  own client (``OIDC_RP_CLIENT_ID``) and ``SSO_TRUSTED_TOKEN_CLIENTS``, so no own-client setting is needed.
+  own client, so no own-client setting is needed.
 - ``HUB_EMBED_SSO_CLIENT_CODE``: client code the user must be granted (defaults to ``SSO_CLIENT_CODE``).
 - ``HUB_EMBED_SSO_CALLER_CLIENTS``: for :func:`verify_caller_claims`, caller client code -> OIDC client id
   (``{"portal-app": "<client id>"}``) or ``{"client_id": ..., "slug": ...}``. Only listed callers are
@@ -25,6 +33,7 @@ Settings:
   equals ``sub``). Keep it off in production.
 """
 
+import importlib
 import logging
 
 from django.conf import settings
@@ -42,6 +51,32 @@ from hub_embed.errors import (
 )
 
 logger = logging.getLogger(__name__)
+
+TOKENS_SETTING = "HUB_EMBED_SSO_SDK_TOKENS"
+BACKEND_SETTING = "HUB_EMBED_SSO_SDK_BACKEND"
+
+
+def _sdk_tokens():
+    """The SDK token module named by ``HUB_EMBED_SSO_SDK_TOKENS``, failing closed.
+
+    :return: the imported module.
+    :raises SsoIdentityError: 401 ``sso_unavailable`` when SSO is disabled, the setting is empty or the
+        module cannot be imported (the log says which; the client gets a generic message).
+    """
+    if getattr(settings, "SSO_ENABLED", True) is False:
+        raise SsoIdentityError("SSO is not enabled in this app.", 401, SSO_UNAVAILABLE)
+    path = str(getattr(settings, TOKENS_SETTING, "") or "")
+    if not path:
+        logger.error("%s is not set: hub_embed does not know which SSO SDK verifies tokens.", TOKENS_SETTING)
+        raise SsoIdentityError("SSO is unavailable in this app.", 401, SSO_UNAVAILABLE)
+    try:
+        module = importlib.import_module(path)
+        for name in ("UserTokenError", "verify_user_token", "TrustedClient", "trusted_clients"):
+            getattr(module, name)
+    except (ImportError, AttributeError) as exc:
+        logger.error("%s=%r is unavailable or too old for hub_embed: %s", TOKENS_SETTING, path, exc)
+        raise SsoIdentityError("SSO is unavailable in this app.", 401, SSO_UNAVAILABLE) from exc
+    return module
 
 
 def _test_tokens_allowed() -> bool:
@@ -92,30 +127,18 @@ def _allowed_clients():
     extra = list(getattr(settings, "HUB_EMBED_SSO_TRUSTED_CLIENTS", None) or [])
     if not extra:
         return None
-    from your_sso_sdk.user_token import TrustedClient, trusted_clients
-
-    return [*trusted_clients(), *(TrustedClient(str(cid)) for cid in extra)]
+    sdk = _sdk_tokens()
+    return [*sdk.trusted_clients(), *(sdk.TrustedClient(str(cid)) for cid in extra)]
 
 
 def _import_user_token():
-    """Import the SDK token verifier, failing closed.
+    """The SDK token verifier, failing closed.
 
-    :return: ``(UserTokenError, verify_user_token)`` from ``your_sso_sdk.user_token``.
-    :raises SsoIdentityError: 401 ``sso_unavailable`` when SSO is disabled or the SDK is missing/too old
-        (the log names the required version; the client gets a generic message).
+    :return: ``(UserTokenError, verify_user_token)`` from the module in ``HUB_EMBED_SSO_SDK_TOKENS``.
+    :raises SsoIdentityError: 401 ``sso_unavailable`` (see :func:`_sdk_tokens`).
     """
-    if getattr(settings, "SSO_ENABLED", True) is False:
-        raise SsoIdentityError("SSO is not enabled in this app.", 401, SSO_UNAVAILABLE)
-    try:
-        from your_sso_sdk.user_token import UserTokenError, verify_user_token
-    except ImportError as exc:
-        logger.error(
-            "your_sso_sdk.user_token is unavailable (hub_embed needs your_sso_sdk >= 0.7.0): %s", exc
-        )
-        raise SsoIdentityError(
-            "SSO is unavailable in this app.", 401, SSO_UNAVAILABLE
-        ) from exc
-    return UserTokenError, verify_user_token
+    sdk = _sdk_tokens()
+    return sdk.UserTokenError, sdk.verify_user_token
 
 
 def _verify_with_sdk(access_token: str):
@@ -146,10 +169,18 @@ def _provision_with_sdk(access_token: str, verified):
     :raises SsoIdentityError: 401 ``sso_unavailable`` (SSO not configured), 403 (denied), 401 (other).
     """
     from django.core.exceptions import ImproperlyConfigured, PermissionDenied, SuspiciousOperation
-    from your_sso_sdk.auth_backend import YourOIDCBackend
 
+    path = str(getattr(settings, BACKEND_SETTING, "") or "")
+    if not path:
+        logger.error("%s is not set: hub_embed cannot provision users from SSO tokens.", BACKEND_SETTING)
+        raise SsoIdentityError("SSO is unavailable in this app.", 401, SSO_UNAVAILABLE)
     try:
-        backend = YourOIDCBackend()
+        backend_class = import_string(path)
+    except ImportError as exc:
+        logger.error("%s=%r cannot be imported: %s", BACKEND_SETTING, path, exc)
+        raise SsoIdentityError("SSO is unavailable in this app.", 401, SSO_UNAVAILABLE) from exc
+    try:
+        backend = backend_class()
     except ImproperlyConfigured as exc:
         raise SsoIdentityError(f"SSO is not fully configured: {exc}", 401, SSO_UNAVAILABLE) from exc
     backend.request = None
@@ -191,11 +222,10 @@ def _caller_trusted_client(caller_client_code: str):
     it from the token issuer.
 
     :param caller_client_code: caller's client code.
-    :return: ``your_sso_sdk.user_token.TrustedClient``.
+    :return: the SDK's ``TrustedClient``.
     :raises SsoIdentityError: 403 ``sso_caller_unknown`` when the caller is not configured.
     """
-    from your_sso_sdk.user_token import TrustedClient, trusted_clients
-
+    sdk = _sdk_tokens()
     entry = (getattr(settings, "HUB_EMBED_SSO_CALLER_CLIENTS", None) or {}).get(caller_client_code)
     if isinstance(entry, dict):
         client_id, slug = str(entry.get("client_id") or ""), str(entry.get("slug") or "") or None
@@ -205,9 +235,9 @@ def _caller_trusted_client(caller_client_code: str):
         logger.warning("Caller client %r is not in HUB_EMBED_SSO_CALLER_CLIENTS.", caller_client_code)
         raise SsoIdentityError("The calling client is not allowed.", 403, SSO_CALLER_UNKNOWN)
     if slug is None:
-        known = {tc.client_id: tc for tc in trusted_clients()}.get(client_id)
+        known = {tc.client_id: tc for tc in sdk.trusted_clients()}.get(client_id)
         slug = known.slug if known is not None else None
-    return TrustedClient(client_id, slug)
+    return sdk.TrustedClient(client_id, slug)
 
 
 def verify_caller_claims(access_token, *, caller_client_code):

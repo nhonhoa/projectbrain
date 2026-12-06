@@ -46,3 +46,28 @@ def check_cookie_settings(app_configs, **kwargs):
             id="hub_embed.W002",
         )
     ]
+
+
+@register()
+def check_sso_sdk(app_configs, **kwargs):
+    """W003: a verifier of ``hub_embed.contrib.oidc_sdk`` is in use but no SSO SDK is named.
+
+    :return: list of warnings.
+    """
+    if getattr(settings, "SSO_ENABLED", True) is False:
+        return []
+    uses_contrib = any(
+        path.startswith("hub_embed.contrib.oidc_sdk.")
+        for path in (conf.verifier_path(), conf.claims_verifier_path())
+    )
+    if not uses_contrib or getattr(settings, "HUB_EMBED_SSO_SDK_TOKENS", ""):
+        return []
+    return [
+        Warning(
+            "hub_embed verifies SSO tokens with hub_embed.contrib.oidc_sdk, but HUB_EMBED_SSO_SDK_TOKENS is "
+            "not set: every embed launch that needs SSO fails with sso_unavailable.",
+            hint="Set HUB_EMBED_SSO_SDK_TOKENS (and HUB_EMBED_SSO_SDK_BACKEND for provisioning) to your SSO "
+            "SDK, or point HUB_EMBED_SSO_VERIFIER / HUB_EMBED_SSO_CLAIMS_VERIFIER at your own callables.",
+            id="hub_embed.W003",
+        )
+    ]

@@ -17,14 +17,14 @@ Three layers (0.4.0):
 ## Install
 
 ```
-pip install "hub-embed[django] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.4.0#subdirectory=packages/hub-embed"
-pip install "hub-embed[fastapi] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.4.0#subdirectory=packages/hub-embed"
+pip install "hub-embed[django] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.5.0#subdirectory=packages/hub-embed"
+pip install "hub-embed[fastapi] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.5.0#subdirectory=packages/hub-embed"
 ```
 
 Since 0.4.0 Django is an extra: a Django project must install `hub-embed[django]` (plain `hub-embed` installs
-only the core). The Django default verifier (`hub_embed.contrib.your_sso_sdk`) needs `your_sso_sdk` >= 0.7.0;
-the FastAPI path takes a `your_sso_sdk_core.UserTokenVerifier` (from `your_sso_sdk_core`, a dependency of
-`your_sso_sdk-fastapi`).
+only the core). The package names no SSO SDK: the Django default verifier (`hub_embed.contrib.oidc_sdk`)
+uses the SDK each app names in `HUB_EMBED_SSO_SDK_TOKENS` / `HUB_EMBED_SSO_SDK_BACKEND`, and the FastAPI path
+takes the SDK's token verifier object.
 
 ```python
 INSTALLED_APPS = [
@@ -41,10 +41,12 @@ INSTALLED_APPS = [
 | `HUB_EMBED_TOKEN_TTL` | `900` | Launch token lifetime (seconds). |
 | `HUB_EMBED_TOKEN_SALT` | `"hub_embed.launch"` | Signing salt. |
 | `HUB_EMBED_CACHE_ALIAS` | `"default"` | Cache holding payloads and the 60 s identity cache. Use a shared cache (Redis) in production, see check W001. |
-| `HUB_EMBED_SSO_VERIFIER` | `"hub_embed.contrib.your_sso_sdk.verify_and_provision"` | Dotted path to `(access_token, *, external_user_id="") -> User`, raising `SsoIdentityError`. |
+| `HUB_EMBED_SSO_SDK_TOKENS` | `""` | Contrib adapter: dotted path of your SSO SDK module with `verify_user_token`, `UserTokenError`, `TrustedClient`, `trusted_clients`. Empty: SSO launches fail with `sso_unavailable` (check W003). |
+| `HUB_EMBED_SSO_SDK_BACKEND` | `""` | Contrib adapter: dotted path of your SSO SDK's OIDC auth backend class (`get_or_create_user`), used to provision users. |
+| `HUB_EMBED_SSO_VERIFIER` | `"hub_embed.contrib.oidc_sdk.verify_and_provision"` | Dotted path to `(access_token, *, external_user_id="") -> User`, raising `SsoIdentityError`. |
 | `HUB_EMBED_SSO_TRUSTED_CLIENTS` | `[]` | Extra trusted OIDC client ids (contrib adapter). The SDK already trusts the app's own client. |
 | `HUB_EMBED_SSO_CLIENT_CODE` | `SSO_CLIENT_CODE` | Client code the user must be granted (contrib adapter). |
-| `HUB_EMBED_SSO_CLAIMS_VERIFIER` | `"hub_embed.contrib.your_sso_sdk.verify_caller_claims"` | Dotted path to `(access_token, *, caller_client_code) -> dict` (claims with `sub`), raising `SsoIdentityError`. Used by `verify_caller_token`. |
+| `HUB_EMBED_SSO_CLAIMS_VERIFIER` | `"hub_embed.contrib.oidc_sdk.verify_caller_claims"` | Dotted path to `(access_token, *, caller_client_code) -> dict` (claims with `sub`), raising `SsoIdentityError`. Used by `verify_caller_token`. |
 | `HUB_EMBED_SSO_CALLER_CLIENTS` | `{}` | Caller client code -> OIDC client id, or `{"client_id": ..., "slug": ...}` (contrib adapter, `verify_caller_token`). Unlisted callers are refused. |
 | `HUB_EMBED_SSO_TEST_TOKENS_ALLOWED` | `False` | Accept fake `test-sso:<sub>` tokens (contrib adapter). Never in production. |
 | `HUB_EMBED_SSO_TEST_USER_LOOKUP` | username == sub | Dotted path to `(sub) -> User \| None` for fake tokens. |
@@ -238,7 +240,7 @@ class ShopReportLaunchView(APIView):
 ```
 
 The payload has no `user_id`, so `EmbedViewMixin.embed_user` is `None`: the embed view checks
-`launch_payload` itself. With the `your_sso_sdk` adapter the SDK gets only the caller's client as trusted, so a
+`launch_payload` itself. With the contrib adapter the SDK gets only the caller's client as trusted, so a
 token issued to another client fails with `sso_wrong_client` before any network call; a caller missing from
 `HUB_EMBED_SSO_CALLER_CLIENTS` gets `sso_caller_unknown`; a user not granted the caller's client gets
 `sso_token_denied`. Results are cached 60 s per (token, caller client code). A custom claims verifier:
@@ -263,7 +265,12 @@ To expose the token claims, the verifier sets `user.sso_claims` (a dict) on the 
 `identity.claims` is `{}`. The result is cached 60 s per (token, external_user_id) as the user pk plus those
 claims (they may hold personal data such as email or name: use a private cache); the user is re-fetched and must
 be active. Test tokens (`test-sso:`) always give empty claims.
-The `your_sso_sdk` adapter lives in `hub_embed.contrib.your_sso_sdk` and is the only place that mentions the SDK.
+The contrib adapter lives in `hub_embed.contrib.oidc_sdk`; it never names an SDK, the app's settings do:
+
+```python
+HUB_EMBED_SSO_SDK_TOKENS = "your_sso_sdk.user_token"
+HUB_EMBED_SSO_SDK_BACKEND = "your_sso_sdk.auth_backend.YourOIDCBackend"
+```
 
 ## FastAPI provider app
 
@@ -274,7 +281,7 @@ Redis) into the launch tokens: `MemoryLaunchStore` is for tests and development 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from your_sso_sdk_core import TrustedClient, UserTokenVerifier
+from your_sso_sdk_core import TrustedClient, UserTokenVerifier   # your SSO SDK's token verifier
 
 from hub_embed.core import (
     HmacSigner, LaunchTokenInvalid, issue_launch_token, read_launch_token, read_sso_token, verify_caller_claims,

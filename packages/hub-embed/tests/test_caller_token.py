@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import override_settings
 
-from hub_embed.contrib import your_sso_sdk as adapter
+from hub_embed.contrib import oidc_sdk as adapter
 from hub_embed.errors import (
     SSO_CALLER_UNKNOWN,
     SSO_IDP_UNAVAILABLE,
@@ -81,21 +81,22 @@ def fake_verify_user_token(token, *, allowed_clients=None, expected_sub=None, re
 
 @pytest.fixture
 def fake_sdk(monkeypatch):
-    pkg = types.ModuleType("your_sso_sdk")
-    mod = types.ModuleType("your_sso_sdk.user_token")
+    pkg = types.ModuleType("fake_sso_sdk")
+    mod = types.ModuleType("fake_sso_sdk.user_token")
     mod.TrustedClient = FakeTrustedClient
     mod.UserTokenError = FakeUserTokenError
     mod.verify_user_token = fake_verify_user_token
     mod.trusted_clients = lambda include_self=True: [FakeTrustedClient("cid-portal", "portal")]
     pkg.user_token = mod
-    monkeypatch.setitem(sys.modules, "your_sso_sdk", pkg)
-    monkeypatch.setitem(sys.modules, "your_sso_sdk.user_token", mod)
+    monkeypatch.setitem(sys.modules, "fake_sso_sdk", pkg)
+    monkeypatch.setitem(sys.modules, "fake_sso_sdk.user_token", mod)
     return mod
 
 
 @pytest.fixture(autouse=True)
 def _clean(settings):
-    settings.HUB_EMBED_SSO_CLAIMS_VERIFIER = "hub_embed.contrib.your_sso_sdk.verify_caller_claims"
+    settings.HUB_EMBED_SSO_CLAIMS_VERIFIER = "hub_embed.contrib.oidc_sdk.verify_caller_claims"
+    settings.HUB_EMBED_SSO_SDK_TOKENS = "fake_sso_sdk.user_token"
     settings.HUB_EMBED_SSO_CALLER_CLIENTS = CALLERS
     cache.clear()
     SDK_CALLS.clear()
@@ -196,11 +197,11 @@ def test_errors_are_not_cached(fake_sdk):
 
 
 def test_sdk_missing_fails_closed(monkeypatch, caplog):
-    monkeypatch.setitem(sys.modules, "your_sso_sdk.user_token", None)  # missing / too old
+    monkeypatch.setitem(sys.modules, "fake_sso_sdk.user_token", None)  # missing
     with caplog.at_level("ERROR"):
         exc = error_of(body("jwt:cid-portal:s1:portal-app"))
     assert (exc.status_code, exc.error_code) == (401, SSO_UNAVAILABLE)
-    assert "0.7.0" not in str(exc) and "0.7.0" in caplog.text
+    assert "fake_sso_sdk" not in str(exc) and "fake_sso_sdk.user_token" in caplog.text
 
 
 @override_settings(SSO_ENABLED=False)

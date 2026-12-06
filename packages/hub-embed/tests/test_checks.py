@@ -37,3 +37,26 @@ def test_w002_lax():
 @override_settings(SESSION_COOKIE_SAMESITE="None", SESSION_COOKIE_SECURE=True)
 def test_w002_ok():
     assert checks.check_cookie_settings(None) == []
+
+
+@override_settings(
+    HUB_EMBED_SSO_VERIFIER="hub_embed.contrib.oidc_sdk.verify_and_provision", HUB_EMBED_SSO_SDK_TOKENS=""
+)
+def test_w003_contrib_verifier_without_sdk():
+    assert ids(checks.check_sso_sdk(None)) == ["hub_embed.W003"]
+
+
+@override_settings(
+    HUB_EMBED_SSO_VERIFIER="hub_embed.contrib.oidc_sdk.verify_and_provision",
+    HUB_EMBED_SSO_SDK_TOKENS="some_sdk.user_token",
+)
+def test_w003_silent_when_sdk_named():
+    assert checks.check_sso_sdk(None) == []
+
+
+@override_settings(
+    HUB_EMBED_SSO_VERIFIER="tests.fakes.fake_verifier",
+    HUB_EMBED_SSO_CLAIMS_VERIFIER="tests.fakes.fake_verifier",
+)
+def test_w003_silent_with_own_verifiers():
+    assert checks.check_sso_sdk(None) == []

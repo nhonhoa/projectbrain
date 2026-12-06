@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+Changed (breaking)
+- The contrib adapter is generic: `hub_embed.contrib.oidc_sdk` replaces the adapter named after one SDK. The
+  package names no SSO SDK any more; each app names its own in settings:
+  `HUB_EMBED_SSO_SDK_TOKENS` (module with `verify_user_token`, `UserTokenError`, `TrustedClient`,
+  `trusted_clients`) and `HUB_EMBED_SSO_SDK_BACKEND` (OIDC auth backend class, for provisioning). Defaults of
+  `HUB_EMBED_SSO_VERIFIER` / `HUB_EMBED_SSO_CLAIMS_VERIFIER` point at `hub_embed.contrib.oidc_sdk`. Without
+  `HUB_EMBED_SSO_SDK_TOKENS`, SSO launches fail closed with `sso_unavailable`.
+
+Added
+- System check `hub_embed.W003`: a contrib verifier is in use but `HUB_EMBED_SSO_SDK_TOKENS` is empty.
+
 ## 0.4.0
 
 Changed
@@ -15,7 +28,7 @@ Added
   `MemoryLaunchStore`, `issue_launch_token(store, signer, payload, *, mode, ttl=900)`,
   `read_launch_token(store, signer, token, *, allowed_modes, consume=False)` (`consume=True`: single use),
   `verify_caller_claims(access_token, *, caller_client_code, verifier, caller_client_id=None, cache=...,
-  allow_test_tokens=False)` over a `your_sso_sdk_core.UserTokenVerifier`, `frame_headers`, `static_dir`,
+  allow_test_tokens=False)` over the SSO SDK's token verifier, `frame_headers`, `static_dir`,
   `render_error_page`.
 - `hub_embed.fastapi`: `embed_error_response`, `launch_error_json`, `frame_headers`, `static_dir`,
   `MemoryLaunchStore`.
@@ -34,7 +47,7 @@ Added
   code comes from the provider app's own service-client auth, never from the request. 60 s cache keyed by
   sha256 of (token, caller client code, verifier).
 - Setting `HUB_EMBED_SSO_CLAIMS_VERIFIER` (claims-only verifier, `(access_token, *, caller_client_code) ->
-  dict`), default `hub_embed.contrib.your_sso_sdk.verify_caller_claims`.
+  dict`), default: the contrib adapter's `verify_caller_claims`.
 - Setting `HUB_EMBED_SSO_CALLER_CLIENTS` (contrib adapter): caller client code -> OIDC client id (or
   `{"client_id", "slug"}`). The SDK gets only that client as trusted, so a token issued to another client is
   refused before any network call; the result's client id and `azp` are checked again.
@@ -48,11 +61,11 @@ Unchanged: `resolve_embed_user`, `resolve_embed_identity`, `verify_sso_token`, `
 
 Added
 - `hub_embed.identity`: `EmbedIdentity(user, claims)`, `resolve_embed_identity`, `verify_sso_identity`. A
-  verifier exposes claims by setting `user.sso_claims`; `your_sso_sdk` adapter does so with the token userinfo.
+  verifier exposes claims by setting `user.sso_claims`; the contrib adapter does so with the token userinfo.
   Reason: provisioning from a token has no session, so data scope kept there was lost.
 
 Fixed
-- The adapter needs `your_sso_sdk` >= 0.7.0; with an older SDK it reported "not installed" without saying which
+- The adapter needs a recent SSO SDK; with an older SDK it reported "not installed" without saying which
   version is needed. The log now names the version, the client gets a generic "SSO is unavailable"; README
   states the requirement.
 
@@ -68,7 +81,7 @@ Added
 - `hub_embed.errors`: `EmbedLaunchError`, `SsoIdentityError`, error code constants.
 - `hub_embed.identity`: `read_sso_token` (token never in the query string), `resolve_embed_user`, pluggable
   verifier (`HUB_EMBED_SSO_VERIFIER`) with a 60 s cache keyed by sha256 of the token.
-- `hub_embed.contrib.your_sso_sdk`: verifier for the `your_sso_sdk` SDK (lazy import, optional).
+- contrib verifier for an SSO SDK (lazy import, optional).
 - `hub_embed.views`: `EmbedViewMixin` (xframe exempt, embeddable 404/403/500 page, user re-fetch) and
   `issue_launch_url`.
 - `embed-host.js` / `embed-frame.js`: parent-side mount with origin-checked refresh/resize messages, and

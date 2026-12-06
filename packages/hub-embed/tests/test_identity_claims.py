@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import override_settings
 
-from hub_embed.contrib import your_sso_sdk as adapter
+from hub_embed.contrib import oidc_sdk as adapter
 from hub_embed.identity import resolve_embed_identity, resolve_embed_user
 
 pytestmark = pytest.mark.django_db
@@ -53,9 +53,11 @@ def test_adapter_attaches_userinfo_claims(monkeypatch):
     assert adapter.verify_and_provision("a.b.c").sso_claims == {"sub": "s1"}
 
 
-def test_old_sdk_names_required_version_in_log_only(monkeypatch, caplog):
-    monkeypatch.setitem(sys.modules, "your_sso_sdk.user_token", None)
+@override_settings(HUB_EMBED_SSO_SDK_TOKENS="fake_sso_sdk.user_token")
+def test_old_sdk_names_the_module_in_log_only(monkeypatch, caplog):
+    old = types.ModuleType("fake_sso_sdk.user_token")  # too old: no verify_user_token
+    monkeypatch.setitem(sys.modules, "fake_sso_sdk.user_token", old)
     with caplog.at_level("ERROR"), pytest.raises(adapter.SsoIdentityError) as info:
         adapter.verify_and_provision("a.b.c")
-    assert "0.7.0" not in str(info.value)  # the client gets a generic message
-    assert "0.7.0" in caplog.text
+    assert "fake_sso_sdk" not in str(info.value)  # the client gets a generic message
+    assert "fake_sso_sdk.user_token" in caplog.text

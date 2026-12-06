@@ -6,8 +6,8 @@ from django.core.cache import caches
 DEFAULT_TOKEN_TTL = 900
 DEFAULT_TOKEN_SALT = "hub_embed.launch"
 DEFAULT_CACHE_ALIAS = "default"
-DEFAULT_VERIFIER = "hub_embed.contrib.your_sso_sdk.verify_and_provision"
-DEFAULT_CLAIMS_VERIFIER = "hub_embed.contrib.your_sso_sdk.verify_caller_claims"
+DEFAULT_VERIFIER = "hub_embed.contrib.oidc_sdk.verify_and_provision"
+DEFAULT_CLAIMS_VERIFIER = "hub_embed.contrib.oidc_sdk.verify_caller_claims"
 
 
 def token_ttl() -> int:

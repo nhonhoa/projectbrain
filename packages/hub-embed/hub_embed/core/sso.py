@@ -1,7 +1,7 @@
 """Verify the caller's SSO access token without Django and without creating a user.
 
 The provider app (any framework) receives ``sso_access_token`` in the launch API body from an already
-authenticated calling service, and checks it with a ``your_sso_sdk_core.UserTokenVerifier`` that trusts ONLY
+authenticated calling service, and checks it with the SSO SDK's token verifier that trusts ONLY
 the caller's OIDC client. The SDK is not imported here: any object with
 ``verify(token, *, require_client_code)`` returning ``VerifiedUserToken``-like results and
 raising errors with a ``code`` attribute works.
@@ -176,7 +176,8 @@ def verify_caller_claims(access_token: str, *, caller_client_code: str, verifier
     :param access_token: the token from the launch API body (see :func:`read_sso_token`).
     :param caller_client_code: client code of the already-authenticated calling service, chosen by the
         provider app (e.g. from its API key). Never take it from the request body, query or headers.
-    :param verifier: ``your_sso_sdk_core.UserTokenVerifier`` trusting ONLY the caller's client, e.g.
+    :param verifier: the SDK's token verifier (e.g. a ``UserTokenVerifier``) trusting ONLY the
+        caller's client, e.g.
         ``UserTokenVerifier(sso_url, [TrustedClient(caller_cid, slug)])``. Create it once and reuse it.
     :param caller_client_id: OIDC client id of the caller; default: the verifier's only trusted client.
     :param cache: result cache; ``None`` disables it. Default: an in-process cache.
