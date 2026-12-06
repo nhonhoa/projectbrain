@@ -65,3 +65,19 @@ the API: the consumer can still call HTTP directly.
    The tests of the last release run unchanged on new code (no regression), and an adapter has a
    test that imports the SDK without the framework installed. A client accepts a session from the
    caller or shares one per process instead of opening one per call.
+8. **A consumer without access to the provider's repo still builds and runs in full.** An app that
+   uses another project's private SDK must install on a machine and by a git user that cannot read
+   that repo (or reach its folder on disk), with every feature on.
+   - The app carries prebuilt wheels in its own repo (`vendor/<sdk>-wheels/*.whl`) and a
+     `requirements-<sdk>-offline.txt` that pins the exact versions. The git-based requirements file
+     stays for people who have access; the offline file is a parallel path, not a replacement.
+   - Build each wheel from the provider's release tag (`git archive <tag>`, then `pip wheel
+     --no-deps`), never from a working tree with uncommitted changes, and never install it editable
+     (`-e`) from a sibling project folder: that ties the deployment to the developer's disk.
+   - An upgrade is one commit: bump the tag in the git file, rebuild the wheel, bump the pin in the
+     offline file.
+   - Done means: the wheel installs into a clean virtualenv, the package imports, and the app starts
+     with the feature enabled. A feature switch (`<FEATURE>_ENABLED=0`) is only for a machine that
+     cannot reach the service itself, never a way around a missing SDK. State in the README which
+     service URL and token the SDK needs at run time, because an installed SDK does not help when
+     the service is unreachable.

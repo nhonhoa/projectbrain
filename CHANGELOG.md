@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-06
+### Changed
+
+- `sdk` pack rule 8: an app that uses another project's private SDK carries prebuilt wheels and an offline requirements file in its own repo, so a git user without access to the provider's repo still builds and runs every feature (wheel from the release tag, never editable, checked in a clean virtualenv).
+
 ## [0.17.2] - 2026-12-06
 ### Changed
 
