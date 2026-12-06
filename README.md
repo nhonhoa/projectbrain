@@ -33,8 +33,8 @@ that.
 ## Install
 
 ```
-pip install "git+https://github.com/nhonhoa/projectbrain@v0.15.0"
-                       # or: uv tool install "git+https://github.com/nhonhoa/projectbrain@v0.15.0"
+pip install "git+https://github.com/nhonhoa/projectbrain@v0.16.0"
+                       # or: uv tool install "git+https://github.com/nhonhoa/projectbrain@v0.16.0"
                        # install a released tag (see Releases and CHANGELOG.md);
                        # `main` is the development branch
 pbrain setup           # once per machine: start the review page now and at every login;
@@ -513,6 +513,9 @@ projects. Without it, or without a wiki, nothing is added. Only config files are
 6. Just enough. Nothing is bundled unless it measurably helps.
 
 ## Development
+
+The history was rewritten on 2026-12-06: a clone made before that date must not push until it is
+moved to the new history, see [docs/history-rewrite.md](docs/history-rewrite.md).
 
 ```
 pip install -e . pytest ruff
