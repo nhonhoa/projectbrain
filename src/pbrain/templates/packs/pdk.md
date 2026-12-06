@@ -9,7 +9,7 @@ loads them. A plugin never imports host code, and the kit never imports a web fr
 1. **Contract.** One abstract base class, required methods marked `@abstractmethod`. Capabilities
    come from the base class or from the manifest, not both. Metadata lives only in a manifest file
    (key, name, version, `api_version`, dependencies without URLs); unknown manifest fields are
-   rejected. Configuration is a typed model that forbids extra fields, secrets typed as secret
+   rejected, with a hint for the likely typo (a key that is derived from the base class says so). Configuration is a typed model that forbids extra fields, secrets typed as secret
    strings; the host builds its form from the schema. One folder per plugin, folder name = key,
    loaded under its own namespace; a duplicate key is rejected, never "last one wins". The key
    pattern is defined once, in the kit.
@@ -56,7 +56,10 @@ loads them. A plugin never imports host code, and the kit never imports a web fr
      config, never through module state.
    - The host calls a plugin only through one dispatcher (a capability call), not by reaching into
      its classes.
-   - A new capability defaults to "cannot do it", so existing plugins need no change.
+   - A new capability defaults to "cannot do it", so existing plugins need no change: the base
+     method returns or raises one typed "not available" result that the dispatcher turns into the
+     host's answer. Callers ask whether the capability exists, never which plugin it is (no
+     `if key == "..."` in the host).
    - A plugin that receives webhooks verifies the signature, deduplicates, queues the work and
      acknowledges fast; inbound handling is idempotent.
    - Behavior of an external system you could not verify is marked (`TODO(verify)`) and tested

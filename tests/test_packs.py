@@ -20,7 +20,8 @@ def read(root, name):
 
 def test_builtin_packs_are_complete(tmp_path):
     found = packs.available(load(tmp_path))
-    assert {"core", "refactor-safe", "generalize", "data-safety", "web", "pdk", "sdk"} <= set(found)
+    wanted = {"core", "refactor-safe", "generalize", "data-safety", "web", "pdk", "sdk", "api"}
+    assert wanted <= set(found)
     assert [n for n, p in found.items() if p.always] == ["core"]
     assert len(found["core"].body.splitlines()) <= 15
 

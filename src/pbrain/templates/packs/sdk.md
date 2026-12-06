@@ -51,9 +51,17 @@ the API: the consumer can still call HTTP directly.
      `recommended_sdk_version` with the newest SDK so it is not typed by hand and forgotten.
    - Removing a function: `DeprecationWarning` with `stacklevel`, the old name kept as an alias for
      at least one minor release. Major upgrades come with step-by-step upgrade notes.
+   - `__version__`, `pyproject.toml`, the tag and the CHANGELOG say the same version; a test or the
+     release script checks it. A build without git vendors a wheel instead of installing from git.
+   - A breaking change is announced to every app that uses the SDK (`pbrain consumers`) before release.
+   - Upgrading an app: read the CHANGELOG from the pinned version, upgrade in a commit of its own,
+     and open every screen that calls the SDK.
 6. **Documentation.** The README opens with "3 steps" (install, set environment variables, one call
    that works). Public API documentation lists every endpoint the SDK uses, with error codes. A long
    business contract stays in the provider's own wiki; shared pages only point to it.
 7. **Tests on both sides.** The provider keeps contract samples (request, response, error codes) in
    its repo; server tests and SDK tests run against the same samples. The SDK has a replaceable
    transport or fake client so consumers test without a server, and a sample consumer site that runs.
+   The tests of the last release run unchanged on new code (no regression), and an adapter has a
+   test that imports the SDK without the framework installed. A client accepts a session from the
+   caller or shares one per process instead of opening one per call.

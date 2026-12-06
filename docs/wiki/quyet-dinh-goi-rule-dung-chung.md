@@ -40,6 +40,10 @@ Tiêu chuẩn của một gói:
 Gói ở `src/pbrain/templates/packs/`, lệnh ở `src/pbrain/packs.py` (`pbrain packs list|show|add|remove|sync`). `pbrain init --packs` và câu hỏi cuối của wizard chọn gói lúc cài; mặc định không chọn gì.
 
 ## Chỗ lệch
+- Đợt ba (2026-12-06) thêm gói `api` (endpoint và công cụ MCP): tra rồi dùng lại hoặc mở rộng trước khi tạo mới; cùng
+  business thì một bên gọi lại bên kia (SSOT) và xử lý ngay khi gặp; danh mục route sinh từ app, có test kiểm.
+  Chủ dự án quyết thêm: họ module cùng loại làm chung trước, riêng chỉ khi không khái quát được, lớp chung mặc định
+  trả "không có" và nơi gọi hỏi capability chứ không hỏi tên plugin; manifest từ chối khóa lạ (đã siết ở các kit).
 - Một nguồn cho luật SDK/PDK: nội dung luật nằm ở gói `pdk`, `sdk`, `generalize` (công khai); repo tri thức
   riêng chỉ giữ thực trạng từng dự án; CLAUDE.md của dự án chỉ giữ phần riêng và một dòng trỏ tới gói.
   Chỗ nào còn chép rời luật thì agent của dự án đó thay bằng con trỏ.

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-06
+### Added
+
+- Rule pack `api`: before adding an HTTP endpoint or MCP tool, find, reuse or extend an existing one; one resource has one path and one business rule has one implementation (the duplicate calls the owner and is retired); a route and tool catalog generated from the app and checked by a test makes growth visible.
+- `sdk` pack: the version in code, `pyproject.toml`, tag and CHANGELOG agree; breaking changes are announced to consumers; upgrade steps for an app; tests of the last release keep passing; adapters import without their framework; a shared client session.
+
+### Changed
+
+- `generalize` pack: members of one kind share one business, so shared first and local only when it cannot be generalized; the shared layer answers "not available" by default.
+- `pdk` pack: an unknown manifest field is rejected with a hint for the likely typo; a missing capability yields one typed "not available" result and callers never branch on a plugin's name.
+
 ## [0.16.0] - 2026-12-06
 ### Added
 
