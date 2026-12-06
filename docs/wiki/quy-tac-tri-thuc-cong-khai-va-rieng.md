@@ -44,3 +44,7 @@ Luật:
 ## Liên quan
 - xem thêm: [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md)
 - xem thêm: [Sổ đăng ký nơi dùng gói chung](quyet-dinh-so-dang-ky-noi-dung-goi.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Gói rule dùng chung đi theo bản pbrain, dự án chọn và nâng khi được nhắc](quyet-dinh-goi-rule-dung-chung.md)
+<!-- /pbrain:refs -->

@@ -39,3 +39,7 @@ Chỉ có tác dụng với dự án đang chạy pbrain từ 0.13.0 trở lên:
 
 ## Liên quan
 - phụ thuộc: [Đánh số phiên bản và quy trình release](quyet-dinh-phien-ban-va-release.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Gói rule dùng chung đi theo bản pbrain, dự án chọn và nâng khi được nhắc](quyet-dinh-goi-rule-dung-chung.md) (phụ thuộc)
+<!-- /pbrain:refs -->

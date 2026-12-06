@@ -310,8 +310,9 @@ def test_yes_takes_every_default_without_asking(tmp_path, run_cli, helpers, monk
 def test_wizard_enter_accepts_and_n_declines(tmp_path, run_cli, helpers, monkeypatch):
     _make_python_project(tmp_path, helpers)
     monkeypatch.setattr(init, "_interactive", lambda: True)
-    # config=Enter, roots=Enter, wiki=Enter, hooks=n, pre-commit=Enter, rules=n, extends=Enter
-    answers = iter(["", "", "", "n", "", "n", ""])
+    # config=Enter, roots=Enter, wiki=Enter, hooks=n, pre-commit=Enter, rules=n, extends=Enter,
+    # packs=Enter
+    answers = iter(["", "", "", "n", "", "n", "", ""])
     monkeypatch.setattr("builtins.input", lambda *_: next(answers))
     code, _, _ = run_cli("--root", tmp_path, "init")
     assert code == 0
@@ -325,7 +326,7 @@ def test_wizard_enter_accepts_and_n_declines(tmp_path, run_cli, helpers, monkeyp
 def test_wizard_custom_roots(tmp_path, run_cli, helpers, monkeypatch):
     _make_python_project(tmp_path, helpers)
     monkeypatch.setattr(init, "_interactive", lambda: True)
-    answers = iter(["", "app, lib", "n", "n", "n", "n", ""])
+    answers = iter(["", "app, lib", "n", "n", "n", "n", "", ""])
     monkeypatch.setattr("builtins.input", lambda *_: next(answers))
     run_cli("--root", tmp_path, "init")
     assert 'roots = ["app", "lib"]' in (tmp_path / "pbrain.toml").read_text(encoding="utf-8")
@@ -527,3 +528,26 @@ def test_fresh_wiki_index_matches_sync_in_detected_language(tmp_path, run_cli):
     assert index == wikisync.render_index(config, wikisync.build(config))
     errors, _ = check.run(config, [], everything=True)
     assert not [e for e in errors if "index.md" in e]
+
+
+def test_wizard_and_flag_choose_packs(tmp_path, run_cli, helpers, monkeypatch):
+    _make_python_project(tmp_path, helpers)
+    monkeypatch.setattr(init, "_interactive", lambda: True)
+    asked = []
+
+    def answer(question=""):
+        asked.append(question)
+        return "core, data-safety" if "working rules" in question else ""
+
+    monkeypatch.setattr("builtins.input", answer)
+    code, out, _ = run_cli("--root", tmp_path, "init")
+    assert code == 0 and any("working rules" in q for q in asked)
+    assert load(tmp_path).packs.use == ("core", "data-safety")
+    assert "Every changed line must trace" in (tmp_path / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+def test_packs_flag_skips_unknown_names(tmp_path, run_cli, helpers):
+    _make_python_project(tmp_path, helpers)
+    code, out, _ = run_cli("--root", tmp_path, "init", "--config", "--packs", "nope")
+    assert code == 0 and "skipped  packs" in out
+    assert load(tmp_path).packs.use == ()

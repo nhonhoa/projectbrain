@@ -28,6 +28,8 @@ from urllib.parse import unquote
 from . import onboard
 from .init import MARK_END, MARK_START
 from .onboard import ONBOARD_DIR, RULE_FILES, _flat, _tokens
+from .packs import END as PACKS_END
+from .packs import START as PACKS_START
 
 MOVED_START = "<!-- pbrain:moved:start -->"
 MOVED_END = "<!-- pbrain:moved:end -->"
@@ -81,13 +83,15 @@ def _digest(text: str) -> str:
 
 
 def _scan(lines: list[str]) -> list[str]:
-    """Kind of each line: ``text``, ``code`` (inside a fence), ``managed`` or ``moved`` block."""
+    """Kind of each line: ``text``, ``code`` (fenced) or a ``managed``/``packs``/``moved`` block."""
     kinds, state, fence = [], "text", ""
     for line in lines:
         stripped = line.strip()
         if state == "text":
             if stripped == MARK_START:
                 state = "managed"
+            elif stripped == PACKS_START:
+                state = "packs"
             elif stripped == MOVED_START:
                 state = "moved"
             elif (match := FENCE.match(line)) is not None:
@@ -97,8 +101,10 @@ def _scan(lines: list[str]) -> list[str]:
                 kinds.append("code")
                 state = "text"
                 continue
-        elif (state == "managed" and stripped == MARK_END) or (
-            state == "moved" and stripped == MOVED_END
+        elif (state, stripped) in (
+            ("managed", MARK_END),
+            ("packs", PACKS_END),
+            ("moved", MOVED_END),
         ):
             kinds.append(state)
             state = "text"
@@ -129,7 +135,7 @@ def split_sections(path: str, lines: list[str]) -> list[dict]:
         )
 
     for i, line in enumerate(lines):
-        if kinds[i] in ("managed", "moved"):
+        if kinds[i] in ("managed", "packs", "moved"):
             close(i - 1)
             current = None
         elif kinds[i] == "text" and HEADING.match(line):

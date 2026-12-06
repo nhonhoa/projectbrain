@@ -13,8 +13,8 @@ covers:
   - src/pbrain/templates/onboard/guide.md
 sources:
   - src/pbrain/onboard.py
-verified: 2026-12-04
-verified_hash: 54cf541aa1abd562
+verified: 2026-12-06
+verified_hash: 13490c600f48e857
 ---
 ## Ý định
 Chủ dự án nhận thấy nhiều agent viết spec và tri thức dạng wiki thẳng vào CLAUDE.md hoặc AGENTS.md.
@@ -84,3 +84,7 @@ agent khác dựa vào dòng link trong khối link.
 ## Liên quan
 - mở rộng: [Onboarding dự án có sẵn bằng subagent rẻ](quyet-dinh-onboard-bang-subagent-re.md)
 - phụ thuộc: [Không gọi LLM khi tra cứu, chỉ dùng thư viện chuẩn](quy-tac-khong-goi-llm-khong-phu-thuoc.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Gói rule dùng chung đi theo bản pbrain, dự án chọn và nâng khi được nhắc](quyet-dinh-goi-rule-dung-chung.md) (xem thêm)
+<!-- /pbrain:refs -->

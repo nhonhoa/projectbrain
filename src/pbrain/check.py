@@ -8,6 +8,7 @@ Steps, in order:
 4. Wiki lint; wiki pages whose covered code changed (warning).
 5. Behavior cases.
 6. Agent rule files: dead links in the moved block (error), files over the token budget (warning).
+7. Shared rule packs waiting for `pbrain packs sync` (warning).
 
 Errors make the command exit 1. Warnings are printed and leave the exit code at 0.
 """
@@ -97,6 +98,16 @@ def run(
         from . import consumers
 
         warnings += consumers.check_warnings(config, paths)
+    except Exception:  # noqa: BLE001
+        pass
+    try:  # an update waiting is advice, never a failure
+        from . import packs
+
+        stale = packs.outdated(config)
+        if stale:
+            warnings.append(
+                f"packs: out of date: {', '.join(stale)}; run `pbrain packs sync` and review"
+            )
     except Exception:  # noqa: BLE001
         pass
     rule_errors, rule_warnings = rules.check_rule_files(config, paths, everything)

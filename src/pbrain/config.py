@@ -87,6 +87,16 @@ class RulesConfig:
 
 
 @dataclass(frozen=True)
+class PacksConfig:
+    # Shared rule packs the project chose (`pbrain packs list`).
+    use: tuple[str, ...] = ()
+    # Folder of the generated files of the packs that are read on demand.
+    dir: str = "docs/agent-rules"
+    # Rule files that get the block; empty = those that have it, else the first one present.
+    files: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Config:
     root: Path
     project: str = ""
@@ -99,6 +109,7 @@ class Config:
     reuse: ReuseConfig = field(default_factory=ReuseConfig)
     check: CheckConfig = field(default_factory=CheckConfig)
     rules: RulesConfig = field(default_factory=RulesConfig)
+    packs: PacksConfig = field(default_factory=PacksConfig)
 
     @property
     def wiki_dir(self) -> Path:
@@ -174,4 +185,5 @@ def load(root: Path | None = None) -> Config:
         reuse=_section(ReuseConfig, raw.get("reuse", {})),
         check=_section(CheckConfig, raw.get("check", {})),
         rules=_section(RulesConfig, raw.get("rules", {})),
+        packs=_section(PacksConfig, raw.get("packs", {})),
     )

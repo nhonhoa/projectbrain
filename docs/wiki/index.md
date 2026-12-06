@@ -4,7 +4,7 @@
 
 ## Chủ đề
 
-- **Nguyên tắc thiết kế** (6) - pbrain được làm gì, không được làm gì, và viết tri thức ra sao
+- **Nguyên tắc thiết kế** (7) - pbrain được làm gì, không được làm gì, và viết tri thức ra sao
 - **Wiki và đồ thị liên kết** (7) - front matter, index theo chủ đề, khối ref, drift
 - **Hook và tự động hoá** (4) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
 - **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
@@ -23,6 +23,7 @@
 
 - [Đánh số phiên bản và quy trình release](quyet-dinh-phien-ban-va-release.md) - SemVer; khi còn 0.x thì MINOR cho tính năng hoặc thay đổi phá vỡ, PATCH cho sửa lỗi; chỉ release từ main sạch và xanh, người dùng cài theo tag chứ không theo main. `release` `semver` `version`
 - [Dự án tự biết pbrain của mình đã cũ, nhắc lúc mở phiên để agent của dự án tự nâng](quyet-dinh-nhac-nang-pbrain-luc-mo-phien.md) - Bản phát hành cao nhất biết được trên máy lấy từ bản cài không editable đã chạy và tag v* của repo nguồn; session-start của dự án chạy bản cũ hơn in một dòng chỉ cách nâng, agent của dự án đó tự nâng và commit. `release` `nang-cap` `session-start`
+- [Gói rule dùng chung đi theo bản pbrain, dự án chọn và nâng khi được nhắc](quyet-dinh-goi-rule-dung-chung.md) - Luật làm việc đã áp dụng tốt được đóng thành gói trong pbrain; dự án chọn gói, lõi nằm thẳng trong file quy tắc, phần còn lại đọc khi cần; cập nhật theo kiểu nhắc rồi nâng. `packs` `rules` `claude-md` `release`
 - [Tool chỉ ghi phần dẫn xuất, không ghi tri thức](quyet-dinh-tool-chi-ghi-phan-dan-xuat.md) - Tool được sinh index và khối ref; nội dung tri thức do người và agent viết. `index` `ref`
 - [Wiki của pbrain viết tiếng Việt](quyet-dinh-wiki-viet-tieng-viet.md) - Người dùng và người đóng góp ban đầu là người Việt, nên trang wiki viết tiếng Việt. `ngon-ngu`
 

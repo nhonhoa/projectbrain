@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-06
+### Added
+
+- `pbrain packs list|show|add|remove|sync`: opt-in shared rule packs (`core`, `refactor-safe`, `generalize`, `data-safety`, `web`), chosen in `[packs]` of `pbrain.toml`. `core` goes into the rule file between markers; the others become files under `docs/agent-rules/` linked with the situation in which to read them. `extends` repos can add packs in `packs/`. Projects only change on `sync`; session start and `pbrain check` say when one is waiting. `pbrain init --packs NAMES` and a last wizard question choose packs while installing.
+
 ## [0.13.0] - 2026-12-04
 
 ### Added

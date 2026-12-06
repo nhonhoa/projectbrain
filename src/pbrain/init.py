@@ -12,6 +12,7 @@ leaves a working setup:
 - no flags on a terminal (or ``--yes`` anywhere): a short wizard that detects the project (source
   roots, rules file, git) and asks one yes/no question per step; the default is the common choice
   (everything on, Enter accepts). ``--yes`` takes every default without asking.
+- ``--packs NAMES`` choose shared working rule packs (see ``pbrain packs``); the wizard asks too.
 - ``--extends URL`` link the project to a shared knowledge repo (repeatable): writes ``extends``,
   fetches the repo and fills in the wiki headings and cases directory from its ``pbrain.toml``.
   On a terminal, ``--config``/``--all`` ask for a repo when none is set (``--no-extends`` skips).
@@ -374,6 +375,7 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
         "lang": "",
         "lang_docs": 0,
         "extends": None,
+        "packs": [],
         "onboard": bool(docs) or bool(big),
     }
     creating = not (config.root / CONFIG_NAME).exists()
@@ -437,6 +439,11 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
     if not config.extends and not no_extends:
         answer = input("Shared knowledge repo (git URL or path, Enter to skip): ").strip()
         choice["extends"] = answer or None
+    answer = input(
+        "Shared working rules to add (names, comma-separated; see `pbrain packs list`; "
+        "Enter to skip): "
+    )
+    choice["packs"] = [name.strip() for name in answer.split(",") if name.strip()]
     return choice
 
 
@@ -613,6 +620,16 @@ def install_rules(config, file_name: str) -> str:
     return f"updated  {file_name}"
 
 
+def install_packs(config, names: str) -> list[str]:
+    """Choose shared rule packs (``pbrain packs``) from a comma-separated list of names."""
+    from . import packs
+
+    try:
+        return packs.add(config, [n.strip() for n in names.split(",") if n.strip()])
+    except ValueError as error:
+        return [f"skipped  packs: {error}"]
+
+
 def _run(args, config) -> int:
     steps = []
     flags = (
@@ -623,6 +640,7 @@ def _run(args, config) -> int:
         args.rules,
         args.all,
         args.extends,
+        args.packs,
         args.onboard,
     )
     roots = ()
@@ -635,6 +653,7 @@ def _run(args, config) -> int:
         args.rules = args.rules or choice["rules"]
         args.onboard = args.onboard or choice["onboard"]
         roots = choice["roots"]
+        args.packs = args.packs or ",".join(choice["packs"])
         lang, lang_docs = choice["lang"], choice["lang_docs"]
         if choice["extends"]:
             args.extends = [choice["extends"]]
@@ -672,12 +691,16 @@ def _run(args, config) -> int:
         steps.append(install_pre_commit(config))
     if args.rules:
         steps.append(install_rules(config, args.rules))
+    if args.packs:
+        steps += install_packs(config_module.load(config.root), args.packs)
     if args.onboard:
         steps += request_onboarding(config_module.load(config.root))
     lines = steps or report(config)
     lines += register_project(config)
     if steps and not args.onboard:
         lines += onboard_hint(config)
+    if steps and not config_module.load(config.root).packs.use:
+        lines.append("next     shared working rules are optional: `pbrain packs list`")
     for line in lines:
         print(line)
     return 0
@@ -772,6 +795,11 @@ def add_parser(subparsers) -> None:
     parser.add_argument("--pre-commit", action="store_true", help="Add pbrain to git pre-commit.")
     parser.add_argument(
         "--rules", metavar="FILE", help="Write agent rules into FILE between markers."
+    )
+    parser.add_argument(
+        "--packs",
+        metavar="NAMES",
+        help="Choose shared working rules, comma-separated (`pbrain packs list`).",
     )
     parser.add_argument(
         "--extends",

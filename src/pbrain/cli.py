@@ -29,6 +29,7 @@ COMMAND_MODULES = (
     "pbrain.linkmap",
     "pbrain.serve",
     "pbrain.onboard",
+    "pbrain.packs",
 )
 
 

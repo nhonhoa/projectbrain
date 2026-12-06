@@ -33,8 +33,8 @@ that.
 ## Install
 
 ```
-pip install "git+https://github.com/nhonhoa/projectbrain@v0.8.0"
-                       # or: uv tool install "git+https://github.com/nhonhoa/projectbrain@v0.8.0"
+pip install "git+https://github.com/nhonhoa/projectbrain@v0.14.0"
+                       # or: uv tool install "git+https://github.com/nhonhoa/projectbrain@v0.14.0"
                        # install a released tag (see Releases and CHANGELOG.md);
                        # `main` is the development branch
 pbrain setup           # once per machine: start the review page now and at every login;
@@ -367,6 +367,31 @@ to = "billing-api"
 via = "internal reconcile API"
 kind = "api"              # api | sso | package | data | queue | embed | infra
 ```
+
+## Shared rule packs
+
+Working rules that proved useful, kept short and chosen per project. Nothing is added unless asked.
+
+```
+pbrain packs list                      # core, refactor-safe, generalize, data-safety, web
+pbrain packs add core data-safety      # writes the choice to pbrain.toml, then the rules
+pbrain packs sync                      # after an upgrade: rewrite, then review the diff
+pbrain packs remove data-safety
+```
+
+`pbrain init --packs core,data-safety` (or the last question of the `init` wizard) chooses them
+while installing.
+
+`core` is short and goes straight into the rule file (`CLAUDE.md`, or the files listed in
+`[packs] files`) between its own markers. The other packs become files under `docs/agent-rules/`
+(`[packs] dir`), linked from that block with the situation in which to read them. Commit them: an
+agent without pbrain reads them too.
+
+A project does not change by itself. When a newer pbrain (or a pack in an `extends` repo) differs
+from what is written, session start and `pbrain check` say so; `pbrain packs sync` applies it.
+Hand-edited generated files are kept unless `--force` is given. A knowledge repo adds its own packs
+as `packs/<name>.md` with `title`, `summary` and `load: always` or `when: <situation>` in the front
+matter; its pack replaces a built-in one of the same name.
 
 ## Agent skills and `skillkit`
 
