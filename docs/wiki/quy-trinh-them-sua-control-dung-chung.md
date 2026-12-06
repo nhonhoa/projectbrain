@@ -6,8 +6,8 @@ summary: Sổ tay từng bước để thêm hay sửa control trong gói dùng 
 tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
 status: active
 trust: requested
-verified: 2026-12-05
-verified_hash: 9146684de2fc1243
+verified: 2026-12-07
+verified_hash: 68dd123a3c5d8c39
 covers:
   - packages/hub-ui/pyproject.toml
   - packages/hub-ui/tests/test_showcase.py
@@ -86,3 +86,7 @@ thật. Với `hub-ui`:
 - phụ thuộc: [Tri thức công khai và tri thức riêng](quy-tac-tri-thuc-cong-khai-va-rieng.md)
 - xem thêm: [Sổ đăng ký nơi dùng gói chung](quyet-dinh-so-dang-ky-noi-dung-goi.md)
 - xem thêm: [Phiên bản và phát hành](quyet-dinh-phien-ban-va-release.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Combobox của hub-ui luôn có mũi tên, ô lọc select của HubGrid dùng chung combobox đó](quyet-dinh-hub-ui-combobox-mui-ten-va-select-cua-grid.md)
+<!-- /pbrain:refs -->

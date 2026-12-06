@@ -71,6 +71,15 @@ pager.set(filtered.length);          // new total (keeps page, clamped); pager.s
 const { offset, pageSize } = pager.get();   // rows.slice(offset, offset + pageSize)
 ```
 
+Combobox look: the right edge always shows a chevron-down arrow (click opens/closes the list); an optional
+field that has a value also shows an (x) just before the arrow (clears to empty, calls `onChange("")`); a
+required field keeps only the arrow; a disabled field shows a dimmed arrow. On a `fetchItems`-only source
+(suggestions appear only after typing) the arrow just focuses the input. The input gets `role="combobox"`,
+`aria-expanded`, `aria-controls`; ArrowDown opens a closed list. `SearchCombobox.attach()` returns
+`{isOpen, close, toggle}`. Gotchas: a `select[data-all-value]` / empty-less `<select>` counts as required (no
+(x)); the `.sc-*` rules of 0.2.0 are frozen by `tests/test_css_split.py`, so add overrides after them instead
+of editing them.
+
 `<select data-combobox>` options filled by JS later are picked up automatically (placeholder, required,
 disabled), or call `SearchCombobox.refresh(select)`. Free-text creation (TomSelect `create`):
 `SearchCombobox.picker({..., create: true, onCreate: (text) => ({value: id, label: text})})`, or
@@ -139,6 +148,12 @@ Reset button: a small funnel-with-x button (`.hub-grid-reset`, "Xóa tất cả 
 state equals the defaults (`th data-value` values and `defaultSort`) and primary-coloured otherwise; a click
 calls `grid.reset()` (`fixedParams` are kept, one change is emitted). In compact mode the panel starts with
 the same icon-only button. Its title is "Xóa tất cả bộ lọc" when active, "Chưa có bộ lọc nào" otherwise. Hide it with `resetButton: false` / `data-reset-button="false"`.
+
+Select filters are comboboxes: when `search-combobox.js` is loaded **before** `hub-grid.js`, each `select`
+filter is enhanced with `SearchCombobox.enhance` (type-ahead, arrow, (x) to go back to "Tất cả"). The hidden
+`<select>` still holds the value. Opt out with `selectCombobox: false` / `data-select-combobox="false"` (plain
+`<select>`; also the behaviour when the script is not loaded). Note: a custom `data-all-value` other than `""`
+makes the field required-style (arrow only, no (x)); "Tất cả" is then an ordinary list item.
 
 Filter controls: text and number filters have a funnel button (op menu + "Xóa lọc"); select and date
 filters have none (the "Tất cả" option and the popover's "Xóa" clear them). An active filter is shown by

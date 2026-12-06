@@ -586,6 +586,8 @@
                 ? pick(o.urlMode, d.urlMode, "") : (mode === "server" ? "hash" : "query"),
             resetButton: o.resetButton !== undefined ? !!o.resetButton
                 : (d.resetButton !== undefined ? !/^(false|0|no)$/i.test(d.resetButton) : true),
+            selectCombobox: o.selectCombobox !== undefined ? !!o.selectCombobox
+                : (d.selectCombobox !== undefined ? !/^(false|0|no)$/i.test(d.selectCombobox) : true),
             historyPush: o.historyPush !== undefined ? !!o.historyPush
                 : (d.historyPush !== undefined ? !/^(false|0|no)$/i.test(d.historyPush) : false),
         };
@@ -866,7 +868,15 @@
                 btn.setAttribute("aria-label", "Tùy chọn lọc");
                 wrap.appendChild(btn);
             }
-            const ctl = { key, type, wrap, el, btn, col, ops: [], t: 0 };
+            const ctl = { key, type, wrap, el, btn, col, ops: [], t: 0, inputId: el.id };
+            // select filter -> combobox (type-ahead + arrow/x), unless selectCombobox:false or
+            // search-combobox.js is not loaded (then it stays a plain <select>). The hidden <select>
+            // keeps the value, so everything below (change, .value, _fillSelect) works unchanged.
+            if (type === "select" && this.opts.selectCombobox && window.SearchCombobox) {
+                const cb = window.SearchCombobox.enhance(el);
+                cb.input.setAttribute("aria-label", col.title || key);
+                ctl.inputId = cb.input.id;
+            }
 
             if (btn) btn.addEventListener("click", () => this._openFunnel(key, btn));
             if (type === "select") {
@@ -948,7 +958,7 @@
                     const field = mk("div", "hub-grid-pf");
                     const label = mk("label", "hub-grid-pl");
                     label.textContent = col.title || col.key;
-                    label.htmlFor = ctl.el.id;
+                    label.htmlFor = ctl.inputId;
                     field.appendChild(label); field.appendChild(ctl.wrap);
                     field.hidden = this._hidden.has(col.key);
                     panel.appendChild(field);

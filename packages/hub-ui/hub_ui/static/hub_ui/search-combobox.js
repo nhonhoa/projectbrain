@@ -57,6 +57,7 @@ API đầy đủ:
 */
 window.SearchCombobox = (function () {
     const stripVN = (s) => HubFmt.stripVN(s);
+    let UID = 0;
 
     // Nguồn dùng lại theo tên ("concept"): attach(input, {source: "ten"}) lấy sẵn cách nạp dữ liệu.
     const SOURCES = {};
@@ -149,7 +150,17 @@ window.SearchCombobox = (function () {
 
         // Hộp gợi ý chỉ nằm trong body lúc đang mở: trang dựng lại DOM liên tục (tạo ô mới mỗi lần
         // render) không để lại hộp mồ côi.
-        function hide() { box.style.display = "none"; box.remove(); active = -1; }
+        function hide() { box.style.display = "none"; box.remove(); active = -1; input.setAttribute("aria-expanded", "false"); }
+        const isOpen = () => box.isConnected && box.style.display !== "none";
+        // Chuẩn ARIA combobox: ô là combobox, hộp gợi ý là listbox, từng dòng là option.
+        const listId = `sc-list-${++UID}`;
+        box.id = listId;
+        box.setAttribute("role", "listbox");
+        input.setAttribute("role", "combobox");
+        input.setAttribute("aria-autocomplete", "list");
+        input.setAttribute("aria-haspopup", "listbox");
+        input.setAttribute("aria-controls", listId);
+        input.setAttribute("aria-expanded", "false");
 
         // Dòng "➕ thêm mới" — bỏ qua khi chưa gõ gì hoặc đã có gợi ý trùng khít nhãn.
         function createRow(q, found) {
@@ -166,11 +177,12 @@ window.SearchCombobox = (function () {
         function renderList() {
             if (!items.length) { hide(); return; }
             box.innerHTML = items.map((it, i) => `
-                <button type="button" class="list-group-item list-group-item-action py-1 ${i === active ? 'active' : ''} ${it.__create ? 'fw-semibold text-primary border-top' : ''}" data-idx="${i}">
+                <button type="button" role="option" aria-selected="${i === active}" class="list-group-item list-group-item-action py-1 ${i === active ? 'active' : ''} ${it.__create ? 'fw-semibold text-primary border-top' : ''}" data-idx="${i}">
                     ${it.label}${it.sub ? `<div class="small ${i === active ? '' : 'text-muted'}">${it.sub}</div>` : ""}
                 </button>`).join("");
             if (!box.isConnected) document.body.appendChild(box);
             box.style.display = "";
+            input.setAttribute("aria-expanded", "true");
             place();                                  // sau khi hiện mới đo được chiều cao để chọn mở lên/xuống
             box.querySelectorAll("button").forEach(btn => {
                 btn.addEventListener("mousedown", (e) => {
@@ -263,7 +275,11 @@ window.SearchCombobox = (function () {
             if (hasMemory && box.style.display === "none") query(false);
         });
         input.addEventListener("keydown", (e) => {
-            if (box.style.display === "none") return;
+            // Đang đóng: ↓ / Alt+↓ xổ danh sách như combobox chuẩn.
+            if (!isOpen()) {
+                if (e.key === "ArrowDown" && hasMemory) { e.preventDefault(); query(false); }
+                return;
+            }
             if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(active + 1, items.length - 1); renderList(); }
             else if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(active - 1, 0); renderList(); }
             else if (e.key === "Enter") { if (active >= 0) { e.preventDefault(); select(active); } }
@@ -288,6 +304,17 @@ window.SearchCombobox = (function () {
                 }
             }, 150);
         });
+        // Nút mũi tên (picker) dùng: mở/đóng danh sách. Nguồn chỉ có fetchItems (phải gõ mới có gợi ý)
+        // thì không có gì để xổ — chỉ đưa con trỏ vào ô.
+        return {
+            isOpen,
+            close: hide,
+            toggle() {
+                if (isOpen()) { hide(); return; }
+                if (document.activeElement !== input) input.focus();   // focus tự xổ danh sách (nếu có bộ nhớ)
+                else if (hasMemory) query(false);
+            },
+        };
     }
 
     // Ô chọn MỘT giá trị thay <select> dài: gõ-tìm như attach nhưng giữ giá trị như <select> — chỉ đổi
@@ -296,7 +323,8 @@ window.SearchCombobox = (function () {
     //   input (ô có sẵn; bỏ trống = tạo <input> mới), value, onChange(value, item), placeholder,
     //   className, title, labelOf(value) (nhãn cho giá trị không có trong localItems, vd mã đối tượng),
     //   required (xóa trống rồi rời ô thì trả lại giá trị cũ — cho ô bắt buộc chọn một mục).
-    // Ô không bắt buộc có nút (x) bên phải khi đang có giá trị: bấm là xóa về rỗng và gọi onChange("").
+    // Bên phải luôn có mũi tên (bấm: mở/đóng danh sách); ô không bắt buộc đang có giá trị thêm nút (x) nằm
+    // trước mũi tên: bấm là xóa về rỗng và gọi onChange("").
     // Ô được bọc trong <span class="sc-wrap"> (chỗ đặt nút x); ô có sẵn trên trang được bọc tại chỗ.
     // Trả {el (khung bọc — để gắn vào DOM), input, value, set(value)}.
     function picker(opts) {
@@ -318,8 +346,20 @@ window.SearchCombobox = (function () {
         clearBtn.setAttribute("aria-label", "Xóa chọn");
         clearBtn.innerHTML = '<i class="bi bi-x-circle-fill"></i>';
         wrap.appendChild(clearBtn);        // ẩn khi ô bắt buộc (xem refresh)
+        // Mũi tên luôn có (báo hiệu đây là combobox); (x) nằm trước mũi tên khi ô có giá trị.
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "sc-toggle";
+        toggleBtn.tabIndex = -1;
+        toggleBtn.title = "Mở danh sách";
+        toggleBtn.setAttribute("aria-label", "Mở danh sách");
+        toggleBtn.innerHTML = '<i class="bi bi-chevron-down"></i>';
+        wrap.appendChild(toggleBtn);
         // (x) chỉ hiện khi ô có gì để xóa và đang dùng được.
-        const refresh = () => { clearBtn.hidden = !!(required || input.disabled || (!value && !input.value)); };
+        const refresh = () => {
+            clearBtn.hidden = !!(required || input.disabled || (!value && !input.value));
+            toggleBtn.disabled = input.disabled;
+        };
         input.autocomplete = "off";
         if (opts.placeholder) input.placeholder = opts.placeholder;
         if (opts.title) input.title = opts.title;
@@ -359,7 +399,7 @@ window.SearchCombobox = (function () {
                 },
             };
         }
-        attach(input, Object.assign({}, opts, {
+        const ctl = attach(input, Object.assign({}, opts, {
             createItem,
             onSelect: (it) => { label = String(it.label); change(String(it.value), it); },
             onClear: null,
@@ -374,6 +414,8 @@ window.SearchCombobox = (function () {
         input.addEventListener("input", refresh);
         // mousedown không lấy focus khỏi ô: ô đang gõ thì vẫn gõ tiếp được sau khi xóa.
         clearBtn.addEventListener("mousedown", (e) => e.preventDefault());
+        toggleBtn.addEventListener("mousedown", (e) => e.preventDefault());
+        toggleBtn.addEventListener("click", () => ctl.toggle());
         clearBtn.addEventListener("click", () => {
             input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));   // đóng gợi ý nếu đang mở
             label = "";

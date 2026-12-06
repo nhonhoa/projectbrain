@@ -9,7 +9,7 @@
 - **Hook và tự động hoá** (4) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
 - **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
-- **Gói dùng chung** (4) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
+- **Gói dùng chung** (5) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
 - **Skill cho agent** (5) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
@@ -88,6 +88,7 @@
 ### Quyết định
 
 - [Bản đồ liên kết giữa các hệ thống ở mức dự án, khai tay trong repo tri thức chung](quyet-dinh-so-lien-ket-giao-dien.md) - Để thấy bức tranh chung hệ thống nào dùng hệ thống nào, mỗi liên kết là một dòng trong links.toml của repo tri thức chung; pbrain map in bản đồ và sinh trang web tương tác; không theo dõi tới từng file. `links` `ban-do` `ecosystem` `consumers`
+- [Combobox của hub-ui luôn có mũi tên, ô lọc select của HubGrid dùng chung combobox đó](quyet-dinh-hub-ui-combobox-mui-ten-va-select-cua-grid.md) - Ô gõ-tìm (SearchCombobox.picker, select data-combobox) luôn hiện mũi tên ở mép phải, nút x xóa chọn nằm trước mũi tên; ô lọc select của HubGrid mặc định thành combobox này và có thể tắt bằng selectCombobox:false. `hub-ui` `combobox` `hubgrid` `giao-dien`
 - [hub-embed tách lõi không phụ thuộc framework, Django và FastAPI là lớp mỏng bên trên](quyet-dinh-hub-embed-loi-khong-framework.md) - Từ 0.4.0 hub-embed có lõi không Django (token khởi chạy với kho cắm được, xác minh token SSO của bên gọi), Django thành extra giữ nguyên API, FastAPI là adapter chỉ dựng response; phần dùng chung không được viết lại trong từng app. `hub-embed` `iframe` `fastapi` `django` `sso`
 - [Sổ đăng ký nơi dùng gói chung sinh bằng quét, phần khai tay để ngoài repo](quyet-dinh-so-dang-ky-noi-dung-goi.md) - pbrain consumers quét các dự án đã đăng ký trên máy để biết ai dùng một gói chung, bản nào và kiểm hồi quy ở đâu; chỉ phần quét không thấy mới khai tay, trong file của máy. `consumers` `hoi-quy` `registry`
 

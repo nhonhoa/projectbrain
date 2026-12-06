@@ -495,6 +495,46 @@ test("calendar draws selection only in its own month, panel scrolls when tall", 
     assert(nov.querySelector('.hub-dr-day[data-d="2026-11-29"]').classList.contains("is-start"));
     assert(!nov.querySelector('.hub-dr-day[data-d="2026-12-05"]').classList.contains("is-end"));  // Dec 5 shown in Nov grid
 });
+// ------------------------------------------------------------------ select filter -> SearchCombobox
+const comboCode = fs.readFileSync(require("path").join(require("path").dirname(process.argv[2]), "search-combobox.js"), "utf8");
+function makeCombo(html) {
+    const dom = new JSDOM(`<!doctype html><html><head></head><body>${html || ""}</body></html>`,
+        { url: "http://localhost/list", runScripts: "outside-only" });
+    dom.window.eval("window.HubFmt = { stripVN: (s) => String(s).toLowerCase() };");
+    dom.window.eval(comboCode);
+    dom.window.eval(code);
+    return dom.window;
+}
+test("select filter becomes a combobox: arrow, value kept by the hidden select, (x) resets", () => {
+    const w = makeCombo(TABLE);
+    const g = w.HubGrid.init("#g");
+    const sel = w.document.getElementById(ctlId(g, "store"));
+    const input = w.document.getElementById(ctlId(g, "store") + "__cb");
+    assert(sel.hidden && input && input.getAttribute("role") === "combobox");
+    assert.strictEqual(input.getAttribute("aria-label"), "Cửa hàng");
+    const wrap = input.parentNode;
+    assert(wrap.querySelector(".sc-toggle") && wrap.querySelector(".sc-clear").hidden);
+    g.setFilter("store", "CH01");
+    assert.strictEqual(input.value, "CH01");
+    assert(!wrap.querySelector(".sc-clear").hidden);
+    wrap.querySelector(".sc-clear").click();
+    assert(!g.state.filters.store);
+    assert.strictEqual(sel.value, "");
+});
+test("selectCombobox:false and data-select-combobox=false keep the plain select", () => {
+    const w = makeCombo(TABLE);
+    w.HubGrid.init("#g", { selectCombobox: false });
+    assert.strictEqual(w.document.querySelectorAll(".sc-wrap").length, 0);
+    const w2 = makeCombo(TABLE.replace('<div id="g">', '<div id="g" data-select-combobox="false">'));
+    w2.HubGrid.init("#g");
+    assert.strictEqual(w2.document.querySelectorAll(".sc-wrap").length, 0);
+});
+test("without search-combobox.js the select filter stays a plain select", () => {
+    const w = make(TABLE);
+    w.HubGrid.init("#g");
+    assert.strictEqual(w.document.querySelectorAll(".sc-wrap").length, 0);
+});
+
 test("funnel only on text/number; select and date mark activity on the wrapper", () => {
     const w = make(TABLE);
     const g = w.HubGrid.init("#g");

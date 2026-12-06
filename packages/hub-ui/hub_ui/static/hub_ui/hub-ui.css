@@ -234,6 +234,18 @@
 }
 .sc-clear:hover { opacity: 1; color: var(--bs-danger); }
 .sc-clear[hidden] { display: none; }
+/* Mũi tên luôn có ở mép phải (báo hiệu đây là combobox); (x) lùi sang trái, nằm trước mũi tên
+   (cùng kiểu group_tree_select). Ghi đè phần trên. */
+.sc-wrap > input.form-control, .sc-wrap > input.form-control.is-invalid { padding-right: 1.8rem; background-image: none; }
+.sc-wrap.sc-clearable > input.form-control { padding-right: 3.1rem; }
+.sc-wrap > .sc-clear { right: 1.6rem; }
+.sc-toggle {
+    position: absolute; top: 50%; right: .5rem; transform: translateY(-50%);
+    border: 0; background: none; padding: 0; line-height: 1; font-size: .7rem;
+    color: var(--bs-secondary-color); opacity: .75; cursor: pointer;
+}
+.sc-toggle:hover:not(:disabled) { opacity: 1; color: var(--bs-body-color); }
+.sc-toggle:disabled { opacity: .4; cursor: default; }
 
 /* group_tree_select: nút (x) bỏ chọn nằm trước mũi tên dropdown; ô tìm dính đầu danh sách */
 .gt-wrap { position: relative; }

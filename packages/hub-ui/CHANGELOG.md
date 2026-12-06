@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0
+
+Additive (visual change: every combobox now shows an arrow; HubGrid select filters become comboboxes, opt out with `selectCombobox: false`).
+
+- `HubGrid` select filters become `SearchCombobox` comboboxes when `search-combobox.js` is loaded before
+  `hub-grid.js`. Opt out: `selectCombobox: false` / `data-select-combobox="false"`.
+- `SearchCombobox.picker()` / `<select data-combobox>`: a chevron-down arrow is always shown at the right edge
+  (click opens/closes the list; on a `fetchItems`-only source it just focuses the input). An optional field
+  with a value shows the (x) clear button just before the arrow; a required field keeps only the arrow.
+  ARIA combobox/listbox/option roles, `aria-expanded`, and ArrowDown opens a closed list.
+  `attach()` now returns `{isOpen, close, toggle}`.
+
 ## 1.0.0
 
 Major: the DEFAULT of server-mode `HubGrid` changed (client mode and everything else is unchanged).
