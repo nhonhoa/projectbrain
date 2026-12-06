@@ -33,8 +33,8 @@ that.
 ## Install
 
 ```
-pip install "git+https://github.com/nhonhoa/projectbrain@v0.14.0"
-                       # or: uv tool install "git+https://github.com/nhonhoa/projectbrain@v0.14.0"
+pip install "git+https://github.com/nhonhoa/projectbrain@v0.15.0"
+                       # or: uv tool install "git+https://github.com/nhonhoa/projectbrain@v0.15.0"
                        # install a released tag (see Releases and CHANGELOG.md);
                        # `main` is the development branch
 pbrain setup           # once per machine: start the review page now and at every login;
@@ -373,7 +373,7 @@ kind = "api"              # api | sso | package | data | queue | embed | infra
 Working rules that proved useful, kept short and chosen per project. Nothing is added unless asked.
 
 ```
-pbrain packs list                      # core, refactor-safe, generalize, data-safety, web
+pbrain packs list                      # core, refactor-safe, generalize, data-safety, web, pdk, sdk
 pbrain packs add core data-safety      # writes the choice to pbrain.toml, then the rules
 pbrain packs sync                      # after an upgrade: rewrite, then review the diff
 pbrain packs remove data-safety

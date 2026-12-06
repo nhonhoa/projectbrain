@@ -1,0 +1,59 @@
+---
+title: Client SDK and public API
+summary: Layers, errors, security, versioning and tests for an SDK that other apps install to call a service.
+when: building or changing a client SDK, the public API it wraps, or a service that other apps call
+---
+The provider of a service ships an SDK that the consumer installs and uses at once, without hiding
+the API: the consumer can still call HTTP directly.
+
+1. **Four layers**, each built on the one below; consumers use whichever they like.
+   - Raw request: a public `client.request(method, path, json=, params=, headers=)` that adds
+     authentication, timeout, retry and the SDK version header, parses the body and raises typed
+     errors. It is the way out for endpoints the SDK does not wrap yet.
+   - Typed functions: one per endpoint, named parameters, dataclass or TypedDict results (never a
+     bare dict), unknown fields kept so a newer server does not break an older SDK.
+   - Helpers: launch URLs, proxy for embedded pages, webhook signature check, formatting. A helper
+     never calls an endpoint the typed layer lacks. An embed proxy forwards only GET and HEAD for an
+     allow-list of paths and never forwards `Cookie`, `Authorization` or `Set-Cookie`.
+   - Optional framework adapters as extras (`pkg[django]`); the core imports without any framework.
+2. **Errors, timeouts, retries.** One root error class and subclasses by handling: configuration or
+   authentication (no retry), forbidden, not found, conflict or business rule, transient (retry).
+   Errors carry a machine-readable `code`, the `status` and the server's `request_id`. The `code` is
+   a stable string: clients branch on it, never on the HTTP status or the message text. A default
+   timeout is mandatory and documented. Retry only network errors, 5xx and 429, and only for safe
+   operations or ones with an idempotency key; honor `Retry-After`.
+3. **Security.**
+   - The service key or token stays on the consumer's server; no SDK function hands it to a browser.
+     A browser gets only a short-lived, single-use launch URL tied to one mode. The launch code
+     travels in the URL fragment or a POST body: a value in the path or query ends up in server
+     logs and referrers.
+   - No token in a query string, neither the service key nor a user's SSO token: use a header or the
+     body.
+   - The provider limits each key by scope (paths or parameters, store or client) and checks it on
+     the server; a key without a declared scope is denied.
+   - Webhooks are signed (HMAC with a timestamp), delivered at least once, deduplicated by `event_id`;
+     the SDK offers the verification function.
+4. **Evolving the API.** Only add, never change a meaning: new fields are optional with defaults.
+   The server rejects unknown fields in a request (400); the client ignores unknown fields in a
+   response. A new variant of an operation is an optional field (for example `kind`) on the same
+   endpoint, not a new endpoint. The service describes itself (see `capabilities` below) and clients
+   read from it instead of hard-coding.
+5. **Versions.**
+   - Semver, tags `<package>-vX.Y.Z`, a CHANGELOG entry per release that states the minimum server
+     version it needs; consumers pin the tag.
+   - The provider's repo is the only source of the SDK. A consumer that vendors a copy does not edit
+     it: a hot fix there is a local fork, and the patch goes back upstream.
+   - The API has a version prefix (`/api/v1/`); a breaking change opens `v2` and `v1` stays until all
+     consumers moved.
+   - `GET /api/v1/capabilities` returns `server_version`, `api_versions`, `min_sdk_version`,
+     `recommended_sdk_version` and enabled features. The SDK sends its version in a header and has
+     `check_compatibility()`, and the provider logs which SDK versions call it. A test compares
+     `recommended_sdk_version` with the newest SDK so it is not typed by hand and forgotten.
+   - Removing a function: `DeprecationWarning` with `stacklevel`, the old name kept as an alias for
+     at least one minor release. Major upgrades come with step-by-step upgrade notes.
+6. **Documentation.** The README opens with "3 steps" (install, set environment variables, one call
+   that works). Public API documentation lists every endpoint the SDK uses, with error codes. A long
+   business contract stays in the provider's own wiki; shared pages only point to it.
+7. **Tests on both sides.** The provider keeps contract samples (request, response, error codes) in
+   its repo; server tests and SDK tests run against the same samples. The SDK has a replaceable
+   transport or fake client so consumers test without a server, and a sample consumer site that runs.

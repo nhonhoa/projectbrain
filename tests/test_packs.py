@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pbrain import packs, rules
 from pbrain.config import load
 
@@ -16,9 +18,26 @@ def read(root, name):
 
 def test_builtin_packs_are_complete(tmp_path):
     found = packs.available(load(tmp_path))
-    assert {"core", "refactor-safe", "generalize", "data-safety", "web"} <= set(found)
+    assert {"core", "refactor-safe", "generalize", "data-safety", "web", "pdk", "sdk"} <= set(found)
     assert [n for n, p in found.items() if p.always] == ["core"]
     assert len(found["core"].body.splitlines()) <= 15
+
+
+def test_builtin_packs_name_no_project():
+    """The public repo carries no names of private projects, hosts or customers."""
+    banned = (
+        "bank-app",
+        "bank-app",
+        "accounting",
+        "doc-hub",
+        "logs-app",
+        "captcha-app",
+        "doc-app",
+        "payment-gateway",
+    )
+    for pack in packs.available(load(Path("."))).values():
+        text = f"{pack.title} {pack.summary} {pack.when} {pack.body}".lower()
+        assert not [word for word in banned if word in text], pack.name
 
 
 def test_add_writes_block_and_files(tmp_path, run_cli, helpers):

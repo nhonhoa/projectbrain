@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-06
+### Added
+
+- Rule packs `pdk` (contract, compatibility, tests, isolation and the four placement levels for a plugin kit and its host) and `sdk` (layers, errors, security, versions and two-sided tests for a client SDK and its API); `generalize` points to `pdk` when the sibling modules are plugins and now says when to generalize before a second user exists. `sdk` covers API evolution (additive only, stable error codes), vendored copies, and where a launch code travels.
+
 ## [0.14.0] - 2026-12-06
 ### Added
 

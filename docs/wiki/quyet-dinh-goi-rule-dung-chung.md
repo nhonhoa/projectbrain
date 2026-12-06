@@ -23,7 +23,7 @@ nhau. pbrain đóng chúng thành **gói rule** để dự án chọn:
 - **Nhắc rồi nâng.** Nội dung gói chỉ đổi trong dự án khi có người chạy `pbrain packs sync`, xem diff
   và commit. Mở phiên và `pbrain check` chỉ nhắc. Instruction tự chảy vào mọi dự án thì một commit sai
   đổi hành vi agent khắp nơi mà không ai duyệt.
-- Đợt đầu năm gói: `core` (luôn nạp), `refactor-safe`, `generalize`, `data-safety`, `web`. Thêm dần
+- Đợt đầu năm gói: `core` (luôn nạp), `refactor-safe`, `generalize`, `data-safety`, `web`. Đợt hai (2026-12-06) thêm `pdk` (bộ viết plugin cắm vào host) và `sdk` (SDK và API cho app khách); `generalize` trỏ sang `pdk` khi họ module là plugin. Thêm dần
   khi phát sinh. Reuse-first đã nằm trong khối pbrain nên không có gói riêng.
 
 Tiêu chuẩn của một gói:
@@ -40,6 +40,19 @@ Tiêu chuẩn của một gói:
 Gói ở `src/pbrain/templates/packs/`, lệnh ở `src/pbrain/packs.py` (`pbrain packs list|show|add|remove|sync`). `pbrain init --packs` và câu hỏi cuối của wizard chọn gói lúc cài; mặc định không chọn gì.
 
 ## Chỗ lệch
+- Một nguồn cho luật SDK/PDK: nội dung luật nằm ở gói `pdk`, `sdk`, `generalize` (công khai); repo tri thức
+  riêng chỉ giữ thực trạng từng dự án; CLAUDE.md của dự án chỉ giữ phần riêng và một dòng trỏ tới gói.
+  Khảo sát 2026-12-06 thấy luật này còn chép rời ở nhiều CLAUDE.md và docs, việc thay bằng con trỏ do
+  agent của từng dự án làm.
+- Hai chỗ mâu thuẫn giữa các dự án đã được gói chọn một phía: mã khởi chạy đi trong fragment hoặc body
+  (theo cách đã chạy ở một cổng nhắn tin) chứ không đi trong path hay query; "khái quát khi có người dùng
+  thứ hai" được bổ sung "hoặc nhu cầu không phụ thuộc module đó". Chưa quyết: trang nhúng mang mã phiên
+  trong path sống 2 giờ.
+- Mã PDK của ba dự án (hai bản chung nguồn đã lệch nhau và một bản anh em) là ba bản chép riêng, không
+  phải một package; gói `pdk` chỉ thống nhất luật, không thống nhất mã. Gom mã thành một package dùng
+  chung là việc khác, chưa quyết.
+- Gói `pdk` và `sdk` rút từ bản nháp luật ở repo kiến thức riêng (chưa được chủ dự án duyệt lúc viết) và
+  từ khảo sát hai PDK; phần gắn với dự án cụ thể (lệch từng dự án, tên hệ thống) ở lại repo riêng.
 - Chưa đo được agent có theo gói tốt hơn bản chép cũ hay không. Nghiên cứu đã dẫn cho thấy file chỉ
   dẫn được làm theo nhưng tăng tỷ lệ thành công không đáng kể và tăng chi phí, nên gói phải ngắn.
 - Chưa luật nào trong gói được chặn bằng máy; việc tuân thủ dựa vào agent và người rà diff.
