@@ -56,10 +56,13 @@ loads them. A plugin never imports host code, and the kit never imports a web fr
      config, never through module state.
    - The host calls a plugin only through one dispatcher (a capability call), not by reaching into
      its classes.
-   - A new capability defaults to "cannot do it", so existing plugins need no change: the base
-     method returns or raises one typed "not available" result that the dispatcher turns into the
-     host's answer. Callers ask whether the capability exists, never which plugin it is (no
-     `if key == "..."` in the host).
+   - Capabilities are required or optional. A required one is an abstract method: a plugin without
+     it does not load, and the host never meets an error for it at call time (throwing for a
+     required feature is a bug). An optional one is declared by the plugin; the host asks whether it
+     exists before it shows or calls anything, so a plugin without it simply has no related screens,
+     menu entries or actions on its instance, and existing plugins need no change. The base method
+     of an optional capability returns one typed "not available" result only as a last guard.
+     Callers ask the capability, never which plugin it is (no `if key == "..."` in the host).
    - A plugin that receives webhooks verifies the signature, deduplicates, queues the work and
      acknowledges fast; inbound handling is idempotent.
    - Behavior of an external system you could not verify is marked (`TODO(verify)`) and tested

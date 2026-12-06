@@ -7,9 +7,8 @@ when: fixing or extending one of several similar modules (providers, adapters, p
    selector. Ask whether it comes from this member or from how this kind of module works.
 2. Members of one kind share one business, so generic first: put the mechanism in the shared layer
    and let each member declare only its data. Keep it local only when it cannot be generalized
-   (a fact about one external system). The shared layer answers "not available" by default
-   (a typed result or a capability check), and only the members that have the feature implement
-   it; callers ask the capability, never the member's name. For large generic work write a short
+   (a fact about one external system). An optional feature is off by default
+   (the host hides it), and only the members that have it implement it; callers ask the capability, never the member's name. For large generic work write a short
    plan first: a table of what each sibling does today.
 3. Keep the shared change backward compatible (optional settings with defaults) and test the shared
    part on its own.

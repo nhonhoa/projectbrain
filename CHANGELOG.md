@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-06
+### Changed
+
+- `pdk` pack: capabilities are required (abstract, checked at load, never an error at call time) or optional (declared; the host hides the screens, menu entries and actions of an instance whose plugin lacks it). `generalize` pack: an optional feature is off by default.
+
 ## [0.17.0] - 2026-12-06
 ### Added
 
