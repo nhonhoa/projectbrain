@@ -88,8 +88,8 @@ Nguồn sự thật là `herdr agent list` (mỗi entry có `agent` kind, `agent
 `terminal_id`). Chọn theo **`cwd`/pane id**, không tin label. Target hợp lệ của `herdr agent *` chỉ là
 `wN:pM` hoặc tên đặt bằng `herdr agent rename`.
 
-**Đúng project.** Một workspace có thể chứa tab của project khác hoặc của worktree (vd tab
-`private-knowledge` trong workspace `projectbrain`). Script xác định project đích (thư mục user nêu, checkout
+**Đúng project.** Một workspace có thể chứa tab của project khác hoặc của worktree (vd một tab
+mở `other-repo` trong workspace `my-repo`). Script xác định project đích (thư mục user nêu, checkout
 của workspace, pane có thư mục trùng label, hoặc pane đầu của tab đầu) rồi **chỉ xét pane có cùng git
 top level**: worktree hay repo khác đều bị bỏ qua (in ra dòng `Skipping panes...`). `-AnyProject` để tắt.
 
@@ -105,11 +105,12 @@ Bị trừ điểm: pane **sender khác** vừa dùng (token `xw_last`, đang l�
 
 | Token | Giá trị | Sống bao lâu | Ý nghĩa |
 |---|---|---|---|
-| `xw_lease` | pane gửi | tới khi đọc xong reply (TTL `-TimeoutSec` + 5 phút) | pane đang phục vụ sender đó: sender khác coi là **bận** |
+| `xw_lease` | `<pane gửi>#<mã run>` (raw: `<pane gửi>`) | tới khi đọc xong reply (TTL `-TimeoutSec` + 5 phút) | pane đang phục vụ một run: mọi run khác, kể cả run khác từ cùng pane, coi là **bận** |
 | `xw_last` | pane gửi | `-SessionIdleMinutes` | pane đang trong hội thoại của sender đó: sender khác tránh nếu còn pane khác |
 
 herdr tự xoá token khi hết TTL, nên script bị ngắt cũng không giữ pane mãi. "Lần liên lạc đầu" (để
-`/clear`) tính theo từng sender, nên tin của sender B không rơi vào ngữ cảnh hội thoại của sender A.
+`/clear`) tính theo từng sender; ngoài ra nếu `xw_last` là sender khác (họ đã nói chuyện với pane sau mình) thì vẫn
+`/clear`. Nhờ vậy tin của sender này không rơi vào ngữ cảnh hội thoại của sender kia.
 
 Không có pane rảnh ⇒ đợi (tối đa `-WaitBusySec`), toàn `blocked` ⇒ báo user. Project không có agent
 loại được yêu cầu ⇒ dùng agent thật sự đang chạy ở đó. Xem trước lựa chọn và điểm từng pane: `-DryRun`.

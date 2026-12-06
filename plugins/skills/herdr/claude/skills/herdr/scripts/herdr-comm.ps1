@@ -220,9 +220,12 @@ function Get-PaneToken($agent, [string]$name) {
     $p = $agent.tokens.PSObject.Properties[$name]
     if ($p) { return [string]$p.Value } else { return '' }
 }
+# Value = "<sender pane>#<run id>": a second run from the same pane (subagent, background call)
+# must also see the pane as busy. Raw senders write just their pane id.
+# ($LeaseValue is set right after $SelfPane is known, in "self + workspace resolution")
 function Test-LeasedByOther($agent) {
     $by = Get-PaneToken $agent 'xw_lease'
-    return ($by -and $by -ne $SelfPane)
+    return ($by -and $by -ne $LeaseValue)
 }
 function Set-PaneToken([string]$pane, [string]$name, [string]$value, [int]$ttlMs) {
     $out = Invoke-HerdrRaw @('pane', 'report-metadata', $pane, '--source', $LeaseSource, '--token', "$name=$value", '--ttl-ms', [string]$ttlMs)
@@ -238,9 +241,10 @@ function Request-Claim($agent) {
     $held = $false
     try {
         try { $held = $mtx.WaitOne(15000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
+        if (-not $held) { return $false }
         $fresh = Get-AgentByPane $pane
         if (-not $fresh -or (Test-LeasedByOther $fresh)) { return $false }
-        if (-not (Set-PaneToken $pane 'xw_lease' $SelfPane $ttl)) {
+        if (-not (Set-PaneToken $pane 'xw_lease' $LeaseValue $ttl)) {
             Say "WARNING: could not set the lease token on $pane (old herdr?); sending without a lease." 'Yellow'
             return $true
         }
@@ -251,14 +255,14 @@ function Request-Claim($agent) {
     }
     Start-Sleep -Milliseconds 300
     $check = Get-PaneToken (Get-AgentByPane $pane) 'xw_lease'
-    if ($check -and $check -ne $SelfPane) { $script:ClaimPane = $null; return $false }
+    if ($check -and $check -ne $LeaseValue) { $script:ClaimPane = $null; return $false }
     return $true
 }
 function Release-Claim {
     $pane = $script:ClaimPane
     $script:ClaimPane = $null
     if (-not $pane) { return }
-    if ((Get-PaneToken (Get-AgentByPane $pane) 'xw_lease') -eq $SelfPane) {
+    if ((Get-PaneToken (Get-AgentByPane $pane) 'xw_lease') -eq $LeaseValue) {
         Invoke-HerdrRaw @('pane', 'report-metadata', $pane, '--source', $LeaseSource, '--clear-token', 'xw_lease') | Out-Null
     }
 }
@@ -307,6 +311,7 @@ $workspaces = if ($wsJson -and $wsJson.result) { @($wsJson.result.workspaces) } 
 $SelfPane = if ($FromPane) { $FromPane } else { $env:HERDR_PANE_ID }
 if (-not $SelfPane) { Fail 'Cannot determine own pane: HERDR_PANE_ID is empty. Pass -FromPane wN:pM (see: herdr pane current).' 1 }
 $SelfWs = $SelfPane.Split(':')[0]
+$LeaseValue = $SelfPane + '#' + ([guid]::NewGuid().ToString('N').Substring(0, 6))
 $selfEntry = $agentsNow | Where-Object { $_.pane_id -eq $SelfPane } | Select-Object -First 1
 $SelfKind = if ($selfEntry) { [string]$selfEntry.agent } else { 'shell' }
 $SelfCwd = if ($selfEntry -and $selfEntry.cwd) { [string]$selfEntry.cwd } else { (Get-Location).Path }
@@ -332,10 +337,18 @@ function Get-ProjectRoot([string]$cwd) {
     try {
         $ErrorActionPreference = 'Continue'
         $top = & git -C $n rev-parse --show-toplevel 2>$null | Select-Object -First 1
-        if ($LASTEXITCODE -eq 0 -and $top) { $root = ConvertTo-NormPath ([string]$top) }
+        if ($LASTEXITCODE -eq 0 -and $top) { $root = ConvertTo-NormPath ([string]$top); $script:GitKnown[$n] = $true }
     } catch {} finally { $ErrorActionPreference = $prev }
     $script:RootCache[$n] = $root
     return $root
+}
+$script:GitKnown = @{}
+# Same project = same git top level. When git could not answer for the pane (not a repo, git missing,
+# dubious ownership), a cwd inside the target folder also counts.
+function Test-SameProject($a) {
+    $cwd = ConvertTo-NormPath ([string]$a.cwd)
+    if ((Get-ProjectRoot $cwd) -eq $TargetRoot) { return $true }
+    return ((-not $script:GitKnown.ContainsKey($cwd)) -and $cwd.StartsWith($TargetRoot + '\'))
 }
 function Get-LeafName([string]$path) { try { return (Split-Path -Leaf $path) } catch { return '' } }
 
@@ -379,7 +392,11 @@ function Get-WorkspaceHomeRoot([string]$wsId) {
             if ((Get-NameKey (Get-LeafName $r)) -eq $lk -or (Get-NameKey (Get-LeafName ([string]$a.cwd))) -eq $lk) { return $r }
         }
     }
-    $first = $inWs | Sort-Object @{ Expression = { [int](([string]$_.tab_id) -replace '^.*:t', '') } }, pane_id | Select-Object -First 1
+    # tab ids are not always numeric (w4:tA): order by the tab number herdr shows
+    $tabNo = @{}
+    $tl = Invoke-HerdrJson @('tab', 'list')
+    if ($tl -and $tl.result) { foreach ($t in @($tl.result.tabs)) { $tabNo[[string]$t.tab_id] = [int]$t.number } }
+    $first = $inWs | Sort-Object @{ Expression = { $k = [string]$_.tab_id; if ($tabNo.ContainsKey($k)) { $tabNo[$k] } else { [int]::MaxValue } } }, pane_id | Select-Object -First 1
     return (Get-ProjectRoot ([string]$first.cwd))
 }
 
@@ -478,9 +495,9 @@ function Resolve-Target {
         $state = Get-State
         $cands = @(Get-Agents | Where-Object { $_.workspace_id -eq $WsId -and $_.pane_id -ne $SelfPane -and ($Excluded -notcontains $_.pane_id) })
         if ($TargetRoot) {
-            $other = @($cands | Where-Object { (Get-ProjectRoot ([string]$_.cwd)) -ne $TargetRoot })
+            $other = @($cands | Where-Object { -not (Test-SameProject $_) })
             if ($other.Count -gt 0) {
-                $cands = @($cands | Where-Object { (Get-ProjectRoot ([string]$_.cwd)) -eq $TargetRoot })
+                $cands = @($cands | Where-Object { Test-SameProject $_ })
                 if (-not $script:OtherAnnounced) {
                     Say ("Skipping panes of another project/worktree: " + (($other | ForEach-Object { "$($_.pane_id) ($($_.cwd))" }) -join ', ') + " (-AnyProject to allow).") 'DarkGray'
                     $script:OtherAnnounced = $true
@@ -501,12 +518,19 @@ function Resolve-Target {
         if ($avail.Count -gt 0) {
             $ranked = @($avail | Sort-Object -Property @{ Expression = { Get-Rank $_ $state }; Descending = $true }, pane_id)
             if ($DryRun) { return @{ Agent = $ranked[0]; State = $state; Ranked = $ranked } }
+            $lostClaim = $false
             foreach ($c in $ranked) {
-                if ((Confirm-Idle $c.pane_id) -and (Request-Claim $c)) { return @{ Agent = $c; State = $state } }
+                if (-not (Confirm-Idle $c.pane_id)) { continue }
+                if (Request-Claim $c) { return @{ Agent = $c; State = $state } }
+                $lostClaim = $true
             }
-            # status said idle but the pane looks busy (false idle): treat as busy, wait and re-evaluate
-            if ((Get-Date) -gt $end) { return @{ Error = 'busy_timeout'; Message = "Candidate panes never looked idle within $WaitBusySec s." } }
-            if (-not $announced) { Say 'Candidate reports idle but still looks busy (spinner/esc to cancel); waiting...' 'Yellow'; $announced = $true }
+            # status said idle but the pane looks busy (false idle), or another run claimed it first
+            if ((Get-Date) -gt $end) { return @{ Error = 'busy_timeout'; Message = "Candidate panes never became free within $WaitBusySec s." } }
+            if (-not $announced) {
+                if ($lostClaim) { Say 'Another sender claimed the idle pane(s) first (xw_lease); waiting...' 'Yellow' }
+                else { Say 'Candidate reports idle but still looks busy (spinner/esc to cancel); waiting...' 'Yellow' }
+                $announced = $true
+            }
             Start-Sleep -Seconds 3
             continue
         }
@@ -599,7 +623,10 @@ function Prepare-Target($agent, $state) {
     if ($ForceClear) { $needClear = $true }
     elseif (-not $NoClearEffective) {
         $p = $state.touched.PSObject.Properties[$key]
+        $last = Get-PaneToken $agent 'xw_last'
         if (-not $p) { $needClear = $true }
+        # another sender talked to the pane after us: its context is theirs now, not our conversation
+        elseif ($last -and $last -ne $SelfPane) { $needClear = $true }
         else {
             try { if (([DateTime]::UtcNow - (ConvertTo-UtcDate $p.Value)).TotalMinutes -gt $SessionIdleMinutes) { $needClear = $true } } catch { $needClear = $true }
         }
@@ -799,12 +826,12 @@ function Set-AgyModel([string]$pane, $plan) {
         param($result)
         if ($plan.Model -ne 'keep') {
             Say "Setting model of $pane to $($plan.Model)..." 'Cyan'
-            if (-not (Invoke-AgySlash $pane "/model $($plan.Model)" '(?i)Model set to')) {
+            if (-not (Invoke-AgySlash $pane "/model $($plan.Model)" '(?i)Model (already )?set to')) {
                 $result.Ok = $false; $result.Note += "model not confirmed; "
             }
         } elseif ($plan.Effort -ne 'keep') {
             Say "Setting effort of $pane to $($plan.Effort)..." 'Cyan'
-            if (-not (Invoke-AgySlash $pane "/effort $($plan.Effort)" '(?i)Effort set to')) {
+            if (-not (Invoke-AgySlash $pane "/effort $($plan.Effort)" '(?i)Effort (already )?set to')) {
                 $result.Ok = $false; $result.Note += "effort not confirmed; "
             }
         }
