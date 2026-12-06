@@ -33,8 +33,8 @@ that.
 ## Install
 
 ```
-pip install "git+https://github.com/nhonhoa/projectbrain@v0.17.1"
-                       # or: uv tool install "git+https://github.com/nhonhoa/projectbrain@v0.17.1"
+pip install "git+https://github.com/nhonhoa/projectbrain@v0.17.2"
+                       # or: uv tool install "git+https://github.com/nhonhoa/projectbrain@v0.17.2"
                        # install a released tag (see Releases and CHANGELOG.md);
                        # `main` is the development branch
 pbrain setup           # once per machine: start the review page now and at every login;

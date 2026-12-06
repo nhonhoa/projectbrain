@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-06
+### Changed
+
+- `api` pack: a change that reaches another project's client is agreed with that client first (change note per route, their integration run, behavior changes behind a flag, sunset clock starts after they confirm).
+
 ## [0.17.1] - 2026-12-06
 ### Changed
 

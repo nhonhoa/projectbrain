@@ -48,3 +48,10 @@ leaves two paths to keep in step. Decide in this order and stop at the first tha
     Mark each tool read-only or destructive; a destructive one takes an explicit `confirm`. Keep
     schemas plain (no unions) for the weakest client. One package, one source: never copy a tool
     package into another repo, consume it.
+13. **A change that reaches another project's client is agreed with that client.** Before it goes
+    live, write a change note per route (who calls it, which fields they read, what changes: nothing,
+    results, or behind a flag), send it to the owner of each consumer, and have them run their own
+    integration against the new version. A behavior change that improves results still ships behind a
+    flag, off by default, with a before/after table of sample inputs. Deprecation headers and the
+    sunset clock start after each consumer confirms, not before; remove only when their logs also show
+    no calls.
