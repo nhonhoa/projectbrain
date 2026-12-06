@@ -44,16 +44,16 @@ Sau đó xác minh độc lập: file có đúng nội dung, `git -C <repo> log 
 
 ### Ví dụ
 
-Workspace `herdr` (w1:p3) nhờ `web-hub` đổi endpoint SSO đang hardcode IP LAN sang domain công khai:
+Workspace `herdr` (w1:p3) nhờ `api` chuyển một URL đang viết cứng trong mã sang biến cấu hình:
 
 ```bash
 # 1. Prompt dài/nhiều ký tự đặc biệt → ghi file rồi dùng -PromptFile
 #    (nội dung: bối cảnh, việc, xong khi nào, ràng buộc — self-contained)
 powershell -NoProfile -ExecutionPolicy Bypass -File "<SKILL_DIR>\scripts\herdr-comm.ps1" `
-  -Workspace web-hub -PromptFile C:\tmp\sso-domain.txt
+  -Workspace api -PromptFile C:\tmp\api-config.txt
 # 2. Script in: status/target/id, rồi thân reply. Exit 0 ⇒ có marker.
 # 3. Xác minh độc lập
-git -C D:\src\web-hub log --oneline -3
+git -C D:\src\api log --oneline -3
 ```
 
 ## 2. Hộp thư file (nội dung dài / cần lưu lâu)
@@ -73,7 +73,7 @@ file chỉ ghi thêm, không xoá của người khác; xong topic thì để l�
 Prompt đi kèm chỉ là một tin nhắn trực tiếp ngắn trỏ tới file (vẫn có tiền tố + marker):
 
 ```
-[xw#a1b2 từ w1:p3 · herdr · claude] Đọc và thực hiện %USERPROFILE%\.claude\herdr-xw\api-oidc\request-from-w1p3.md,
+[xw#a1b2 từ w1:p3 · herdr · claude] Đọc và thực hiện %USERPROFILE%\.claude\herdr-xw\api-config\request-from-w1p3.md,
 ghi kết quả vào reply-from-w5p2.md cùng thư mục, rồi trả lời ngắn trong pane theo marker.
 ```
 
@@ -84,7 +84,7 @@ ghi kết quả vào reply-from-w5p2.md cùng thư mục, rồi trả lời ng�
 
 FROM: w1:p3 (D:\src\herdr) — agent claude
 TO: w5:p2 (D:\src\api)
-TOPIC: api-oidc
+TOPIC: api-config
 CREATED: 2026-09-20 18:50 +07
 
 ## Context
@@ -94,7 +94,7 @@ CREATED: 2026-09-20 18:50 +07
 <Đúng một mục tiêu. Nêu file/endpoint/lệnh cụ thể nếu đã biết.>
 
 ## Definition of done
-- [ ] <tiêu chí kiểm chứng được, vd `pytest tests/test_sso.py` pass>
+- [ ] <tiêu chí kiểm chứng được, vd `pytest tests/test_config.py` pass>
 
 ## Constraints
 - Không commit/push nếu chưa được xác nhận.
@@ -102,7 +102,7 @@ CREATED: 2026-09-20 18:50 +07
 - Không đổi cấu hình dùng chung (domain, port, secret) mà không báo lại.
 
 ## Return
-Ghi kết quả vào %USERPROFILE%\.claude\herdr-xw\api-oidc\reply-from-w5p2.md theo template REPLY (ghi cả khi thất bại).
+Ghi kết quả vào %USERPROFILE%\.claude\herdr-xw\api-config\reply-from-w5p2.md theo template REPLY (ghi cả khi thất bại).
 ```
 
 ### Template reply

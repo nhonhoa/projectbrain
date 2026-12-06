@@ -1,7 +1,7 @@
 """``pbrain serve`` and ``pbrain setup``: the review page as an always-on local service.
 
 One background server per user ("the daemon") serves every registered project on
-``http://127.0.0.1:8765/``. Nothing else is needed to run it: no procman, no scheduler.
+``http://127.0.0.1:8765/``. Nothing else is needed to run it: no process manager, no scheduler.
 
 - ``pbrain setup`` installs a login autostart (Windows: the per-user ``Run`` registry key;
   macOS: a LaunchAgent; Linux: a systemd user unit, else an XDG autostart entry) and starts the
@@ -10,9 +10,9 @@ One background server per user ("the daemon") serves every registered project on
 - Every other pbrain command (``init``, the session-start hook, ...) calls ``ensure_server()``,
   which starts the daemon when none is alive. ``PBRAIN_AUTOSERVE=0`` (or ``CI``) turns that off.
 - Singleton: the daemon holds an OS lock on ``~/.pbrain/serve.lock`` while it lives, so a second
-  one exits at once. If the port is taken by another pbrain server (for example one run by
-  procman with ``pbrain serve --standby``), the daemon waits and takes over when it stops; the
-  same holds the other way round. Nothing ever serves the page twice.
+  one exits at once. If the port is taken by another pbrain server (for example one run by a
+  process manager with ``pbrain serve --standby``), the daemon waits and takes over when it
+  stops; the same holds the other way round. Nothing ever serves the page twice.
 """
 
 from __future__ import annotations
@@ -494,7 +494,8 @@ def status_lines(port=None) -> list[str]:
     state = read_state()
     if found and found.get("app") == "pbrain":
         mine = found.get("pid") is not None and state.get("pid") == found.get("pid")
-        who = "the pbrain daemon" if mine else "another pbrain server (procman, a terminal ...)"
+        other = "another pbrain server (a process manager, a terminal ...)"
+        who = "the pbrain daemon" if mine else other
         page = f"page: {url(port)} served by {who}, version {found.get('version')}"
     elif found:
         page = f"page: port {port} is used by another program"

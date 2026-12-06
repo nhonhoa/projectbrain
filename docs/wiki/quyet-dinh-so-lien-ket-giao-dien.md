@@ -32,9 +32,8 @@ iframe nhúng. Mục tiêu là **bức tranh chung**, không phải chi tiết t
   bởi ..." của dự án hiện tại, chỉ đọc `links.toml`, không quét.
 
 ## Thực tế
-`src/pbrain/linkmap.py`, lệnh `pbrain map [HỆ THỐNG] [--json] [--packages] [--html FILE]`. Bản
-`links.toml` đầu tiên soạn từ một lần khảo sát các dự án trên máy (biến môi trường, URL, cổng của trình
-chạy app); từ đó trở đi sửa tay khi thêm hoặc bỏ liên kết.
+`src/pbrain/linkmap.py`, lệnh `pbrain map [HỆ THỐNG] [--json] [--packages] [--html FILE]`. `links.toml`
+nằm ở repo kiến thức riêng và được sửa tay khi thêm hoặc bỏ liên kết.
 
 - `hide = true` trên một `[[system]]` bỏ hệ thống đó và mọi liên kết của nó khỏi bản đồ: dùng cho công cụ
   dev (pbrain, skillkit) mà bản quét gói coi là gói dùng chung.

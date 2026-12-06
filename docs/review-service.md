@@ -103,7 +103,7 @@ The entry points at the Python that ran `pbrain setup`. Run `setup` again after 
 reinstalling pbrain into another environment. `PBRAIN_HOME` and `PBRAIN_PORT` are not stored in
 the entry: set them in the user environment if you use them.
 
-## Under a process manager (procman and the like)
+## Under a process manager
 
 A process manager can keep running the page too. Have it run, in the foreground:
 
@@ -116,18 +116,11 @@ starts first the daemon waits, and if the daemon was first the managed process w
 alive, so the manager's port health check still passes against the daemon). Whichever stops,
 the other takes over within a poll interval. A machine without the manager needs nothing else.
 
-### The private knowledge repo (listed in `extends`)
+### A project list file (`--roots-file`)
 
-Until 0.6.0 a private knowledge repo could run the page through its `procman.bat`, with the project
-list in `review_projects.txt`, and its `scan.bat` scanned that list. After 0.6.0:
-
-- `procman.bat` runs `pbrain serve --standby --no-open --roots-file review_projects.txt`. On a
-  machine with procman it is one of the two servers above and they never run twice; on a machine
-  without procman nothing calls it, and the daemon serves the page.
-- `review_projects.txt` is deprecated but still read (by `procman.bat` and `scan.bat`). New
-  projects need not be added to it: `pbrain init` registers them on the machine where it runs.
-- `scan.bat` runs `pbrain scan . --all --roots-file review_projects.txt`.
-- `requirements.txt` pins the pbrain release.
-
-Once the daemon serves the page on a machine, the procman app for the page can be removed; nothing
-depends on it.
+Until 0.6.0 a project could run the page through its own start script with the project list in a
+`review_projects.txt` file. That still works (`pbrain serve --standby --no-open --roots-file
+review_projects.txt`, `pbrain scan . --all --roots-file review_projects.txt`), and beside the
+daemon it is one of the two servers above, so they never run twice. The file is deprecated: new
+projects need not be added to it, since `pbrain init` registers them on the machine where it
+runs. Once the daemon serves the page, such a start script can be removed; nothing depends on it.

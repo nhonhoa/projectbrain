@@ -16,7 +16,7 @@ covers:
 ## Ý định
 Một máy chạy pbrain từ nhiều bản cài: công cụ chung trên PATH, venv của từng dự án có ghim tag hoặc
 không ghim. Sau mỗi bản phát hành, venv của các dự án đứng yên cho tới khi có người đi nâng từng chỗ
-(lần 0.12.1 phải nhờ agent của ba workspace qua herdr). Chủ dự án muốn các dự án tự theo kịp.
+(phải nhờ agent của từng workspace nâng hộ). Chủ dự án muốn các dự án tự theo kịp.
 
 Đã chốt (2026-12-04):
 

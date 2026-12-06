@@ -15,15 +15,15 @@ sources:
 verified: 2026-12-06
 ---
 ## Ý định
-Chủ dự án chốt (2026-12-06). Các bộ guideline đang được chép tay giữa nhiều repo và các bản chép lệch
-nhau. pbrain đóng chúng thành **gói rule** để dự án chọn:
+Chủ dự án chốt (2026-12-06). Guideline chép tay giữa các repo sẽ lệch nhau theo thời gian. pbrain đóng
+chúng thành **gói rule** để dự án chọn:
 
 - Gói đi kèm bản phát hành pbrain. Repo trong `extends` có thể khai gói riêng trong `packs/`; gói của
   repo đó thay gói cùng tên của pbrain. Luật riêng của dự án đứng trên mọi gói.
 - **Nhắc rồi nâng.** Nội dung gói chỉ đổi trong dự án khi có người chạy `pbrain packs sync`, xem diff
   và commit. Mở phiên và `pbrain check` chỉ nhắc. Instruction tự chảy vào mọi dự án thì một commit sai
   đổi hành vi agent khắp nơi mà không ai duyệt.
-- Đợt đầu năm gói: `core` (luôn nạp), `refactor-safe`, `generalize`, `data-safety`, `web`. Đợt hai (2026-12-06) thêm `pdk` (bộ viết plugin cắm vào host) và `sdk` (SDK và API cho app khách); `generalize` trỏ sang `pdk` khi họ module là plugin. Thêm dần
+- Đợt đầu năm gói: `core` (luôn nạp), `refactor-safe`, `generalize`, `data-safety`, `web`. Đợt hai (2026-12-06) thêm `pdk` (bộ viết plugin cắm vào host) và `sdk` (SDK và API cho app sử dụng); `generalize` trỏ sang `pdk` khi họ module là plugin. Thêm dần
   khi phát sinh. Reuse-first đã nằm trong khối pbrain nên không có gói riêng.
 
 Tiêu chuẩn của một gói:
@@ -42,17 +42,14 @@ Gói ở `src/pbrain/templates/packs/`, lệnh ở `src/pbrain/packs.py` (`pbrai
 ## Chỗ lệch
 - Một nguồn cho luật SDK/PDK: nội dung luật nằm ở gói `pdk`, `sdk`, `generalize` (công khai); repo tri thức
   riêng chỉ giữ thực trạng từng dự án; CLAUDE.md của dự án chỉ giữ phần riêng và một dòng trỏ tới gói.
-  Khảo sát 2026-12-06 thấy luật này còn chép rời ở nhiều CLAUDE.md và docs, việc thay bằng con trỏ do
-  agent của từng dự án làm.
-- Hai chỗ mâu thuẫn giữa các dự án đã được gói chọn một phía: mã khởi chạy đi trong fragment hoặc body
-  (theo cách đã chạy ở một cổng nhắn tin) chứ không đi trong path hay query; "khái quát khi có người dùng
-  thứ hai" được bổ sung "hoặc nhu cầu không phụ thuộc module đó". Chưa quyết: trang nhúng mang mã phiên
-  trong path sống 2 giờ.
-- Mã PDK của ba dự án (hai bản chung nguồn đã lệch nhau và một bản anh em) là ba bản chép riêng, không
-  phải một package; gói `pdk` chỉ thống nhất luật, không thống nhất mã. Gom mã thành một package dùng
-  chung là việc khác, chưa quyết.
-- Gói `pdk` và `sdk` rút từ bản nháp luật ở repo kiến thức riêng (chưa được chủ dự án duyệt lúc viết) và
-  từ khảo sát hai PDK; phần gắn với dự án cụ thể (lệch từng dự án, tên hệ thống) ở lại repo riêng.
+  Chỗ nào còn chép rời luật thì agent của dự án đó thay bằng con trỏ.
+- Nơi hướng dẫn cũ mâu thuẫn, gói chọn một phía: mã khởi chạy đi trong fragment hoặc body chứ không đi
+  trong path hay query; "khái quát khi có người dùng thứ hai" được bổ sung "hoặc nhu cầu không phụ thuộc
+  module đó".
+- Gói `pdk` thống nhất luật, không thống nhất mã: bộ kit chép sang nhiều repo vẫn lệch nhau. Gom mã thành
+  một package dùng chung là việc khác, chưa quyết.
+- Gói `pdk` và `sdk` rút từ các luật lặp lại ở nhiều bộ kit plugin và SDK; phần gắn với dự án cụ thể ở
+  lại repo tri thức riêng.
 - Chưa đo được agent có theo gói tốt hơn bản chép cũ hay không. Nghiên cứu đã dẫn cho thấy file chỉ
   dẫn được làm theo nhưng tăng tỷ lệ thành công không đáng kể và tăng chi phí, nên gói phải ngắn.
 - Chưa luật nào trong gói được chặn bằng máy; việc tuân thủ dựa vào agent và người rà diff.

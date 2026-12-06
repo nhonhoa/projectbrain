@@ -2,7 +2,7 @@
 name = "herdr"
 version = "0.2.0"
 agents = ["claude", "agy"]
-description = 'Cross-pane / cross-workspace messaging between coding agents (claude, agy) running in herdr panes. Giao tiếp giữa các agent (claude, agy...) chạy trong các pane/workspace của herdr — MỘT skill dùng chung cho cả claude và agy. Dùng khi cần nhờ/hỏi agent ở workspace hoặc pane khác (vd "hỏi/nhờ agent bên api", "web hub", "panel bên cạnh", "sibling", "gửi task sang pane wN:pM", "phối hợp giữa project A và B", "cross-workspace"), đọc trạng thái/kết quả của pane khác, chờ agent khác, khởi tạo agent trong pane trống, hoặc xử lý quota/stall của peer.'
+description = 'Cross-pane / cross-workspace messaging between coding agents (claude, agy) running in herdr panes. Giao tiếp giữa các agent (claude, agy...) chạy trong các pane/workspace của herdr — MỘT skill dùng chung cho cả claude và agy. Dùng khi cần nhờ/hỏi agent ở workspace hoặc pane khác (vd "hỏi/nhờ agent bên api", "panel bên cạnh", "sibling", "gửi task sang pane wN:pM", "phối hợp giữa project A và B", "cross-workspace"), đọc trạng thái/kết quả của pane khác, chờ agent khác, khởi tạo agent trong pane trống, hoặc xử lý quota/stall của peer.'
 
 # `skillkit install` asks before installing the skill on a machine without herdr;
 # `pbrain setup` installs it only where herdr is present.

@@ -25,11 +25,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<SKILL_DIR>\scripts\herdr-c
 # Chỉ đích cụ thể / chỉ kind / prompt ngắn / không /clear / xem thử đích nào sẽ được chọn
 ... -PaneId w5:p2 -Prompt "câu hỏi ngắn"        # w5:p2 bận ⇒ dùng pane rảnh khác cùng project
 ... -PaneId w5:p2 -NoClear -Prompt "follow-up"  # follow-up: bắt buộc đúng pane đó (chờ nếu bận)
-... -Workspace web-hub -AgentKind claude -Prompt "..."
+... -Workspace api -AgentKind claude -Prompt "..."
 ... -Workspace api -AgentKind claude -Model haiku -Prompt "file cấu hình SSO nằm đâu?"   # chọn model theo việc
 ... -Workspace api -Prompt "..." -NoClear          # follow-up, giữ ngữ cảnh
 ... -Workspace api -Prompt "..." -DryRun           # chỉ in ra đích + tin nhắn, không gửi
-... -Query "hỏi claude bên web hub xem cấu trúc DB"   # câu tự nhiên (tự nhận workspace/kind)
+... -Query "hỏi claude bên api xem cấu trúc DB"   # câu tự nhiên (tự nhận workspace/kind)
 ```
 
 Tham số: `-Workspace` (id/label/tên thư mục) · `-PaneId` (ưu tiên pane này; chỉ ép đúng pane khi

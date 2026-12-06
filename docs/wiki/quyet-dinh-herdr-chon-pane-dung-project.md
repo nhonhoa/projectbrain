@@ -7,7 +7,7 @@ tags: [herdr, pane, worktree, lease]
 status: active
 trust: agreed
 verified: 2026-12-06
-verified_hash: 6291eaff3be4ee38
+verified_hash: 2d1c904ff3752c09
 covers:
   - plugins/skills/herdr/src/scripts/herdr-comm.ps1
   - plugins/skills/herdr/src/SKILL.md
