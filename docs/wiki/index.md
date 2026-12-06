@@ -10,7 +10,7 @@
 - **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
 - **Gói dùng chung** (4) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
-- **Skill cho agent** (4) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
+- **Skill cho agent** (5) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
 
@@ -100,6 +100,7 @@
 ### Quyết định
 
 - [Cài skill bằng skillkit, một tool độc lập với pbrain](quyet-dinh-skillkit-doc-lap-voi-pbrain.md) - Việc sinh và cài skill cho agent do skillkit làm; pbrain và skillkit không import nhau. Ngoại lệ - pbrain setup cài skill herdr khi máy có herdr. `skillkit` `cai-dat`
+- [Skill herdr chỉ gửi tới pane rảnh của đúng project, không giành pane sender khác đang dùng](quyet-dinh-herdr-chon-pane-dung-project.md) - herdr-comm.ps1 lọc pane theo git top level của project đích (bỏ worktree và repo khác trong cùng workspace), giữ lease khi đang dùng một pane, ưu tiên pane rảnh và còn trống, coi -PaneId là ưu tiên chứ không ép. `herdr` `pane` `worktree` `lease`
 - [Skill hướng tới các agent coding phổ biến, port bởi chính agent đó, alias là skill nhỏ](quyet-dinh-skill-ho-tro-agent-pho-bien.md) - Skill trong repo nhắm tới mọi agent coding phổ biến; agent mới được phát hiện trên máy và tự port, test rồi chia sẻ qua git; alias như /sam là một skill nhỏ sinh kèm. `skillkit` `agent` `alias` `port`
 
 ### Gotcha

@@ -30,7 +30,8 @@ chờ, đọc reply. **Dùng `-PromptFile` cho prompt nhiều dòng/có ký tự
 # Hỏi agent ở workspace api (tự chọn pane phù hợp), prompt lấy từ file
 powershell -NoProfile -ExecutionPolicy Bypass -File "<SKILL_DIR>\scripts\herdr-comm.ps1" -Workspace api -PromptFile "C:\tmp\ask.txt"
 # Chỉ đích cụ thể / chỉ kind / prompt ngắn / không /clear / xem thử đích nào sẽ được chọn
-... -PaneId w5:p2 -Prompt "câu hỏi ngắn"
+... -PaneId w5:p2 -Prompt "câu hỏi ngắn"        # w5:p2 bận ⇒ dùng pane rảnh khác cùng project
+... -PaneId w5:p2 -NoClear -Prompt "follow-up"  # follow-up: bắt buộc đúng pane đó (chờ nếu bận)
 ... -Workspace web-hub -AgentKind claude -Prompt "..."
 ... -Workspace api -AgentKind claude -Model haiku -Prompt "file cấu hình SSO nằm đâu?"   # chọn model theo việc
 ... -Workspace api -Prompt "..." -NoClear          # follow-up, giữ ngữ cảnh
@@ -38,7 +39,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<SKILL_DIR>\scripts\herdr-c
 ... -Query "hỏi claude bên web hub xem cấu trúc DB"   # câu tự nhiên (tự nhận workspace/kind)
 ```
 
-Tham số: `-Workspace` (id/label/tên thư mục) · `-PaneId` · `-FromPane` (chỉ khi `HERDR_PANE_ID` trống — script
+Tham số: `-Workspace` (id/label/tên thư mục) · `-PaneId` (ưu tiên pane này; chỉ ép đúng pane khi
+`-NoClear` hoặc `-StrictPane`) · `-AnyProject` (cho phép pane của project/worktree khác) · `-FromPane` (chỉ khi `HERDR_PANE_ID` trống — script
 **không đoán** pane của mình từ focus) · `-AgentKind auto|agy|claude|...` ·
 `-PreferKind agy|claude|none` (mặc định `agy`, chỉ áp dụng khi có nhiều agent đang rảnh) ·
 `-Model auto|keep|haiku|sonnet|opus|fable|flash_lite|flash|pro|neon|carbon|hydrogen` · `-Effort auto|keep|low|medium|high|xhigh|max` (xem mục
@@ -93,10 +95,31 @@ Nguồn sự thật là `herdr agent list` (mỗi entry có `agent` kind, `agent
 `terminal_id`). Chọn theo **`cwd`/pane id**, không tin label. Target hợp lệ của `herdr agent *` chỉ là
 `wN:pM` hoặc tên đặt bằng `herdr agent rename`.
 
-Thứ tự (script làm sẵn): kind user chỉ định ▸ pane vừa liên lạc trong workspace đó (giữ mạch hội thoại)
-▸ kind ưu tiên (`agy`, trừ khi vừa báo hết quota <10 phút) ▸ có `agent_session`. Chỉ xét pane
-`idle`/`done`. Không có ⇒ đợi pane `working` (tối đa `-WaitBusySec`), toàn `blocked` ⇒ báo user.
-Workspace không có agent loại được yêu cầu ⇒ dùng agent thật sự đang chạy ở đó.
+**Đúng project.** Một workspace có thể chứa tab của project khác hoặc của worktree (vd tab
+`private-knowledge` trong workspace `projectbrain`). Script xác định project đích (thư mục user nêu, checkout
+của workspace, pane có thư mục trùng label, hoặc pane đầu của tab đầu) rồi **chỉ xét pane có cùng git
+top level**: worktree hay repo khác đều bị bỏ qua (in ra dòng `Skipping panes...`). `-AnyProject` để tắt.
+
+Thứ tự (script làm sẵn), chỉ trong các pane `idle`/`done` không bị sender khác giữ:
+`-PaneId` ▸ kind user chỉ định ▸ pane chính mình vừa liên lạc ở project đó (giữ mạch hội thoại) ▸ phiên
+Claude còn trống (title mặc định `Claude Code`) ▸ `idle` hơn `done` (`done` = user chưa xem kết quả)
+▸ kind ưu tiên (`agy`, trừ khi vừa báo hết quota <10 phút). Phiên trống: claude còn title mặc định
+`Claude Code`; agy chưa có `agent_session` (agy chỉ báo session sau prompt đầu, title luôn là `cmd.exe`).
+Bị trừ điểm: pane **sender khác** vừa dùng (token `xw_last`, đang là hội thoại của họ), pane user đang focus.
+
+**Không giành pane: lease bằng token của herdr.** Script đặt token trên pane đích (thấy được trong
+`herdr agent list`/`agent get`, mục `tokens`, mọi agent đều đọc được):
+
+| Token | Giá trị | Sống bao lâu | Ý nghĩa |
+|---|---|---|---|
+| `xw_lease` | pane gửi | tới khi đọc xong reply (TTL `-TimeoutSec` + 5 phút) | pane đang phục vụ sender đó: sender khác coi là **bận** |
+| `xw_last` | pane gửi | `-SessionIdleMinutes` | pane đang trong hội thoại của sender đó: sender khác tránh nếu còn pane khác |
+
+herdr tự xoá token khi hết TTL, nên script bị ngắt cũng không giữ pane mãi. "Lần liên lạc đầu" (để
+`/clear`) tính theo từng sender, nên tin của sender B không rơi vào ngữ cảnh hội thoại của sender A.
+
+Không có pane rảnh ⇒ đợi (tối đa `-WaitBusySec`), toàn `blocked` ⇒ báo user. Project không có agent
+loại được yêu cầu ⇒ dùng agent thật sự đang chạy ở đó. Xem trước lựa chọn và điểm từng pane: `-DryRun`.
 
 ## Chọn model cho peer
 
@@ -151,11 +174,17 @@ Người gửi (script tự thêm; nếu gửi raw thì tự viết đúng dạn
 Vẫn phải tuân đủ quy tắc: kiểm status trước, tiền tố, marker, xác minh.
 
 ```bash
-herdr pane current ; herdr agent list                 # định vị mình + bản đồ agent
+herdr pane current ; herdr agent list                 # định vị mình + bản đồ agent (xem cwd, tokens)
+# pane có tokens.xw_lease là pane khác => đang bận, chọn pane khác. Còn trống thì giữ nó (TTL 15 phút):
+herdr pane report-metadata w5:p2 --source herdr-comm --token xw_lease=<pane mình> --ttl-ms 900000
 herdr agent prompt w5:p2 "<tin nhắn theo giao thức>" --wait --until idle --timeout 20000
 herdr agent wait w5:p2 --until idle --timeout 300000  # rồi kiểm tra
 herdr agent read w5:p2 --lines 200 --source recent-unwrapped   # tìm dòng [REPLY → … #id] đứng riêng một dòng
+herdr pane report-metadata w5:p2 --source herdr-comm --clear-token xw_lease   # trả pane khi đọc xong
 ```
+
+Chỉ gửi tới pane có `cwd` thuộc đúng project (cùng git top level); tab của repo khác hay worktree
+trong cùng workspace không phải đích.
 
 **Status của herdr không đủ để biết peer rảnh/đã xong** — agy từng báo `idle` liên tục >12s trong khi
 đang chạy tool (idle giả). Script vì vậy dùng thêm hai tín hiệu: (a) nội dung pane không đổi giữa các

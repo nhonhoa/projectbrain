@@ -26,6 +26,9 @@ herdr agent prompt <target> "<text>" --wait --until idle --timeout 900000
 herdr agent send-keys <target> enter                       # submit thủ công nếu prompt không tự chạy
 herdr agent send-keys <target> ctrl+u                      # xoá dòng đang nhập (chỉ khi đích idle/done)
 herdr agent send-keys <target> esc                         # ngắt turn — CHỈ khi user cho phép; không dùng để "dọn" pane đang working
+# Lease (token hiển thị, có TTL; đọc lại ở "tokens" của agent list/get)
+herdr pane report-metadata <pane> --source herdr-comm --token xw_lease=<pane mình> --ttl-ms 900000
+herdr pane report-metadata <pane> --source herdr-comm --clear-token xw_lease
 ```
 
 Lời gọi cấp cao (chọn đích, kiểm status, `/clear`, marker, chờ, đọc reply) đã có sẵn trong

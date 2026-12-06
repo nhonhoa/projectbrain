@@ -5,6 +5,14 @@
     Sends a direct prompt to another agent pane in herdr and collects the reply from that pane.
     - Picks the target from live `herdr agent list` data (kind, status, cwd). Never sends to a
       pane that is working/blocked; waits for one to become idle/done or picks another idle pane.
+    - Only panes of the target PROJECT: a pane whose cwd has another git top level (a linked
+      worktree, another repo opened in a tab of the same workspace) is skipped (-AnyProject to allow).
+    - Lease in herdr itself: pane token xw_lease=<sender pane> (TTL) while a run prepares, sends and
+      collects; xw_last=<sender pane> (TTL -SessionIdleMinutes) after it. Every agent sees them in
+      `herdr agent list` (tokens), raw senders included. A pane leased by another sender counts as busy.
+      Ranking prefers an idle, fresh pane over one that is in someone else's conversation.
+    - -PaneId is a preference: if that pane is busy, another idle pane of the same project is used,
+      unless -NoClear (follow-up needs that context) or -StrictPane.
     - Never sends esc. Sends ctrl+u only after the target is confirmed idle/done.
     - Auto /clear (user-approved): first contact with a terminal, or idle > SessionIdleMinutes.
     - Adds provenance header + unique reply marker "[REPLY <arrow> <me> #<id>]" ... "[END]".
@@ -40,6 +48,8 @@ param(
     [ValidateSet('auto', 'keep', 'low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = 'auto',
     [switch]$NoClear,
     [switch]$ForceClear,
+    [switch]$StrictPane,
+    [switch]$AnyProject,
     [int]$SessionIdleMinutes = 30,
     [int]$TimeoutSec = 300,
     [int]$WaitBusySec = 600,
@@ -74,6 +84,7 @@ function Fail([string]$m, [int]$code) {
     } else {
         Write-Host "[herdr-comm] ERROR: $m" -ForegroundColor Red
     }
+    if ($script:ClaimPane) { Release-Claim }
     exit $code
 }
 
@@ -150,10 +161,12 @@ function Update-State([scriptblock]$Mutate) {
     $held = $false
     try {
         try { $held = $mtx.WaitOne(15000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
-        if (-not $held) { Say 'WARNING: state lock busy for 15 s; state.json not updated this time.' 'Yellow'; return }
+        if (-not $held) { Say 'WARNING: state lock busy for 15 s; state.json not updated this time.' 'Yellow'; $script:StateWritten = $false; return }
         $s = Get-State
         & $Mutate $s
+        Remove-StaleState $s
         Save-State $s
+        $script:StateWritten = $true
     } finally {
         if ($held) { $mtx.ReleaseMutex() }
         $mtx.Dispose()
@@ -169,6 +182,17 @@ function ConvertTo-UtcDate($v) {
     if ($v -is [DateTime]) { return $v.ToUniversalTime() }
     return [DateTime]::Parse([string]$v, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
 }
+function Get-AgeMinutes($v) {
+    try { return ([DateTime]::UtcNow - (ConvertTo-UtcDate $v)).TotalMinutes } catch { return [double]::MaxValue }
+}
+# Drop entries older than 7 days (and the old lease/used maps, now herdr pane tokens) so state.json
+# does not grow forever.
+function Remove-StaleState($s) {
+    foreach ($k in 'lease', 'used') { if ($s.PSObject.Properties[$k]) { $s.PSObject.Properties.Remove($k) } }
+    foreach ($p in @($s.touched.PSObject.Properties)) {
+        if ((Get-AgeMinutes $p.Value) -gt 10080) { $s.touched.PSObject.Properties.Remove($p.Name) }
+    }
+}
 function Test-AgyQuotaExhausted($state) {
     $p = $state.quota.PSObject.Properties['agy_exhausted_at']
     if (-not $p) { return $false }
@@ -181,6 +205,62 @@ function Get-TouchKey($agent) {
     $t = [string]$agent.terminal_id
     if (-not [string]::IsNullOrWhiteSpace($t)) { return $t }
     return 'pane:' + [string]$agent.pane_id
+}
+# "First contact" is per sender: a pane another sender talked to is someone else's conversation,
+# so our first message to it still gets /clear.
+function Get-ContactKey($agent) { return ($SelfPane + '>' + (Get-TouchKey $agent)) }
+
+# Lease lives in herdr as pane tokens (display metadata with TTL), so every agent sees it in
+# `herdr agent list` / `herdr agent get` under "tokens", including agents that prompt raw:
+#   xw_lease = sender pane while it prepares/sends/collects (TTL TimeoutSec + 5 min, cleared at the end)
+#   xw_last  = sender pane that talked to the pane last (TTL SessionIdleMinutes): its conversation
+$LeaseSource = 'herdr-comm'
+function Get-PaneToken($agent, [string]$name) {
+    if (-not $agent -or -not $agent.tokens) { return '' }
+    $p = $agent.tokens.PSObject.Properties[$name]
+    if ($p) { return [string]$p.Value } else { return '' }
+}
+function Test-LeasedByOther($agent) {
+    $by = Get-PaneToken $agent 'xw_lease'
+    return ($by -and $by -ne $SelfPane)
+}
+function Set-PaneToken([string]$pane, [string]$name, [string]$value, [int]$ttlMs) {
+    $out = Invoke-HerdrRaw @('pane', 'report-metadata', $pane, '--source', $LeaseSource, '--token', "$name=$value", '--ttl-ms', [string]$ttlMs)
+    return ($out -notmatch '"error"')
+}
+$script:ClaimPane = $null
+# Check-and-set under a machine-wide mutex (herdr tokens have no compare-and-set). A raw sender that
+# sets the token without the mutex is caught by the read-back after the write.
+function Request-Claim($agent) {
+    $pane = [string]$agent.pane_id
+    $ttl = [Math]::Min(86400000, ($TimeoutSec + 300) * 1000)
+    $mtx = New-Object System.Threading.Mutex($false, 'herdr-comm-lease')
+    $held = $false
+    try {
+        try { $held = $mtx.WaitOne(15000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
+        $fresh = Get-AgentByPane $pane
+        if (-not $fresh -or (Test-LeasedByOther $fresh)) { return $false }
+        if (-not (Set-PaneToken $pane 'xw_lease' $SelfPane $ttl)) {
+            Say "WARNING: could not set the lease token on $pane (old herdr?); sending without a lease." 'Yellow'
+            return $true
+        }
+        $script:ClaimPane = $pane
+    } finally {
+        if ($held) { $mtx.ReleaseMutex() }
+        $mtx.Dispose()
+    }
+    Start-Sleep -Milliseconds 300
+    $check = Get-PaneToken (Get-AgentByPane $pane) 'xw_lease'
+    if ($check -and $check -ne $SelfPane) { $script:ClaimPane = $null; return $false }
+    return $true
+}
+function Release-Claim {
+    $pane = $script:ClaimPane
+    $script:ClaimPane = $null
+    if (-not $pane) { return }
+    if ((Get-PaneToken (Get-AgentByPane $pane) 'xw_lease') -eq $SelfPane) {
+        Invoke-HerdrRaw @('pane', 'report-metadata', $pane, '--source', $LeaseSource, '--clear-token', 'xw_lease') | Out-Null
+    }
 }
 
 # ---------------------------------------------------------------- reply parsing
@@ -233,23 +313,74 @@ $SelfCwd = if ($selfEntry -and $selfEntry.cwd) { [string]$selfEntry.cwd } else {
 $SelfProject = try { Split-Path -Leaf $SelfCwd } catch { '' }
 if ([string]::IsNullOrWhiteSpace($SelfProject)) { $SelfProject = $SelfCwd }
 
+# ---------------------------------------------------------------- project of a pane
+function ConvertTo-NormPath([string]$p) {
+    if ([string]::IsNullOrWhiteSpace($p)) { return '' }
+    $p = ($p -replace '^\\\\\?\\', '') -replace '/', '\'
+    return $p.TrimEnd('\').ToLowerInvariant()
+}
+function Get-NameKey([string]$s) { return (([string]$s).ToLowerInvariant() -replace '[-_ .]', '') }
+# Project of a pane = git top level of its cwd, so a linked worktree or a nested repo counts as a
+# different project from the main checkout. Not a git folder (or git unavailable): the cwd itself.
+$script:RootCache = @{}
+function Get-ProjectRoot([string]$cwd) {
+    $n = ConvertTo-NormPath $cwd
+    if (-not $n) { return '' }
+    if ($script:RootCache.ContainsKey($n)) { return $script:RootCache[$n] }
+    $root = $n
+    $prev = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $top = & git -C $n rev-parse --show-toplevel 2>$null | Select-Object -First 1
+        if ($LASTEXITCODE -eq 0 -and $top) { $root = ConvertTo-NormPath ([string]$top) }
+    } catch {} finally { $ErrorActionPreference = $prev }
+    $script:RootCache[$n] = $root
+    return $root
+}
+function Get-LeafName([string]$path) { try { return (Split-Path -Leaf $path) } catch { return '' } }
+
+# Returns @{ Ws = <workspace>; Root = <project root when the text named a pane's folder, else ''> }
 function Find-WorkspaceByText([string]$text) {
     $t = $text.ToLower(); $tc = ($t -replace '[-_ ]', '')
-    $best = $null; $bestScore = 0
+    $best = $null; $bestRoot = ''; $bestScore = 0
     foreach ($ws in $workspaces) {
-        $names = @($ws.label)
-        $names += @($agentsNow | Where-Object { $_.workspace_id -eq $ws.workspace_id -and -not [string]::IsNullOrWhiteSpace([string]$_.cwd) } |
-            ForEach-Object { try { Split-Path -Leaf ([string]$_.cwd) } catch { $null } })
-        foreach ($n in $names) {
+        $names = @(@{ Name = [string]$ws.label; Root = '' })
+        foreach ($a in @($agentsNow | Where-Object { $_.workspace_id -eq $ws.workspace_id -and -not [string]::IsNullOrWhiteSpace([string]$_.cwd) })) {
+            $names += @{ Name = (Get-LeafName ([string]$a.cwd)); Root = (Get-ProjectRoot ([string]$a.cwd)) }
+        }
+        foreach ($e in $names) {
+            $n = $e.Name
             if ([string]::IsNullOrWhiteSpace($n)) { continue }
             $nl = ([string]$n).ToLower(); $nc = ($nl -replace '[-_ ]', '')
             $score = 0
             if ($nl.Length -gt 1 -and $t.Contains($nl)) { $score = $nl.Length * 2 }
             elseif ($nc.Length -gt 2 -and $tc.Contains($nc)) { $score = $nc.Length * 2 }
-            if ($score -gt $bestScore) { $bestScore = $score; $best = $ws }
+            # same score: a folder name beats the label (it pins the project, not just the workspace)
+            if ($score -gt $bestScore -or ($score -gt 0 -and $score -eq $bestScore -and $e.Root -and -not $bestRoot -and $best -eq $ws)) {
+                $bestScore = $score; $best = $ws; $bestRoot = $e.Root
+            }
         }
     }
-    return $best
+    if (-not $best) { return $null }
+    return @{ Ws = $best; Root = $bestRoot }
+}
+
+# The project a workspace is "about": its checkout (herdr worktree info), else the pane whose folder
+# is named like the label, else the first pane of its first tab. Other tabs may hold other projects.
+function Get-WorkspaceHomeRoot([string]$wsId) {
+    $ws = $workspaces | Where-Object { $_.workspace_id -eq $wsId } | Select-Object -First 1
+    if ($ws -and $ws.worktree -and $ws.worktree.checkout_path) { return (Get-ProjectRoot ([string]$ws.worktree.checkout_path)) }
+    $inWs = @($agentsNow | Where-Object { $_.workspace_id -eq $wsId -and -not [string]::IsNullOrWhiteSpace([string]$_.cwd) })
+    if ($inWs.Count -eq 0) { return '' }
+    if ($ws -and $ws.label) {
+        $lk = Get-NameKey $ws.label
+        foreach ($a in $inWs) {
+            $r = Get-ProjectRoot ([string]$a.cwd)
+            if ((Get-NameKey (Get-LeafName $r)) -eq $lk -or (Get-NameKey (Get-LeafName ([string]$a.cwd))) -eq $lk) { return $r }
+        }
+    }
+    $first = $inWs | Sort-Object @{ Expression = { [int](([string]$_.tab_id) -replace '^.*:t', '') } }, pane_id | Select-Object -First 1
+    return (Get-ProjectRoot ([string]$first.cwd))
 }
 
 $WantKind = $AgentKind
@@ -261,12 +392,18 @@ if ($PromptFile) {
 }
 
 $WsId = $null
+$TargetRoot = ''
 if ($PaneId) {
     $WsId = $PaneId.Split(':')[0]
+    $pe = $agentsNow | Where-Object { $_.pane_id -eq $PaneId } | Select-Object -First 1
+    if ($pe) { $TargetRoot = Get-ProjectRoot ([string]$pe.cwd) }
 } elseif ($Workspace) {
     $m = $workspaces | Where-Object { $_.workspace_id -eq $Workspace -or $_.label -eq $Workspace } | Select-Object -First 1
-    if (-not $m) { $m = Find-WorkspaceByText $Workspace }
-    $WsId = if ($m) { $m.workspace_id } else { $Workspace }
+    if ($m) { $WsId = $m.workspace_id }
+    else {
+        $f = Find-WorkspaceByText $Workspace
+        if ($f) { $WsId = $f.Ws.workspace_id; $TargetRoot = $f.Root } else { $WsId = $Workspace }
+    }
 }
 if ($Query) {
     $q = $Query.ToLower()
@@ -276,23 +413,45 @@ if ($Query) {
     }
     if ($q -match '(khong clear|kh.ng clear|no clear|keep context|giu ngu canh|gi. ng. c.nh)') { $NoClearEffective = $true }
     if (-not $WsId) {
-        if ($q -match '(ben canh|b.n c.nh|sibling|panel kia|pane kia|tab nay|tab n.y)') { $WsId = $SelfWs }
-        else { $m = Find-WorkspaceByText $Query; if ($m) { $WsId = $m.workspace_id } }
+        if ($q -match '(ben canh|b.n c.nh|sibling|panel kia|pane kia|tab nay|tab n.y)') { $WsId = $SelfWs; $TargetRoot = Get-ProjectRoot $SelfCwd }
+        else { $f = Find-WorkspaceByText $Query; if ($f) { $WsId = $f.Ws.workspace_id; $TargetRoot = $f.Root } }
     }
     if (-not $Body) { $Body = ($Query -replace '^/?herdr\s*', '').Trim() }
 }
 if (-not $WsId) { $WsId = $SelfWs }
+if (-not $TargetRoot) { $TargetRoot = Get-WorkspaceHomeRoot $WsId }
+if ($AnyProject) { $TargetRoot = '' }
+# A pane given with -PaneId is only a preference unless the caller needs that very pane.
+$PinPane = [bool]$PaneId -and ($NoClearEffective -or $StrictPane)
+$LastKey = $SelfPane + '|' + $(if ($TargetRoot) { $TargetRoot } else { $WsId })
 if ([string]::IsNullOrWhiteSpace($Body)) { Fail 'Empty prompt: pass -Prompt, -PromptFile or -Query.' 1 }
 
 # ---------------------------------------------------------------- target selection
 $Excluded = @()
 
+# No conversation yet: Claude Code keeps its default title until the first prompt; agy reports no
+# agent_session until the first prompt (its title is always cmd.exe).
+function Test-FreshSession($a) {
+    if ($a.agent -eq 'claude') { return ([string]$a.terminal_title_stripped -eq 'Claude Code') }
+    if ($a.agent -eq 'agy') { return (-not $a.agent_session) }
+    return $false
+}
+
+# Higher = better. Panes that are idle and not in somebody else's conversation come first.
 function Get-Rank($a, $state) {
     $score = 0
+    if ($PaneId -and $a.pane_id -eq $PaneId) { $score += 500 }
     if ($WantKind -ne 'auto' -and $a.agent -eq $WantKind) { $score += 100 }
-    $lt = $state.last_target.PSObject.Properties[$WsId]
+    $lt = $state.last_target.PSObject.Properties[$LastKey]
     if ($lt -and $lt.Value -eq $a.pane_id) { $score += 50 }
+    # another sender talked to this pane recently: it is that sender's conversation (follow-ups land there)
+    $last = Get-PaneToken $a 'xw_last'
+    if ($last -and $last -ne $SelfPane) { $score -= 40 }
+    if (Test-FreshSession $a) { $score += 30 }
+    # 'done' = finished a run the user has not looked at yet; 'idle' = seen
+    if ($a.agent_status -eq 'idle') { $score += 20 }
     if ($PreferKind -ne 'none' -and $a.agent -eq $PreferKind) { $score += 20 }
+    if ($a.focused) { $score -= 30 }
     if ($a.agent -eq 'agy' -and (Test-AgyQuotaExhausted $state)) { $score -= 60 }
     if ($a.agent_session) { $score += 5 }
     return $score
@@ -318,18 +477,32 @@ function Resolve-Target {
     while ($true) {
         $state = Get-State
         $cands = @(Get-Agents | Where-Object { $_.workspace_id -eq $WsId -and $_.pane_id -ne $SelfPane -and ($Excluded -notcontains $_.pane_id) })
-        if ($PaneId) { $cands = @($cands | Where-Object { $_.pane_id -eq $PaneId }) }
+        if ($TargetRoot) {
+            $other = @($cands | Where-Object { (Get-ProjectRoot ([string]$_.cwd)) -ne $TargetRoot })
+            if ($other.Count -gt 0) {
+                $cands = @($cands | Where-Object { (Get-ProjectRoot ([string]$_.cwd)) -eq $TargetRoot })
+                if (-not $script:OtherAnnounced) {
+                    Say ("Skipping panes of another project/worktree: " + (($other | ForEach-Object { "$($_.pane_id) ($($_.cwd))" }) -join ', ') + " (-AnyProject to allow).") 'DarkGray'
+                    $script:OtherAnnounced = $true
+                }
+            }
+        }
+        if ($PinPane) { $cands = @($cands | Where-Object { $_.pane_id -eq $PaneId }) }
         if ($WantKind -ne 'auto') {
             $k = @($cands | Where-Object { $_.agent -eq $WantKind })
             if ($k.Count -gt 0) { $cands = $k }
             elseif ($cands.Count -gt 0 -and -not $kindWarned) { Say "No '$WantKind' agent in $WsId; using the agents that are actually running there." 'Yellow'; $kindWarned = $true }
         }
-        if ($cands.Count -eq 0) { return @{ Error = 'no_agent'; Message = "No agent found in workspace '$WsId' (excluding own pane)." } }
-        $avail = @($cands | Where-Object { $_.agent_status -in 'idle', 'done' })
+        if ($cands.Count -eq 0) {
+            $where = if ($TargetRoot) { "project '$TargetRoot' in workspace '$WsId'" } else { "workspace '$WsId'" }
+            return @{ Error = 'no_agent'; Message = "No agent found for $where (excluding own pane)." }
+        }
+        $avail = @($cands | Where-Object { $_.agent_status -in 'idle', 'done' -and -not (Test-LeasedByOther $_) })
         if ($avail.Count -gt 0) {
             $ranked = @($avail | Sort-Object -Property @{ Expression = { Get-Rank $_ $state }; Descending = $true }, pane_id)
+            if ($DryRun) { return @{ Agent = $ranked[0]; State = $state; Ranked = $ranked } }
             foreach ($c in $ranked) {
-                if ($DryRun -or (Confirm-Idle $c.pane_id)) { return @{ Agent = $c; State = $state } }
+                if ((Confirm-Idle $c.pane_id) -and (Request-Claim $c)) { return @{ Agent = $c; State = $state } }
             }
             # status said idle but the pane looks busy (false idle): treat as busy, wait and re-evaluate
             if ((Get-Date) -gt $end) { return @{ Error = 'busy_timeout'; Message = "Candidate panes never looked idle within $WaitBusySec s." } }
@@ -337,7 +510,7 @@ function Resolve-Target {
             Start-Sleep -Seconds 3
             continue
         }
-        $busy = @($cands | Where-Object { $_.agent_status -eq 'working' })
+        $busy = @($cands | Where-Object { $_.agent_status -eq 'working' -or (Test-LeasedByOther $_) })
         if ($busy.Count -eq 0) {
             $desc = ($cands | ForEach-Object { "$($_.pane_id)=$($_.agent):$($_.agent_status)" }) -join ', '
             return @{ Error = 'blocked'; Message = "No available pane (all blocked/unknown): $desc. Ask the user; do not force." }
@@ -421,7 +594,7 @@ function Send-And-Collect($agent) {
 
 function Prepare-Target($agent, $state) {
     $pane = $agent.pane_id
-    $key = Get-TouchKey $agent
+    $key = Get-ContactKey $agent
     $needClear = $false
     if ($ForceClear) { $needClear = $true }
     elseif (-not $NoClearEffective) {
@@ -686,7 +859,8 @@ for ($attempt = 1; $attempt -le 4; $attempt++) {
         $dp = if ($target.agent -in 'claude', 'agy') { Resolve-ModelPlan (-not $NoClearEffective) $target.agent } else { $null }
         [pscustomobject]@{
             status = 'dry_run'; code = 0; workspace = $WsId; pane = $target.pane_id; agent = $target.agent
-            agent_status = $target.agent_status; cwd = $target.cwd; self = $SelfPane
+            agent_status = $target.agent_status; cwd = $target.cwd; self = $SelfPane; project = $TargetRoot
+            ranked = @($rt.Ranked | ForEach-Object { [pscustomobject]@{ pane = $_.pane_id; agent = $_.agent; status = $_.agent_status; score = (Get-Rank $_ $rt.State); cwd = $_.cwd } })
             model = $(if ($dp) { $dp.Model } else { $null }); effort = $(if ($dp) { $dp.Effort } else { $null })
             request = (New-Request 'dry0')
         } | ConvertTo-Json -Depth 4
@@ -694,7 +868,8 @@ for ($attempt = 1; $attempt -le 4; $attempt++) {
     }
     if ($DryRun) {
         Say "[DRY RUN] would send to $($target.pane_id) kind=$($target.agent) status=$($target.agent_status) cwd=$($target.cwd)" 'Green'
-        Say "[DRY RUN] self=$SelfPane ($SelfKind, $SelfProject) workspace=$WsId wantKind=$WantKind preferKind=$PreferKind" 'Green'
+        Say "[DRY RUN] self=$SelfPane ($SelfKind, $SelfProject) workspace=$WsId project=$TargetRoot wantKind=$WantKind preferKind=$PreferKind pin=$PinPane" 'Green'
+        foreach ($c in @($rt.Ranked)) { Say ("[DRY RUN]   {0,-8} {1,-6} {2,-5} score={3,4}  {4}" -f $c.pane_id, $c.agent, $c.agent_status, (Get-Rank $c $rt.State), $c.cwd) 'DarkGray' }
         if ($target.agent -in 'claude', 'agy') {
             $dp = Resolve-ModelPlan (-not $NoClearEffective) $target.agent
             Say "[DRY RUN] $($target.agent) model=$($dp.Model) effort=$($dp.Effort) (if the pane gets /clear; follow-up without clear keeps the current model unless -Model is given)" 'Green'
@@ -712,9 +887,15 @@ for ($attempt = 1; $attempt -le 4; $attempt++) {
         }
         if (-not $NoSanitize) { Invoke-HerdrRaw @('agent', 'send-keys', $target.pane_id, 'ctrl+u') | Out-Null; Start-Sleep -Milliseconds 250 }
     }
-    $termKey = Get-TouchKey $target
+    $contactKey = Get-ContactKey $target
     $tgtPane = [string]$target.pane_id
-    Update-State { param($s) Set-Key $s.touched $termKey ([DateTime]::UtcNow.ToString('o')); Set-Key $s.last_target $WsId $tgtPane }
+    Update-State {
+        param($s)
+        $now = [DateTime]::UtcNow.ToString('o')
+        Set-Key $s.touched $contactKey $now
+        Set-Key $s.last_target $LastKey $tgtPane
+    }
+    Set-PaneToken $tgtPane 'xw_last' $SelfPane ([Math]::Min(86400000, $SessionIdleMinutes * 60000)) | Out-Null
 
     Say "Sending to $($target.pane_id) ($($target.agent)) ..." 'Green'
     $final = Send-And-Collect $target
@@ -726,11 +907,13 @@ for ($attempt = 1; $attempt -le 4; $attempt++) {
             Update-State { param($s) Set-Key $s.quota 'agy_exhausted_at' ([DateTime]::UtcNow.ToString('o')) }
         }
         $Excluded += $target.pane_id
+        Release-Claim
         continue
     }
     break
 }
 
+Release-Claim
 if (-not $final) { Fail 'No reply collected.' 1 }
 
 if ($final.Status -eq 'ok' -and $target.agent -eq 'agy') {

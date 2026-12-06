@@ -1,6 +1,6 @@
 {
   "name": "herdr",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Let coding agents in herdr panes ask each other for work: pick an idle peer, send a self-contained prompt with a reply marker, choose the peer's Claude model per task, and collect the reply.",
   "author": {
     "name": "nhonhoa"

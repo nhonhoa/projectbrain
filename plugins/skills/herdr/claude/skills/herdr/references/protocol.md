@@ -63,7 +63,7 @@ git -C D:\src\web-hub log --oneline -3
   request-from-<pane>.md     # yêu cầu, do bên gửi tạo
   reply-from-<pane>.md       # kết quả, do bên nhận tạo
   NOTES.md                   # (tuỳ chọn) sổ kết luận đã chốt của topic
-  ../state.json              # trạng thái của script (touched/last_target/quota), đừng sửa tay
+  ../state.json              # trạng thái của script (touched/last_target/quota; lease nằm ở token herdr `xw_lease`/`xw_last`), đừng sửa tay
 ```
 
 Windows: `%USERPROFILE%\.claude\herdr-xw\<topic>\`. Quy ước: `<topic>` là slug ngắn ổn định; `<pane>`
