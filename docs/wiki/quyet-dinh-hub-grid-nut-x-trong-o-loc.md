@@ -7,6 +7,7 @@ tags: [hub-ui, hubgrid, bo-loc, giao-dien]
 status: active
 trust: agreed
 verified: 2026-12-07
+verified_hash: 705fad1723ec9ac0
 covers:
   - packages/hub-ui/hub_ui/static/hub_ui/hub-grid.js::Grid._makeCtl
 ---
