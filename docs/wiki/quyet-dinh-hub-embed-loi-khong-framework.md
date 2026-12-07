@@ -6,8 +6,8 @@ summary: Từ 0.4.0 hub-embed có lõi không Django (token khởi chạy với 
 tags: [hub-embed, iframe, fastapi, django, sso]
 status: active
 trust: agreed
-verified: 2026-12-06
-verified_hash: e2b07af54e85db2e
+verified: 2026-12-07
+verified_hash: 98aa0f119b956b6a
 covers:
   - packages/hub-embed/hub_embed/core/tokens.py::read_launch_token
   - packages/hub-embed/hub_embed/core/sso.py::verify_caller_claims
@@ -22,7 +22,7 @@ Chủ dự án quyết (2026-12-04): khi một app FastAPI cũng là bên cung c
 Cách tách đã chốt:
 
 - **Lõi `hub_embed.core` import được khi không có Django lẫn FastAPI.** Kho payload là protocol
-  (`set/get/delete`), chữ ký là protocol (`dumps/loads`); app production tự cắm kho DB/Redis,
+  (`set/get/delete`, từ 0.6.0 thêm `claim`), chữ ký là protocol (`dumps/loads`); app production tự cắm kho DB/Redis,
   `MemoryLaunchStore` chỉ cho test/dev. Bản Django chỉ là một cặp kho/chữ ký (cache Django,
   `django.core.signing`) nên định dạng token cũ không đổi.
 - **`consume=True` = token dùng một lần**: app không có session Django đổi token lấy phiên riêng của nó
@@ -51,8 +51,10 @@ tự skip). Trang lỗi Django (`embed_error.html`) vẫn là template riêng, c
 ## Chỗ lệch
 - Trang lỗi Django và trang lỗi lõi là hai bản HTML; bản lõi có thêm biến thể 503 và phát sự kiện
   `error`. Gộp lại cần đổi template Django, chưa làm vì yêu cầu giữ nguyên hành vi Django.
-- `consume=True` đọc rồi xóa không nguyên tử; hai request song song cùng token có thể cùng qua nếu kho
-  không hỗ trợ lấy-và-xóa. Kho production nên tự làm nguyên tử (Redis `GETDEL`, `DELETE ... RETURNING`).
+- Từ 0.6.0 `consume=True` giành token bằng `store.claim()` nguyên tử, chỉ sau khi chữ ký, phiên và mode
+  đã đúng (request sai mode không làm cháy token). Còn hở: kho tự viết thiếu `claim()` vẫn đọc rồi xóa
+  (phát `NonAtomicConsumeWarning`), `FileBasedCache` có `add()` không nguyên tử (check `hub_embed.W004`),
+  LocMem chỉ nguyên tử trong một tiến trình.
 
 ## Liên quan
 - [Sổ đăng ký nội dung gói](quyet-dinh-so-dang-ky-noi-dung-goi.md)

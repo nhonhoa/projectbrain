@@ -2,6 +2,8 @@
 
 import subprocess
 import sys
+import threading
+import warnings
 from dataclasses import dataclass, field
 
 import pytest
@@ -11,6 +13,7 @@ from hub_embed.core import (
     LaunchTokenInvalid,
     MemoryLaunchStore,
     MemoryTTLCache,
+    NonAtomicConsumeWarning,
     VerifiedClaims,
     frame_headers,
     issue_launch_token,
@@ -113,6 +116,57 @@ def test_signer_max_age_and_short_key():
         HmacSigner("short")
 
 
+def race_consume(store, signer, token, *, allowed_modes=("m",)):
+    """Two threads consume the same token; both ``get`` calls finish before either goes on (barrier), which
+    is the interleaving of two concurrent requests. Returns (successes, failures)."""
+    barrier = threading.Barrier(2, timeout=5)
+    real_get = store.get
+
+    def get_then_wait(session_id):
+        payload = real_get(session_id)
+        barrier.wait()
+        return payload
+
+    store.get = get_then_wait
+    ok, failed = [], []
+
+    def worker():
+        try:
+            ok.append(read_launch_token(store, signer, token, allowed_modes=allowed_modes, consume=True))
+        except LaunchTokenInvalid as exc:
+            failed.append(exc)
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    return ok, failed
+
+
+def test_consume_race_only_one_request_wins():
+    store, signer = MemoryLaunchStore(), HmacSigner(SECRET)
+    token = issue_launch_token(store, signer, {"a": 1}, mode="m")
+    ok, failed = race_consume(store, signer, token)
+    assert len(ok) == 1 and len(failed) == 1, (ok, failed)
+    assert "already used" in str(failed[0])
+
+
+def test_claim_marker_outlives_token_and_wrong_mode_does_not_claim():
+    clock = Clock()
+    store, signer = MemoryLaunchStore(clock=clock), HmacSigner(SECRET)
+    token = issue_launch_token(store, signer, {}, mode="m", ttl=30)
+    with pytest.raises(LaunchTokenInvalid, match="mode"):
+        read_launch_token(store, signer, token, allowed_modes=["other"], consume=True)
+    assert store._claims == {}
+    read_launch_token(store, signer, token, allowed_modes=["m"], consume=True)
+    (expires,) = store._claims.values()
+    assert expires >= clock.now + 30
+    assert store.claim("other-id", 5) and not store.claim("other-id", 5)
+    clock.now += 6
+    assert store.claim("other-id", 5)  # an expired marker no longer blocks (and is pruned)
+
+
 def test_custom_store_protocol():
     class DictStore:
         def __init__(self):
@@ -130,8 +184,29 @@ def test_custom_store_protocol():
     store, signer = DictStore(), HmacSigner(SECRET)
     token = issue_launch_token(store, signer, {"shop": "S1"}, mode="m", ttl=120)
     assert list(store.ttls.values()) == [120]
-    assert read_launch_token(store, signer, token, allowed_modes=["m"], consume=True)["shop"] == "S1"
+    assert read_launch_token(store, signer, token, allowed_modes=["m"]) == {"shop": "S1", "mode": "m"}
+    # a store written before claim() still works, but single use is not race-free: say so, loudly
+    with pytest.warns(NonAtomicConsumeWarning, match="claim"):
+        assert read_launch_token(store, signer, token, allowed_modes=["m"], consume=True)["shop"] == "S1"
     assert store.data == {}
+
+
+def test_custom_store_with_claim_is_used():
+    class ClaimStore(MemoryLaunchStore):
+        def __init__(self):
+            super().__init__()
+            self.claimed = []
+
+        def claim(self, sid, ttl):
+            self.claimed.append(ttl)
+            return super().claim(sid, ttl)
+
+    store, signer = ClaimStore(), HmacSigner(SECRET)
+    token = issue_launch_token(store, signer, {}, mode="m", ttl=120)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        read_launch_token(store, signer, token, allowed_modes=["m"], consume=True)
+    assert store.claimed and store.claimed[0] >= 120
 
 
 # ---------------------------------------------------------------- read_sso_token

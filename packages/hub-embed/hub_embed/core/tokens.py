@@ -11,6 +11,7 @@ import hmac
 import json
 import threading
 import time
+import warnings
 from collections.abc import Callable, Iterable
 from typing import Any, Protocol
 from uuid import uuid4
@@ -21,6 +22,15 @@ DEFAULT_TOKEN_SALT = "hub_embed.launch"
 
 class LaunchTokenInvalid(Exception):
     """The token is malformed, tampered, expired, unknown to the store, or not valid for this mode."""
+
+
+class NonAtomicConsumeWarning(UserWarning):
+    """``consume=True`` on a store without ``claim()``: two concurrent requests with the same token can both
+    succeed. Add ``claim()`` to the store; ``warnings.filterwarnings("error", category=...)`` fails closed."""
+
+
+#: Seconds a claim marker outlives the token's own lifetime (clock skew between hosts sharing a cache).
+CLAIM_TTL_MARGIN = 60
 
 
 class LaunchStore(Protocol):
@@ -34,6 +44,14 @@ class LaunchStore(Protocol):
 
     def delete(self, session_id: str) -> None:
         """Remove the payload (no error when absent)."""
+
+    def claim(self, session_id: str, ttl: int) -> bool:
+        """Atomically mark the session as used; True only for the first caller, across every process sharing
+        the store, for at least ``ttl`` seconds (Redis ``SET NX EX``, unique-key ``INSERT``, cache ``add``).
+
+        Needed for ``consume=True`` to be race-free. A store without it still works, non-atomically, with a
+        :class:`NonAtomicConsumeWarning`.
+        """
 
 
 class Signer(Protocol):
@@ -108,6 +126,7 @@ class MemoryLaunchStore:
     def __init__(self, clock: Callable[[], float] = time.monotonic):
         self._clock = clock
         self._data: dict[str, tuple[float, dict]] = {}
+        self._claims: dict[str, float] = {}
         self._lock = threading.Lock()
 
     def set(self, session_id: str, payload: dict, ttl: int) -> None:
@@ -127,6 +146,25 @@ class MemoryLaunchStore:
     def delete(self, session_id: str) -> None:
         with self._lock:
             self._data.pop(session_id, None)
+
+    def claim(self, session_id: str, ttl: int) -> bool:
+        with self._lock:
+            now = self._clock()
+            self._claims = {sid: until for sid, until in self._claims.items() if until > now}
+            if session_id in self._claims:
+                return False
+            self._claims[session_id] = now + ttl
+            return True
+
+
+def _claim_ttl(data: dict) -> int:
+    """Lifetime of a claim marker: the token's signed lifetime plus a margin, so the marker never expires
+    while the payload can still be read (the marker is set after the payload, with a longer TTL)."""
+    try:
+        ttl = int(data.get("ttl") or 0)
+    except (TypeError, ValueError):
+        ttl = 0
+    return (ttl if ttl > 0 else DEFAULT_TOKEN_TTL) + CLAIM_TTL_MARGIN
 
 
 def issue_launch_token(store: LaunchStore, signer: Signer, payload: dict, *, mode: str,
@@ -154,10 +192,14 @@ def read_launch_token(store: LaunchStore, signer: Signer, token: str, *, allowed
     :param signer: the signer used by :func:`issue_launch_token`.
     :param token: the token.
     :param allowed_modes: modes this route accepts; any other mode is rejected.
-    :param consume: True = single use: the payload is deleted once read (a second read fails). A token of the
-        wrong mode is not consumed.
+    :param consume: True = single use: the payload is deleted once read (a second read fails). The token is
+        validated first (signature, session, mode) and claimed last with ``store.claim``, so only one of
+        several concurrent requests gets the payload, and a rejected request (e.g. wrong mode) does not burn
+        the token. A store without ``claim`` falls back to read-then-delete with a
+        :class:`NonAtomicConsumeWarning`.
     :return: the payload dict (includes ``mode``).
-    :raises LaunchTokenInvalid: bad signature, store session missing or expired, or wrong mode.
+    :raises LaunchTokenInvalid: bad signature, store session missing or expired, wrong mode, or (consume)
+        already used by a concurrent request.
     """
     try:
         data: Any = signer.loads(token)
@@ -172,5 +214,15 @@ def read_launch_token(store: LaunchStore, signer: Signer, token: str, *, allowed
     if payload.get("mode") not in set(allowed_modes):
         raise LaunchTokenInvalid("Launch token mode is not valid for this view.")
     if consume:
+        claim = getattr(store, "claim", None)
+        if claim is None:
+            warnings.warn(
+                f"{type(store).__name__} has no claim(session_id, ttl): consume=True is not atomic, so "
+                "concurrent requests with the same launch token can all succeed.",
+                NonAtomicConsumeWarning,
+                stacklevel=2,
+            )
+        elif not claim(session_id, _claim_ttl(data)):
+            raise LaunchTokenInvalid("Launch token was already used.")
         store.delete(session_id)
     return payload

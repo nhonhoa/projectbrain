@@ -17,8 +17,8 @@ Three layers (0.4.0):
 ## Install
 
 ```
-pip install "hub-embed[django] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.5.0#subdirectory=packages/hub-embed"
-pip install "hub-embed[fastapi] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.5.0#subdirectory=packages/hub-embed"
+pip install "hub-embed[django] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.6.0#subdirectory=packages/hub-embed"
+pip install "hub-embed[fastapi] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.6.0#subdirectory=packages/hub-embed"
 ```
 
 Since 0.4.0 Django is an extra: a Django project must install `hub-embed[django]` (plain `hub-embed` installs
@@ -53,7 +53,9 @@ INSTALLED_APPS = [
 
 System checks: `hub_embed.W001` (cache is LocMemCache and DEBUG is off: tokens are lost on restart and not
 shared between processes), `hub_embed.W002` (informational: `SESSION_COOKIE_SAMESITE` is not `None` or
-`SESSION_COOKIE_SECURE` is off; only matters for embeds that rely on the Django session).
+`SESSION_COOKIE_SECURE` is off; only matters for embeds that rely on the Django session), `hub_embed.W004`
+(cache is FileBasedCache: its `add()` is not atomic, so a single-use token can be accepted twice by concurrent
+requests).
 
 ## API
 
@@ -292,7 +294,7 @@ from hub_embed.fastapi import embed_error_response, frame_headers, launch_error_
 app = FastAPI()
 app.mount("/static/hub_embed", StaticFiles(directory=static_dir()), name="hub_embed")
 
-store = MyRedisLaunchStore()                       # set(id, payload, ttl) / get(id) / delete(id)
+store = MyRedisLaunchStore()           # set(id, payload, ttl) / get(id) / delete(id) / claim(id, ttl) -> bool
 signer = HmacSigner(settings.SECRET_KEY, salt="hub_embed.launch")
 # One verifier per calling client, trusting ONLY that client's OIDC client id. Create once, reuse.
 verifiers = {"shop-client": UserTokenVerifier(settings.SSO_URL, [TrustedClient("<cid of shop-client>", "shop")])}
@@ -331,6 +333,10 @@ class LaunchStore(Protocol):
     def set(self, session_id: str, payload: dict, ttl: int) -> None: ...
     def get(self, session_id: str) -> dict | None: ...
     def delete(self, session_id: str) -> None: ...
+    def claim(self, session_id: str, ttl: int) -> bool: ...   # atomic "first caller wins" marker, kept >= ttl s
+        # Redis: SET <prefix><id> 1 NX EX <ttl>; SQL: INSERT into a unique-key table, False on conflict.
+        # Without claim(), consume=True is read-then-delete (two concurrent requests can both pass) and
+        # warns NonAtomicConsumeWarning; turn that warning into an error to fail closed.
 class Signer(Protocol):
     def dumps(self, obj: dict) -> str: ...
     def loads(self, token: str) -> dict: ...      # raise on a bad token
@@ -339,7 +345,9 @@ MemoryLaunchStore()                               # also hub_embed.fastapi.Memor
 
 issue_launch_token(store, signer, payload: dict, *, mode: str, ttl: int = 900) -> str
 read_launch_token(store, signer, token: str, *, allowed_modes, consume: bool = False) -> dict
-    # raises hub_embed.core.LaunchTokenInvalid; consume=True deletes the payload once read
+    # raises hub_embed.core.LaunchTokenInvalid; consume=True: validated (signature, session, mode) first,
+    # then store.claim(), then the payload is deleted; only one concurrent request wins and a rejected
+    # (e.g. wrong-mode) request does not burn the token
 read_sso_token(body, query) -> str                # 400 sso_token_in_query
 verify_caller_claims(access_token: str, *, caller_client_code: str, verifier, caller_client_id=None,
                      cache=<in-process 60 s cache>, allow_test_tokens: bool = False) -> VerifiedClaims

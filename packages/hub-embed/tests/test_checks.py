@@ -29,6 +29,16 @@ def test_w001_silent_with_shared_cache():
     assert checks.check_cache_backend(None) == []
 
 
+@override_settings(CACHES={"default": {"BACKEND": checks.FILEBASED_BACKEND, "LOCATION": "/tmp/x"}})
+def test_w004_filebased_cache_claim_not_atomic():
+    assert ids(checks.check_cache_claim_atomic(None)) == ["hub_embed.W004"]
+
+
+@override_settings(CACHES=REDIS)
+def test_w004_silent_with_atomic_cache():
+    assert checks.check_cache_claim_atomic(None) == []
+
+
 @override_settings(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=False)
 def test_w002_lax():
     assert ids(checks.check_cookie_settings(None)) == ["hub_embed.W002"]

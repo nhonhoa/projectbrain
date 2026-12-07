@@ -12,6 +12,7 @@ from hub_embed import conf
 from hub_embed.core import tokens as core
 
 CACHE_KEY_PREFIX = "hub_embed:session:"
+CLAIM_KEY_PREFIX = "hub_embed:claimed:"
 
 
 class LaunchTokenInvalid(signing.BadSignature, core.LaunchTokenInvalid):
@@ -38,6 +39,11 @@ class DjangoCacheLaunchStore:
 
     def delete(self, session_id: str) -> None:
         conf.get_cache().delete(_cache_key(session_id))
+
+    def claim(self, session_id: str, ttl: int) -> bool:
+        """``cache.add`` of a marker key. Atomic on Redis (``SET NX``), Memcached (``add``), the database
+        cache (unique key) and LocMemCache (one process only); NOT on FileBasedCache (check-then-write)."""
+        return bool(conf.get_cache().add(f"{CLAIM_KEY_PREFIX}{session_id}", 1, timeout=ttl))
 
 
 class DjangoSigner:
@@ -69,7 +75,8 @@ def read_launch_token(token: str, *, allowed_modes: Iterable[str], consume: bool
 
     :param token: token produced by :func:`issue_launch_token`.
     :param allowed_modes: modes this view accepts; any other mode is rejected.
-    :param consume: True = single use (the payload is deleted once read).
+    :param consume: True = single use (the payload is deleted once read; claimed with ``cache.add`` so only
+        one of several concurrent requests wins; a wrong-mode request does not burn the token).
     :return: the payload dict (includes ``mode``).
     :raises LaunchTokenInvalid: bad signature, expired, cache session missing, or wrong mode.
     """

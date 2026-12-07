@@ -6,6 +6,7 @@ from django.core.checks import Warning, register
 from hub_embed import conf
 
 LOCMEM_BACKEND = "django.core.cache.backends.locmem.LocMemCache"
+FILEBASED_BACKEND = "django.core.cache.backends.filebased.FileBasedCache"
 
 
 @register()
@@ -23,8 +24,28 @@ def check_cache_backend(app_configs, **kwargs):
         Warning(
             f"Cache '{conf.cache_alias()}' is LocMemCache: launch tokens are lost on restart and not "
             "shared across worker processes.",
-            hint="Point HUB_EMBED_CACHE_ALIAS at a shared cache (Redis, database, file-based).",
+            hint="Point HUB_EMBED_CACHE_ALIAS at a shared cache (Redis, Memcached, database).",
             id="hub_embed.W001",
+        )
+    ]
+
+
+@register()
+def check_cache_claim_atomic(app_configs, **kwargs):
+    """W004: the payload cache is FileBasedCache, whose ``add()`` is check-then-write, so single-use tokens
+    (``consume=True``) can be used twice by concurrent requests.
+
+    :return: list of warnings.
+    """
+    config = settings.CACHES.get(conf.cache_alias(), {})
+    if config.get("BACKEND") != FILEBASED_BACKEND:
+        return []
+    return [
+        Warning(
+            f"Cache '{conf.cache_alias()}' is FileBasedCache: its add() is not atomic, so a single-use "
+            "launch token (consume=True) can be accepted by two concurrent requests.",
+            hint="Point HUB_EMBED_CACHE_ALIAS at Redis, Memcached or the database cache.",
+            id="hub_embed.W004",
         )
     ]
 

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0
+
+Fixed (security)
+- `read_launch_token(..., consume=True)` was read-then-delete: concurrent requests with the same single-use
+  token could all get the payload and all open a session. The token is now validated first (signature,
+  session, mode) and then claimed atomically with the store's new `claim(session_id, ttl) -> bool`; only the
+  first claim gets the payload, the others raise `LaunchTokenInvalid("Launch token was already used.")`. A
+  rejected request (wrong mode, bad signature) still does not consume the token. The claim marker lives for
+  the token's signed lifetime plus 60 s, so it never expires while the payload can still be read.
+
+Added
+- `LaunchStore.claim(session_id, ttl) -> bool`, implemented by `MemoryLaunchStore` (lock) and the Django
+  store (`cache.add` of `hub_embed:claimed:<id>`: atomic on Redis, Memcached, the database cache, and on
+  LocMemCache within one process).
+- `hub_embed.core.NonAtomicConsumeWarning`: a custom store without `claim()` keeps working, but
+  `consume=True` on it is still not race-free and warns. Add `claim()` (Redis `SET NX EX`, a unique-key
+  `INSERT`); `warnings.filterwarnings("error", category=NonAtomicConsumeWarning)` fails closed instead.
+- System check `hub_embed.W004`: the payload cache is FileBasedCache, whose `add()` is not atomic. W001's
+  hint no longer suggests the file-based cache.
+
+Unchanged: token format, `consume=False`, the Django API and error types.
+
 ## 0.5.0
 
 Changed (breaking)
