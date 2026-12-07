@@ -6,8 +6,8 @@ summary: herdr-comm.ps1 lọc pane theo git top level của project đích (bỏ
 tags: [herdr, pane, worktree, lease]
 status: active
 trust: agreed
-verified: 2026-12-06
-verified_hash: 2d1c904ff3752c09
+verified: 2026-12-07
+verified_hash: 6d9e8efb26812f6d
 covers:
   - plugins/skills/herdr/src/scripts/herdr-comm.ps1
   - plugins/skills/herdr/src/SKILL.md
@@ -23,6 +23,10 @@ Yêu cầu: tin gửi cho một project chỉ tới pane của chính project đ
 sự rảnh và không lấy pane đang phục vụ người khác.
 
 ## Thực tế
+- Yêu cầu mới ưu tiên pane trống trong nhóm đúng project và loại agent được chọn, trước
+  điểm `-PaneId`, pane từng dùng và `PreferKind`. Follow-up `-NoClear` và `-StrictPane`
+  giữ đích cụ thể. Claude nhận diện title mặc định, agy nhận diện chưa có session hoặc
+  chỉ báo context 0%, Codex kiểm banner cùng ô nhập mặc định và chưa có lượt gửi.
 - **Đơn vị đích là project, không phải workspace.** Project của một pane là git top level của `cwd`.
   Vì vậy linked worktree và repo lồng nhau được tính là project khác. Thư mục không phải git thì dùng
   chính `cwd`. Project đích lấy theo thứ tự: pane của `-PaneId`, thư mục mà user nêu tên, checkout mà
@@ -52,6 +56,10 @@ sự rảnh và không lấy pane đang phục vụ người khác.
   khác thì vẫn `/clear`, kể cả khi mình vừa liên lạc với pane chưa lâu: pane đó đã sang hội thoại của họ.
 
 ## Chỗ lệch
+- Trên Windows với Herdr 0.9.5 và Codex CLI 0.174.0, prompt dán trực tiếp từng mất tiền tố và
+  xuống dòng. Vì vậy script chuyển nguyên yêu cầu qua file UTF-8 tạm trên cùng máy và thu câu
+  trả lời bằng marker trong pane. Khi cần phiên mới dùng `/new`; follow-up giữ nguyên pane
+  bằng `-PaneId` và `-NoClear`. Codex giữ model và effort của phiên.
 - Agent gửi raw chỉ tôn trọng lease khi làm theo mục raw của SKILL.md, tức là đọc `tokens` rồi tự
   đặt `xw_lease`. herdr không chặn `agent prompt` vào pane đang bị giữ.
 - Pane có `cwd` là thư mục con của repo vẫn được tính vào project của repo đó. Đây là chủ ý, vì git

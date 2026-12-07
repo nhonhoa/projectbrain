@@ -41,7 +41,7 @@ param(
     [string]$FromPane,
     [string]$Prompt,
     [string]$PromptFile,
-    [ValidateSet('agy', 'claude', 'none')][string]$PreferKind = 'agy',
+    [ValidateSet('agy', 'claude', 'codex', 'none')][string]$PreferKind = 'agy',
     # Model/effort for claude or agy targets (see skill subagent-model-routing). auto = sonnet/medium
     # (claude) or flash/medium (agy) on a fresh (/clear-ed) context, keep on a follow-up.
     [ValidateSet('auto', 'keep', 'haiku', 'sonnet', 'opus', 'fable', 'flash_lite', 'flash', 'pro', 'neon', 'carbon', 'hydrogen')][string]$Model = 'auto',
@@ -427,6 +427,7 @@ if ($Query) {
     if ($WantKind -eq 'auto') {
         if ($q -match '\b(claude|claude code)\b') { $WantKind = 'claude' }
         elseif ($q -match '\b(agy|antigravity|gemini)\b') { $WantKind = 'agy' }
+        elseif ($q -match '\bcodex\b') { $WantKind = 'codex' }
     }
     if ($q -match '(khong clear|kh.ng clear|no clear|keep context|giu ngu canh|gi. ng. c.nh)') { $NoClearEffective = $true }
     if (-not $WsId) {
@@ -450,7 +451,18 @@ $Excluded = @()
 # agent_session until the first prompt (its title is always cmd.exe).
 function Test-FreshSession($a) {
     if ($a.agent -eq 'claude') { return ([string]$a.terminal_title_stripped -eq 'Claude Code') }
-    if ($a.agent -eq 'agy') { return (-not $a.agent_session) }
+    if ($a.agent -eq 'agy') {
+        if (-not $a.agent_session) { return $true }
+        $screen = Invoke-HerdrRaw @('agent', 'read', $a.pane_id, '--source', 'visible')
+        return ($screen -match '(?i)context\s*[:=]?\s*0(?:\.0)?\s*%')
+    }
+    if ($a.agent -eq 'codex') {
+        $screen = Invoke-HerdrRaw @('agent', 'read', $a.pane_id, '--source', 'recent-unwrapped', '--lines', '120')
+        # Both a new session and /new show the welcome banner with no submitted turns.
+        return ($screen -match 'OpenAI Codex') -and
+            ($screen -match '(?m)^\s*' + [char]0x203a + ' Ask Codex to do anything\s*$') -and
+            ([regex]::Matches($screen, '(?m)^\s*' + [char]0x203a + ' ').Count -eq 1)
+    }
     return $false
 }
 
@@ -516,6 +528,13 @@ function Resolve-Target {
         }
         $avail = @($cands | Where-Object { $_.agent_status -in 'idle', 'done' -and -not (Test-LeasedByOther $_) })
         if ($avail.Count -gt 0) {
+            # A fresh request should use an empty conversation before considering affinity,
+            # an optional pane preference, or the preferred agent kind. Explicit follow-ups
+            # and strict targets have already been restricted to their requested pane.
+            $fresh = @($avail | Where-Object { Test-FreshSession $_ })
+            if (-not $PinPane -and -not $NoClearEffective -and $fresh.Count -gt 0) {
+                $avail = $fresh
+            }
             $ranked = @($avail | Sort-Object -Property @{ Expression = { Get-Rank $_ $state }; Descending = $true }, pane_id)
             if ($DryRun) { return @{ Agent = $ranked[0]; State = $state; Ranked = $ranked } }
             $lostClaim = $false
@@ -571,8 +590,38 @@ function Send-And-Collect($agent) {
     $id = -join ((1..4) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
     $marker = "[REPLY $ARROW $SelfPane #$id]"
     $msg = New-Request $id
+    $requestPath = $null
+    if ($agent.agent -eq 'codex') {
+        # Herdr's Windows terminal paste can lose the prefix and line breaks in Codex.
+        $requestPath = Join-Path $StateDir ("request-" + [guid]::NewGuid().ToString('N') + ".txt")
+        [IO.Directory]::CreateDirectory($StateDir) | Out-Null
+        [IO.File]::WriteAllText($requestPath, $msg, [Text.UTF8Encoding]::new($false))
+        $displayPath = $requestPath.Replace('\', '/')
+        $msg = "Herdr peer request. Read the UTF-8 file at $displayPath and reply here using its markers."
+    }
+    try { return Submit-And-Collect $pane $id $marker $msg $requestPath }
+    finally { if ($requestPath) { Remove-Item -LiteralPath $requestPath -ErrorAction SilentlyContinue } }
+}
 
-    $resp = Invoke-HerdrRaw @('agent', 'prompt', $pane, (ConvertTo-NativeArg $msg), '--wait', '--until', 'idle', '--timeout', '20000')
+function Submit-And-Collect($pane, $id, $marker, $msg, $requestPath) {
+    if ($requestPath) {
+        # Codex can still be redrawing after /new. Submit only after the complete
+        # one-line instruction has appeared in the active composer.
+        Invoke-HerdrRaw @('pane', 'send-text', $pane, (ConvertTo-NativeArg $msg)) | Out-Null
+        $ready = $false
+        for ($tick = 0; $tick -lt 10; $tick++) {
+            Start-Sleep -Milliseconds 400
+            $visible = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible')
+            $composer = [regex]::Split($visible, '(?m)^\s*' + [char]0x203a + ' ')[-1]
+            $ready = ($composer -ne $visible) -and (($composer -replace '\s', '').StartsWith(
+                ($msg -replace '\s', '')))
+            if ($ready) { break }
+        }
+        if (-not $ready) { Fail "Codex in $pane did not display the complete request path; inspect its input." 1 }
+        $resp = Invoke-HerdrRaw @('agent', 'send-keys', $pane, 'enter')
+    } else {
+        $resp = Invoke-HerdrRaw @('agent', 'prompt', $pane, (ConvertTo-NativeArg $msg), '--wait', '--until', 'idle', '--timeout', '20000')
+    }
     if ($resp -match 'agent_prompt_stalled') {
         # pasted but maybe not submitted: only press enter if OUR text is visibly sitting in the input
         $vis = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible', '--lines', '40')
@@ -592,6 +641,7 @@ function Send-And-Collect($agent) {
         Start-Sleep -Seconds 3
         $a = Get-AgentByPane $pane
         if (-not $a) { return @{ Status = 'error'; Id = $id; Marker = $marker; Body = ''; Text = "Agent in $pane disappeared." } }
+        if ($a.agent_status -eq 'working') { $stable = 0; continue }
         $text = Read-Pane $pane 400
         $r = Find-Reply $text $marker
         # herdr status alone is NOT trustworthy (agy reports idle for 12s+ while running tools).
@@ -632,10 +682,20 @@ function Prepare-Target($agent, $state) {
         }
     }
     if ($needClear) {
-        Say "Fresh context: sending /clear to $pane ($($agent.agent))..." 'Cyan'
-        Invoke-HerdrRaw @('agent', 'prompt', $pane, '/clear') | Out-Null
+        $reset = if ($agent.agent -eq 'codex') { '/new' } else { '/clear' }
+        Say "Fresh context: sending $reset to $pane ($($agent.agent))..." 'Cyan'
+        $resetResult = Invoke-HerdrRaw @('agent', 'prompt', $pane, $reset)
+        if ($resetResult -match '"error"') { Fail "Cannot start a fresh context in $pane ($resetResult)." 1 }
         Start-Sleep -Milliseconds 1800
-        if (-not (Wait-Available $pane 20)) { Fail "$pane did not return to idle after /clear." 1 }
+        if ($agent.agent -eq 'codex') {
+            $screen = Invoke-HerdrRaw @('agent', 'read', $pane, '--source', 'visible')
+            if ($screen -match 'Where should the new conversation run' -and
+                $screen -match ('(?m)^\s*' + [char]0x203a + ' 1\. Use current Git worktree')) {
+                Invoke-HerdrRaw @('agent', 'send-keys', $pane, 'enter') | Out-Null
+                Start-Sleep -Milliseconds 1800
+            }
+        }
+        if (-not (Wait-Available $pane 20)) { Fail "$pane did not return to idle after $reset." 1 }
     }
     if (-not $NoSanitize) {
         # ctrl+u only, and only because the pane is confirmed idle/done. Never esc.

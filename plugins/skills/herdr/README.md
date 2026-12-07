@@ -4,7 +4,7 @@ A skill for coding agents that run in [herdr](https://github.com/herdrdev/herdr)
 ask an agent in another pane or workspace for work: "ask the agent in the api workspace where the
 SSO config lives", "have the sibling pane update its endpoint". Works without `pbrain`; `pbrain
 setup` installs it on a machine where herdr is present. Needs [herdr](https://github.com/herdrdev/herdr):
-without it the skill tells the agent to ask you about installing herdr. One copy serves both Claude Code and Antigravity (`agy`).
+without it the skill tells the agent to ask you about installing herdr. The source supports Claude Code, Antigravity (`agy`) and Codex.
 The skill text is in Vietnamese; the script and its messages are in English.
 
 What it does (`scripts/herdr-comm.ps1`, Windows PowerShell 5.1 or PowerShell 7+):
@@ -28,6 +28,15 @@ Layout:
   ([skillkit](../../../packages/skillkit/README.md))
 - `claude/` — generated Claude Code plugin; the skill is `claude/skills/herdr/`
 - `agy/` — generated `agy` skill, `agy/skills/herdr/`
+- `codex/` — generated Codex skill, `codex/skills/herdr/`
+
+## Install for Codex
+
+Run `skillkit install herdr --agent codex`. In a new Codex session inside Herdr, invoke
+`$herdr` with the target workspace or pane and the task. Use `-AgentKind codex` to request
+a Codex peer. First contact uses `/new`; `-PaneId ... -NoClear` continues the conversation.
+Codex peers keep their active model and reasoning effort. The script passes the request as a
+temporary UTF-8 file on the shared local machine and collects the reply from the pane.
 
 ## Install for Claude Code
 
@@ -53,7 +62,7 @@ With a clone of this repository, `skillkit install herdr` does both installs and
 with the source. When herdr is not on PATH it says where to get it and asks whether to install the
 skill anyway (`--yes`: do not ask).
 
-With pbrain: `pbrain setup` copies the skill for Claude Code and `agy` when herdr is installed.
+With pbrain: `pbrain setup` copies the skill for Claude Code, `agy` and Codex when herdr is installed.
 
 ## Recommended
 
