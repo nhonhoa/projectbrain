@@ -176,7 +176,7 @@ test("client filter hides rows, renumbers, shows norows", () => {
     assert.strictEqual(g.shown, 2);
     assert.strictEqual(g.total, 3);
     assert(w.document.querySelector("#g tr.hub-grid-filter-row .hub-grid-fbtn.is-active"));
-    g.setFilter("amt", "100", { op: "gt" });
+    g.setFilter("amt", "5000", { op: "gt" });
     assert.deepStrictEqual(visible(w), ["Dầu DO"]);
     g.setFilter("store", "CH01");
     assert.strictEqual(w.document.querySelectorAll("#g tr.hub-grid-norows").length, 1);
@@ -925,6 +925,125 @@ test("combobox works without HubFmt or an icon font: SVG icons, own classes, no-
     const items = w.document.querySelectorAll(".sc-dropdown .sc-item");
     assert.strictEqual(items.length, 1);
     assert(items[0].textContent.includes("Kho Đông"));
+});
+test("combobox shows labels, sub text and typed text as text, never as HTML", async () => {
+    const w = make(`<select id="s" data-create><option value="">--</option><option value="1">&lt;img src=x&gt;</option></select><input id="i">`);
+    w.eval(fs.readFileSync(require("path").join(require("path").dirname(process.argv[2]), "search-combobox.js"), "utf8"));
+    w.SearchCombobox.enhance(w.document.getElementById("s"));
+    const input = w.document.querySelector(".sc-input");
+    const rows = () => Array.from(w.document.querySelectorAll(".sc-dropdown .sc-item"));
+    input.focus();
+    await tick(w, 50);
+    assert.strictEqual(rows()[0].textContent, "<img src=x>");
+    input.value = "<b>moi</b>";
+    input.dispatchEvent(new w.Event("input"));
+    await tick(w, 200);
+    assert(rows()[0].classList.contains("is-create") && rows()[0].textContent.includes("<b>moi</b>"));
+    assert.strictEqual(w.document.querySelector(".sc-dropdown img, .sc-dropdown b"), null);
+    input.blur();
+    const other = w.document.getElementById("i");
+    w.SearchCombobox.attach(other, { localItems: () => [{ value: "1", label: "A & B", sub: "<i>x</i>" }] });
+    other.focus();
+    await tick(w, 50);
+    const sub = w.document.querySelector(".sc-dropdown .sc-sub");
+    assert.strictEqual(sub.textContent, "<i>x</i>");
+    assert.strictEqual(sub.children.length, 0);
+    assert.strictEqual(sub.parentNode.firstChild.textContent, "A & B");
+});
+test("compact panel hides the field of the hidden column, not its neighbour or the reset button", () => {
+    for (const resetButton of [true, false]) {
+        const w = make(TABLE.replace('data-key="store"', 'data-key="store" data-hidden'));
+        w.matchMedia = () => ({ matches: true, addEventListener() {} });
+        const g = w.HubGrid.init("#g", { resetButton });
+        const hidden = () => Array.from(w.document.querySelectorAll("#g .hub-grid-panel > *"))
+            .filter((e) => e.hidden).map((e) => e.querySelector(".hub-grid-pl").textContent);
+        assert.deepStrictEqual(hidden(), ["Cửa hàng"]);
+        g._applyHidden();
+        assert.deepStrictEqual(hidden(), ["Cửa hàng"]);
+    }
+});
+test("HubTable num sort: data-value is a machine number, cell text is Vietnamese", () => {
+    const row = (id, attr, text) => `<tr id="${id}"><td${attr}>${text}</td></tr>`;
+    const table = (rows) => `<div data-hub-table data-fit="off"><table><thead><tr><th data-sort="num">n</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    const order = (rows) => {
+        const w = make(table(rows));
+        w.eval(fs.readFileSync(require("path").join(require("path").dirname(process.argv[2]), "hub-ui.js"), "utf8"));
+        w.HubTable.init(w.document.querySelector("[data-hub-table]"));
+        w.document.querySelector("th").click();
+        return Array.from(w.document.querySelectorAll("tbody tr")).map((r) => r.id);
+    };
+    assert.deepStrictEqual(order(row("a", ' data-value="32.5"', "32,5") + row("b", ' data-value="100"', "100")
+        + row("c", ' data-value="4.25"', "4,25")), ["c", "a", "b"]);
+    assert.deepStrictEqual(order(row("a", "", "1.250.000") + row("b", "", "98.000,5") + row("c", "", "-340.500")),
+        ["c", "b", "a"]);
+    // data-value that is not a machine number keeps the Vietnamese reading
+    assert.deepStrictEqual(order(row("a", ' data-value="1.234.567"', "x") + row("b", ' data-value="98,5"', "x")
+        + row("c", ' data-value="1000"', "x")), ["b", "c", "a"]);
+});
+test("number text is Vietnamese: dot-grouped integers are thousands, other dots are decimals", () => {
+    const { HubGrid } = make();
+    const p = HubGrid.parseNumber;
+    assert.deepStrictEqual(["250.000", "-1.234.567", "1.234,5", "3.000 ₫", "1.234", "32.5", "0.125", "-0.500", "1234.567", "1.23"].map(p),
+        [250000, -1234567, 1234.5, 3000, 1234, 32.5, 0.125, -0.5, 1234.567, 1.23]);
+    assert(HubGrid.match("number", "eq", "250.000", { value: "250000" }));
+    assert(HubGrid.match("number", "eq", "250000", { value: "250.000" }));
+});
+test("number parser reads back every formatted output of number_format_cases.json", () => {
+    const { HubGrid } = make();
+    const file = require("path").join(__dirname, "number_format_cases.json");
+    JSON.parse(fs.readFileSync(file, "utf8")).cases.forEach((c) => {
+        [c.number, c.vnd, c.decimal].filter((t) => t !== "").forEach((t) => assert.strictEqual(
+            HubGrid.parseNumber(t), Number(t.replace(/\./g, "").replace(",", ".")), t));
+    });
+});
+const NUMS = (rows, attr) => `<div id="g"><table><thead><tr><th data-key="n" data-filter="number" data-sort="num"${attr || ""}>N</th></tr></thead>
+ <tbody>${rows.map(([id, dv, text]) => `<tr id="${id}"><td${dv == null ? "" : ` data-value="${dv}"`}>${text}</td></tr>`).join("")}</tbody></table></div>`;
+const ids = (w) => Array.from(w.document.querySelectorAll("#g tbody tr:not(.hub-grid-norows)")).filter((r) => !r.hidden).map((r) => r.id);
+test("client sort and filter: cell text is Vietnamese, cell data-value is a machine number", () => {
+    const w = make(NUMS([["a", null, "250.000"], ["b", null, "3.000"], ["c", "1.234", "x"], ["d", null, "32.5"]]));
+    const g = w.HubGrid.init("#g");
+    w.document.querySelector("th.hub-grid-sortable").click();
+    assert.deepStrictEqual(ids(w), ["c", "d", "b", "a"]);
+    g.setFilter("n", "1000", { op: "gt" });
+    assert.deepStrictEqual(ids(w), ["b", "a"]);
+});
+test("typed filter is Vietnamese: params and state carry the machine number, the box keeps the text", () => {
+    const w = make(NUMS([["a", null, "250.000"], ["b", null, "250"]]), "http://localhost/list");
+    const g = w.HubGrid.init("#g");
+    const inp = w.document.getElementById(ctlId(g, "n"));
+    inp.value = "250.000";
+    inp.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    assert.deepStrictEqual(ids(w), ["a"]);
+    assert.strictEqual(inp.value, "250.000");
+    assert.strictEqual(g.params().get("n"), "250000");
+    assert.strictEqual(g.state.filters.n.value, "250000");
+    g.setFilter("n", g.state.filters.n.value);
+    assert.deepStrictEqual(ids(w), ["a"]);
+});
+test("machine filter values (setFilter, th data-value, URL) keep Number() semantics and round-trip", () => {
+    const rows = [["a", null, "1,234"], ["b", null, "1.234"]];
+    const w = make(NUMS(rows), "http://localhost/list");
+    const g = w.HubGrid.init("#g");
+    for (const v of ["1.234", 1.234]) {
+        g.setFilter("n", v);
+        assert.deepStrictEqual(ids(w), ["a"]);
+        assert.strictEqual(g.params().get("n"), "1.234");
+        assert.strictEqual(w.document.getElementById(ctlId(g, "n")).value, "1,234");
+    }
+    g.setFilter("n", g.state.filters.n.value);
+    assert.deepStrictEqual(ids(w), ["a"]);
+    const d = make(NUMS(rows, ' data-value="1.234"'), "http://localhost/list");
+    const gd = d.HubGrid.init("#g");
+    assert.deepStrictEqual(ids(d), ["a"]);
+    gd.clear("n");
+    gd.reset();
+    assert.deepStrictEqual(ids(d), ["a"]);
+    for (const url of ["http://localhost/list?n=1.234", "http://localhost/list#n=1.234"]) {
+        const s = make(NUMS(rows), url);
+        const gs = s.HubGrid.init("#g", { mode: "server" });
+        assert.strictEqual(gs.params().get("n"), "1.234");
+        assert.strictEqual(s.document.getElementById(ctlId(gs, "n")).value, "1,234");
+    }
 });
 test("works with require() and no window", () => {
     const m = { exports: {} };

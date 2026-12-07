@@ -10,6 +10,8 @@
    data-all-value, data-placeholder, data-sort (text|num|date), data-hide="no", data-hidden,
    data-rownum, data-value (initial filter; ranges: "from|to").
    Cell value for client filter/sort: td.dataset.value, else trimmed textContent.
+   Numbers: text people see or type is Vietnamese ("250.000" = 250000); machine values (td/th data-value,
+   URL params, setFilter) follow Number() ("1.234" = 1.234).
    Rows with class hub-empty-row or attribute data-hub-grid-skip are ignored.
    ========================================================================== */
 (function () {
@@ -31,16 +33,33 @@
         return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
             .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
-    /** Vietnamese ("1.234,5") or plain ("1234.5") number; a single dot is a decimal point. null if not numeric. */
+    /** Number as people see or type it: Vietnamese ("250.000" = 250000, "1.234,5" = 1234.5). A dot that
+     *  cannot group thousands ("32.5", "0.125", "1234.567") is a decimal point. null if not numeric. */
     function parseNum(s) {
         if (typeof s === "number") return isFinite(s) ? s : null;
         let t = String(s == null ? "" : s).replace(/[^\d.,\-]/g, "");
         if (!t) return null;
         if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
-        else if ((t.match(/\./g) || []).length > 1) t = t.replace(/\./g, "");
+        else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t) || (t.match(/\./g) || []).length > 1) t = t.replace(/\./g, "");
         if (!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
         const n = Number(t);
         return isFinite(n) ? n : null;
+    }
+    /** Machine value (data-value, URL param, setFilter): Number(); anything else is read as visible text. */
+    function machineNum(s) {
+        const t = String(s == null ? "" : s).trim();
+        const n = t === "" ? NaN : Number(t);
+        return isFinite(n) ? n : parseNum(t);
+    }
+    /** Machine value -> filter-box text with the same meaning for parseNum ("1.234" -> "1,234"). */
+    function asTyped(s) {
+        const n = machineNum(s);
+        return n === null || n === parseNum(s) ? s : String(n).replace(".", ",");
+    }
+    /** Filter-box text -> state value that setFilter reads the same way ("250.000" -> "250000"). */
+    function asState(s) {
+        const n = parseNum(s);
+        return n === null || n === machineNum(s) ? s : String(n);
     }
     const pad = (n, l) => String(n).padStart(l || 2, "0");
     const isoOf = (d) => pad(d.getFullYear(), 4) + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -534,7 +553,7 @@
             let f = null;
             if (col.type === "text" || col.type === "number" || col.type === "select" || col.type === "date") {
                 const v = sp.get(col.param);
-                if (v != null && v !== "") f = { op: col.defaultOp, value: v, value2: "" };
+                if (v != null && v !== "") f = { op: col.defaultOp, value: col.type === "number" ? asTyped(v) : v, value2: "" };
                 if (f && (col.type === "text" || col.type === "number") && col.pOp) {
                     const op = sp.get(col.pOp);
                     if (op && col.ops.indexOf(op) >= 0) f.op = op;
@@ -783,7 +802,7 @@
                         if (RANGE_TYPES.indexOf(col.type) >= 0) {
                             const parts = String(col.value).split("|");
                             f.value = parts[0] || ""; f.value2 = parts[1] || "";
-                        } else f.value = String(col.value);
+                        } else f.value = col.type === "number" ? asTyped(String(col.value)) : String(col.value);
                     }
                     nf[col.key] = f;
                 });
@@ -792,7 +811,7 @@
                     const d = { op: c.defaultOp, value: "", value2: "" };
                     if (c.value != null) {
                         if (RANGE_TYPES.indexOf(c.type) >= 0) { const p = String(c.value).split("|"); d.value = p[0] || ""; d.value2 = p[1] || ""; }
-                        else d.value = String(c.value);
+                        else d.value = c.type === "number" ? asTyped(String(c.value)) : String(c.value);
                     }
                     this._defaults[c.key] = d;
                 });
@@ -991,6 +1010,7 @@
                     label.textContent = col.title || col.key;
                     label.htmlFor = ctl.inputId;
                     field.appendChild(label); field.appendChild(ctl.wrap);
+                    field.dataset.hubKey = col.key;
                     field.hidden = this._hidden.has(col.key);
                     panel.appendChild(field);
                 });
@@ -1090,9 +1110,9 @@
                     });
                 });
             }
-            if (this._panel) Array.from(this._panel.children).forEach((fld, i) => {
-                const cols = this._cols.filter((c) => c.type && this._ctl[c.key]);
-                if (cols[i]) fld.hidden = this._isHidden(cols[i]);
+            // by key, not by position: the panel also holds the reset button
+            if (this._panel) Array.from(this._panel.children).forEach((fld) => {
+                if (fld.dataset.hubKey) fld.hidden = this._hidden.has(fld.dataset.hubKey);
             });
         }
         _persistHidden() {
@@ -1118,15 +1138,21 @@
             if (!td) return "";
             return td.dataset && td.dataset.value != null ? td.dataset.value : (td.textContent || "").trim();
         }
+        /** Cell of a numeric column as a number: data-value is a machine value, text is Vietnamese. */
+        _numCell(row, col) {
+            const td = row.children[col.index];
+            if (!td) return null;
+            return td.dataset && td.dataset.value != null ? machineNum(td.dataset.value) : parseNum((td.textContent || "").trim());
+        }
         _sortRows(groups) {
             const s = this._sort;
             const col = s ? this._cols.find((c) => c.key === s.key && c.sortable) : null;
             if (!col && !this._didSort) return;
             this._didSort = !!col;
             const keyOf = (row) => {
-                const v = this._cell(row, col || {});
                 if (!col) return null;
-                if (col.sortType === "num") return parseNum(v);
+                if (col.sortType === "num") return this._numCell(row, col);
+                const v = this._cell(row, col);
                 if (col.sortType === "date") { const c = norm(v); return c ? c.d + "T" + (c.t || "00:00:00") : null; }
                 return stripVN(v);
             };
@@ -1160,7 +1186,7 @@
             let shown = 0, total = 0;
             groups.forEach((g) => g.rows.forEach((row) => {
                 total++;
-                const ok = active.every((c) => { const f = this._f[c.key]; return match(c.type, f.op, this._cell(row, c), f); });
+                const ok = active.every((c) => { const f = this._f[c.key]; return match(c.type, f.op, c.type === "number" ? this._numCell(row, c) : this._cell(row, c), f); });
                 row.hidden = !ok;
                 if (ok) {
                     shown++;
@@ -1184,7 +1210,7 @@
             const filters = {};
             this._cols.forEach((c) => {
                 const f = this._f[c.key];
-                if (c.type && isActive(c, f)) filters[c.key] = { op: f.op || "", value: f.value, value2: f.value2 || "" };
+                if (c.type && isActive(c, f)) filters[c.key] = { op: f.op || "", value: c.type === "number" ? asState(f.value) : f.value, value2: f.value2 || "" };
             });
             return { filters, sort: this._sort ? { key: this._sort.key, dir: this._sort.dir } : null };
         }
@@ -1499,6 +1525,7 @@
             if (!col || !col.type || !f) return this;
             this._own(() => {
                 f.value = value == null ? "" : String(value);
+                if (col.type === "number") f.value = asTyped(f.value);
                 f.value2 = o.value2 == null ? "" : String(o.value2);
                 if (o.op && col.ops.indexOf(o.op) >= 0) f.op = o.op;
                 if (col.type === "select" && f.value !== "" && ctl) this._fillSelect(ctl, col.options);

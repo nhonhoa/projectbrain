@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.3.1
+
+Bug fixes.
+
+- Security: `SearchCombobox` no longer parses suggestion text as HTML. `label`, `sub`, option text of
+  `<select data-combobox>` and typed text in the "create" row are shown as plain text. Markup in
+  `label` / `sub` / `createItem.label` (never a documented feature) now appears literally.
+- `HubTable` `num` sort: `td[data-value]` is read as a machine number (`"32.5"` was sorted as 325). Cell
+  text is still read the Vietnamese way, and so is a `data-value` that is not a machine number
+  (`"1.234.567"`, `"98,5"`). A single-dot `data-value` such as `"1.234"` now means 1.234, not 1234.
+- `HubGrid` compact mode: hiding a column hid the filter field of the column before it (or the reset
+  button), because the reset button shifted the panel by one.
+- `HubGrid` numbers: a cell showing `250.000` without `data-value` was sorted and filtered as 250.
+  Behaviour change: text people see or type (cell text, filter boxes) now reads a dot-grouped integer as
+  thousands, so typing `1.234` filters for 1234 and server params get `1234`. A cell that writes three
+  decimals with a dot (`12.345`) needs `data-value`. `32.5` and `0.125` are still decimals.
+- Machine values (`data-value`, URL params, `setFilter`) keep `Number()` semantics (`1.234` = 1.234). For a
+  number filter, such a value shows in the box and in `state` as `1,234`; a typed `250.000` appears in
+  `state` as `250000`, so `state` can be given back to `setFilter`. `data-value="1e3"` is now 1000.
+- The static helpers `HubGrid.parseNumber`, `match` (cell and filter strings) and `toParams` (state values)
+  read strings as visible text; pass a JS number for a machine value.
+
 ## 1.3.0
 
 Additive: `SearchCombobox` (and so HubGrid select filters) works on a page without Bootstrap, without an

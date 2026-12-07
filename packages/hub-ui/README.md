@@ -127,8 +127,13 @@ use colspan). Cell value for client filter/sort: `td.dataset.value`, else trimme
 `data-sort` (`text|num|date`; in server mode only columns that have it can sort); `data-hide="no"`;
 `data-hidden` (hidden by default); `data-rownum` (client mode renumbers visible rows);
 `data-value` (initial filter; ranges `"from|to"`; the URL wins). Text ops: contains (default),
-notContains, equals, startsWith, endsWith; number ops: eq (default), ne, gt, gte, lt, lte. A single dot is
-a decimal point (`1.234` = 1.234); `1.234,5` and `1.234.567` are read as Vietnamese.
+notContains, equals, startsWith, endsWith; number ops: eq (default), ne, gt, gte, lt, lte.
+
+Numbers depend on where they come from. Text people see or type (cell text, filter boxes) is Vietnamese:
+`250.000` = 250000, `1.234,5` = 1234.5. A dot that cannot group thousands stays a decimal point (`32.5`,
+`0.125`). Machine values (`td` / `th` `data-value`, URL params, `setFilter`) follow `Number()`: `1.234` =
+1.234; one that is not a machine number (`1.234.567`, `98,5`) is read as Vietnamese. Params always carry
+machine numbers. Give cells whose text is not Vietnamese a `data-value`.
 
 Root attributes / options (`HubGrid.init(root, opts)`; options win over attributes): `mode`
 (`client`|`server`), `url` (`data-url`; URL sync on/off, default true in server mode), `urlMode`

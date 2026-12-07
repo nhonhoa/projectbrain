@@ -6,8 +6,8 @@ summary: Ô lọc text/number của HubGrid có nút x ở mép phải trong ô 
 tags: [hub-ui, hubgrid, bo-loc, giao-dien]
 status: active
 trust: agreed
-verified: 2026-12-07
-verified_hash: 705fad1723ec9ac0
+verified: 2026-12-08
+verified_hash: 3867647a15fa8d6f
 covers:
   - packages/hub-ui/hub_ui/static/hub_ui/hub-grid.js::Grid._makeCtl
 ---

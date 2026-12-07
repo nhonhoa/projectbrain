@@ -6,8 +6,8 @@ summary: Sổ tay từng bước để thêm hay sửa control trong gói dùng 
 tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
 status: active
 trust: requested
-verified: 2026-12-07
-verified_hash: 23f756db6a947af3
+verified: 2026-12-08
+verified_hash: dbf23fe1af56c06e
 covers:
   - packages/hub-ui/pyproject.toml
   - packages/hub-ui/tests/test_showcase.py
@@ -43,6 +43,10 @@ thật. Với `hub-ui`:
 - Icon bằng SVG nhúng: các app dùng thư viện icon khác nhau.
 - Chữ giao diện tiếng Việt; số và ngày qua `HubFmt`; không `alert/confirm/prompt` gốc; popup và menu nổi
   gắn vào `body` để khung cuộn không cắt.
+- Dữ liệu đưa vào DOM bằng `textContent` hoặc escape, không nối chuỗi vào `innerHTML`.
+- Đọc số khi sắp xếp, lọc (HubTable, HubGrid): `data-value`, tham số URL và `setFilter` là số máy (`32.5`,
+  `1.234` là số thập phân); chữ hiển thị trong ô và số người dùng gõ đọc theo kiểu Việt Nam (`250.000` là
+  250000). Ô hiện số thập phân ba chữ số bằng dấu chấm phải có `data-value`.
 - Logic thuần (tính toán, trạng thái sang tham số URL) export được để test bằng node.
 
 ### 4. Kiểm trước khi phát hành

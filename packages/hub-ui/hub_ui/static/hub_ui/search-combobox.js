@@ -22,6 +22,7 @@ API đầy đủ:
   SearchCombobox.attach(inputEl, {
     source: "ten",           // (tùy chọn) nguồn đã đăng ký; các option dưới đây ghi đè lên nó
     localItems: () => [{value, label, sub?, data?}, ...],   // mảng có sẵn trên trang (gọi lại mỗi lần tìm)
+                             // label / sub (và createItem.label) hiện như CHỮ thuần, không hiểu HTML
     preloadItems: async () => [items],                       // nạp MỘT lần rồi giữ trong bộ nhớ
     fetchItems: async (q) => [items],                        // tìm live, bơm thêm vào danh sách
     minChars: 2,             // số ký tự tối thiểu để tìm live (không áp cho danh sách trong bộ nhớ)
@@ -183,10 +184,24 @@ window.SearchCombobox = (function () {
 
         function renderList() {
             if (!items.length) { hide(); return; }
-            box.innerHTML = items.map((it, i) => `
-                <button type="button" role="option" aria-selected="${i === active}" class="list-group-item list-group-item-action py-1 sc-item ${i === active ? 'active is-active' : ''} ${it.__create ? 'fw-semibold text-primary border-top is-create' : ''}" data-idx="${i}">
-                    ${it.label}${it.sub ? `<div class="small sc-sub ${i === active ? '' : 'text-muted'}">${it.sub}</div>` : ""}
-                </button>`).join("");
+            // label / sub là CHỮ (option của <select>, dữ liệu server, chữ người dùng gõ): không ghép vào HTML.
+            box.textContent = "";
+            items.forEach((it, i) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.setAttribute("role", "option");
+                btn.setAttribute("aria-selected", String(i === active));
+                btn.className = `list-group-item list-group-item-action py-1 sc-item ${i === active ? 'active is-active' : ''} ${it.__create ? 'fw-semibold text-primary border-top is-create' : ''}`;
+                btn.dataset.idx = i;
+                btn.append(String(it.label));
+                if (it.sub) {
+                    const sub = document.createElement("div");
+                    sub.className = `small sc-sub ${i === active ? '' : 'text-muted'}`;
+                    sub.textContent = it.sub;
+                    btn.appendChild(sub);
+                }
+                box.appendChild(btn);
+            });
             if (!box.isConnected) document.body.appendChild(box);
             box.style.display = "";
             input.setAttribute("aria-expanded", "true");

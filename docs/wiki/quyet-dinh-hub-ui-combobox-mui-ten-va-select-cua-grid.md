@@ -6,8 +6,8 @@ summary: Ô gõ-tìm (SearchCombobox.picker, select data-combobox) luôn hiện 
 tags: [hub-ui, combobox, hubgrid, giao-dien]
 status: active
 trust: agreed
-verified: 2026-12-07
-verified_hash: ed863e06a682dda2
+verified: 2026-12-08
+verified_hash: da0c59c9e7a04388
 covers:
   - packages/hub-ui/hub_ui/static/hub_ui/search-combobox.js::picker
   - packages/hub-ui/hub_ui/static/hub_ui/search-combobox.js::enhance
@@ -28,6 +28,9 @@ Chủ dự án quyết (2026-12-07): người dùng phải nhận ra đây là c
 gắn ARIA combobox/listbox/option. HubGrid gọi `SearchCombobox.enhance` trên `<select>` của ô lọc, `<select>`
 gốc ẩn nhưng giữ giá trị nên luồng `change`/`_fillSelect` không đổi.
 Từ 1.3.0 combobox chạy một mình: icon SVG nhúng, tự bỏ dấu khi không có `HubFmt`, lớp riêng `.sc-input`/`.sc-dropdown`/`.sc-item` được `hub-ui.css` tạo kiểu trong `:where()`, nên app không dùng Bootstrap (vd back-office dựng bằng CSS riêng) cũng dùng được bản của gói thay vì chép riêng. App có kiểu `button` chung phải tự đặt lại nền cho `.sc-item` (kiểu `:where()` thua mọi selector của app).
+
+Chữ gợi ý (`label`, `sub`, nhãn dòng tạo mới) luôn là văn bản thuần, không bao giờ là HTML: nó đến từ
+dữ liệu người dùng nhập (từ 1.3.1).
 
 ## Chỗ lệch
 - Grid chỉ enhance khi `search-combobox.js` đã nạp **trước** `hub-grid.js`; nạp sau thì lặng lẽ giữ

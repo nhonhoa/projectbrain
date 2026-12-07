@@ -902,7 +902,9 @@
             if (typeof tbody === "string") tbody = document.getElementById(tbody) || document.querySelector(tbody);
             if (tbody) tbody.innerHTML = HubTable.emptyRow(colspan, title, text, icon);
         },
-        /** Sort client theo th[data-sort="text|num|date"]; giá trị lấy từ td[data-value] nếu có. */
+        /** Sort client theo th[data-sort="text|num|date"]; giá trị lấy từ td[data-value] nếu có.
+         *  num: data-value là số kiểu máy ("32.5", dấu "." là thập phân); chữ trong ô đọc theo kiểu VN
+         *  ("1.234,5"). data-value không phải số kiểu máy (vd "1.234.567") cũng đọc theo kiểu VN. */
         sortable(table) {
             const ths = Array.from(table.querySelectorAll("thead th[data-sort]"));
             ths.forEach((th) => th.addEventListener("click", () => {
@@ -916,7 +918,11 @@
                 const val = (r) => {
                     const td = r.cells[col]; if (!td) return "";
                     const raw = td.dataset.value !== undefined ? td.dataset.value : td.textContent.trim();
-                    if (type === "num") return Number(String(raw).replace(/\./g, "").replace(",", ".")) || 0;
+                    if (type === "num") {
+                        let n = td.dataset.value !== undefined ? Number(raw) : NaN;
+                        if (Number.isNaN(n)) n = Number(String(raw).replace(/\./g, "").replace(",", "."));
+                        return n || 0;
+                    }
                     if (type === "date") { const p = raw.split("/"); return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : raw; }
                     return HubFmt.stripVN(raw);
                 };
