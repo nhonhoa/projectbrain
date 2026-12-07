@@ -498,3 +498,38 @@ def test_keep_with_stray_confidence_is_not_an_error(project, helpers):
     moving = {"Other": {**_link()["Think first"], "confidence": "medium"}}
     _candidates(project, helpers, plan, moving, batch=_rb(plan))
     assert any("confidence must be high or low" in e for e in onboard.verify(config)["errors"])
+
+
+def test_target_that_is_also_a_source_keeps_both_changes(project, helpers):
+    root_text = f"## Root\nshort root line here.\n\n## API\n{API}\n"
+    api_text = f"## Keep\nThe api folder is served by one process only.\n\n## Billing\n{BILLING}\n"
+    _project(project, helpers, root_text, budget=20)
+    helpers.write(project, "api/CLAUDE.md", api_text)
+    helpers.write(project, "docs/wiki/refund-approval.md", f"## Reality\n{BILLING}\n")
+    config = load(project)
+    plan = onboard.plan(config)
+    for batch in plan["batches"]:
+        if batch["kind"] == "rules":
+            _candidates(project, helpers, plan, MOVE, batch=batch["id"])
+    result = rules.apply(config, write=True)
+    assert result["errors"] == [], result
+    text = (project / "api/CLAUDE.md").read_text(encoding="utf-8")
+    assert BILLING not in text  # moved to the wiki: the removal survives
+    assert "pbrain:moved:start" in text and "[Refund approval]" in text
+    assert "served by one process" in text and API in text  # and the section moved in arrives
+    assert text.count("## API") == 1
+
+
+def test_text_leaving_a_target_does_not_count_as_already_there(project, helpers):
+    """api/CLAUDE.md holds the same section it receives, but moves its own copy out."""
+    section = f"## API\n{API}\n"
+    _project(project, helpers, f"## Root\nshort root line here.\n\n{section}", budget=20)
+    helpers.write(project, "api/CLAUDE.md", f"## Keep\nAnother line to keep here.\n\n{section}")
+    config = load(project)
+    plan = onboard.plan(config)
+    out = {"action": "spec", "when": "Before api work", "title": "API", "target": "docs/specs/a.md"}
+    for batch in (b for b in plan["batches"] if b["kind"] == "rules"):
+        nested = batch["rule_file"] == "CLAUDE.md"
+        _candidates(project, helpers, plan, {"API": MOVE["API"] if nested else out}, batch["id"])
+    assert rules.apply(config, write=True)["errors"] == []
+    assert API in (project / "api/CLAUDE.md").read_text(encoding="utf-8")

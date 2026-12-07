@@ -420,8 +420,7 @@ def _plan_changes(config, approve_drop: set[str], approve: set[str] = frozenset(
 
     originals: dict[str, tuple[list[str], str]] = {}  # existing files read: lines, eol
     removals: dict[str, set[int]] = {}
-    targets: dict[str, list[str]] = {}  # new content of spec/nested/procedure targets
-    created: set[str] = set()
+    targets: dict[str, list[tuple[str, str]]] = {}  # spec/nested/procedure: (quote, text) to add
     moved: dict[str, list[tuple[str, str, str]]] = {}
     counts = {"moved": 0, "dropped": 0, "kept": 0, "low": 0, "unapproved_drop": 0}
 
@@ -487,9 +486,7 @@ def _plan_changes(config, approve_drop: set[str], approve: set[str] = frozenset(
                 continue
             else:
                 before = len(errors)
-                link = _place(
-                    config, item, source, section, batch, original, targets, created, errors
-                )
+                link = _place(config, item, source, section, batch, original, targets, errors)
                 if len(errors) != before:
                     continue
                 moved.setdefault(rule_file, []).append((item["when"], item["title"], link))
@@ -512,10 +509,18 @@ def _plan_changes(config, approve_drop: set[str], approve: set[str] = frozenset(
         ):  # moved from an import only: block still goes to the rule file
             lines = originals[rel][0] if rel in originals else original(rel) or []
             result["files"][rel] = (lines, _with_block(lines, entries), originals[rel][1], False)
-    for rel, lines in targets.items():
+    # A target may also be a source of another batch: add on top of what is left of it, never on
+    # the original, so its removals and its "Read when relevant" block survive.
+    for rel, additions in targets.items():
         old = original(rel)
         eol = originals[rel][1] if rel in originals else "\n"
-        result["files"][rel] = (old or [], lines, eol, rel in created)
+        lines = result["files"][rel][1] if rel in result["files"] else list(old or [])
+        for quote, text in additions:
+            if f" {quote} " not in f" {_flat(_join(lines))} ":
+                while lines and not lines[-1].strip():
+                    lines = lines[:-1]
+                lines = [*lines, *([""] if lines else []), *_lines(text + "\n")]
+        result["files"][rel] = (old or [], lines, eol, old is None)
     result["over"] = _still_over(config, result["files"], low_ids)
     return result
 
@@ -539,7 +544,7 @@ def _still_over(config, files: dict, low_ids: dict[str, list[str]]) -> list[dict
     return out
 
 
-def _place(config, item, source, section, batch, original, targets, created, errors) -> str:
+def _place(config, item, source, section, batch, original, targets, errors) -> str:
     """Make the target hold the section; return the link text for the rule file's block."""
     root = config.root
     action, sid = item["action"], item["id"]
@@ -596,19 +601,8 @@ def _place(config, item, source, section, batch, original, targets, created, err
         if not (root / target).parent.is_dir():
             errors.append(f"{sid}: folder does not exist: {target.rsplit('/', 1)[0]}")
             return ""
-    existing = targets.get(target)
-    if existing is None:
-        existing = original(target)
-    if existing is None:
-        targets[target] = _lines(text + "\n")
-        created.add(target)
-    elif f" {quote} " not in f" {_flat(_join(existing))} ":
-        body = list(existing)
-        while body and not body[-1].strip():
-            body.pop()
-        targets[target] = [*body, *([""] if body else []), *_lines(text + "\n")]
-    else:
-        targets.setdefault(target, list(existing))
+    original(target)  # read now so that an existing file keeps its line ends
+    targets.setdefault(target, []).append((quote, text))
     return _rel_link(root, rule_file, target)
 
 

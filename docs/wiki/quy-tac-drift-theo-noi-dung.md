@@ -10,8 +10,8 @@ covers:
   - src/pbrain/wiki.py::drift
   - src/pbrain/wiki.py::page_drift
   - src/pbrain/wiki.py::covers_hash
-verified: 2026-12-03
-verified_hash: 9bc43d15453cb251
+verified: 2026-12-07
+verified_hash: 4699626d7143022d
 ---
 ## Ý định
 Cảnh báo drift phải đáng tin: sửa hàm khác trong cùng file không được làm trang bị báo. Vì vậy

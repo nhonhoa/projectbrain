@@ -26,6 +26,7 @@ from pathlib import Path
 from . import __version__, ecosystem, versions
 from . import config as config_module
 from .config import CONFIG_NAME
+from .init import checked_toml, table_header
 from .wiki import parse_front_matter
 
 START = "<!-- pbrain:packs:start -->"
@@ -262,18 +263,18 @@ def _save_choice(config, use: list[str]):
     path = config.root / CONFIG_NAME
     text = _read(path) or f'project = "{config.root.name}"\n'
     entry = "use = [" + ", ".join(f'"{n}"' for n in use) + "]"
-    table = re.search(r"(?m)^\[packs\][ \t]*$", text)
+    table = table_header("packs").search(text)
     if table is None:
         text = text.rstrip("\n") + f"\n\n[packs]\n{entry}\n"
     else:
-        following = re.compile(r"(?m)^\[").search(text, table.end())
+        following = re.compile(r"(?m)^[ \t]*\[").search(text, table.end())
         stop = following.start() if following else len(text)
         body = text[table.end() : stop]
-        body, count = re.subn(r"(?ms)^use[ \t]*=[ \t]*\[.*?\]", entry, body, count=1)
+        body, count = re.subn(r"(?ms)^[ \t]*use[ \t]*=[ \t]*\[.*?\]", entry, body, count=1)
         if not count:
             body = f"\n{entry}" + body
         text = text[: table.end()] + body + text[stop:]
-    _write(path, text)
+    _write(path, checked_toml(text, "packs", "use", use))
     return config_module.load(config.root)
 
 

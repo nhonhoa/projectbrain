@@ -1,5 +1,9 @@
 """`pbrain privacy`: private terms stay out of a public repo, its messages and its history."""
 
+import subprocess
+
+import pytest
+
 from pbrain import privacy, registry
 from pbrain.check import run as run_check
 from pbrain.config import load
@@ -133,3 +137,111 @@ def test_init_public_marks_repo_and_keeps_extends_local(tmp_path, helpers, run_c
     )
     assert "pbrain.local.toml" in (tmp_path / ".gitignore").read_text(encoding="utf-8")
     assert "privacy msg" in (tmp_path / ".git" / "hooks" / "commit-msg").read_text(encoding="utf-8")
+
+
+def staged_repo(tmp_path, helpers, pbrain_home, folder=""):
+    """Public project in ``folder`` of a git repo, its config committed, one private term known."""
+    helpers.init_repo(tmp_path)
+    root = tmp_path / folder
+    helpers.write(
+        root, "pbrain.toml", 'project = "open"\n[check]\nruff = false\n[privacy]\npublic = true\n'
+    )
+    helpers.commit_all(tmp_path)
+    terms_file(pbrain_home, "acme-shop\n")
+    return root
+
+
+@pytest.mark.parametrize("name", ["docs/a.md", "docs/ghi chú.md"])
+def test_staged_check_reads_the_index_not_the_working_copy(
+    tmp_path, helpers, pbrain_home, run_cli, name
+):
+    root = staged_repo(tmp_path, helpers, pbrain_home)
+    helpers.write(root, name, "for acme-shop\n")
+    helpers.git(root, "add", "-A")
+    helpers.write(root, name, "clean\n")
+    code, out, _ = run_cli("--root", root, "check", "--staged")
+    assert code == 1 and f"privacy: {name}:1:" in out
+    (root / name).unlink()
+    code, out, _ = run_cli("--root", root, "check", "--staged")
+    assert code == 1 and f"privacy: {name}:1:" in out
+    code, out, _ = run_cli("--root", root, "check", "--staged", "--all")
+    assert code == 1 and f"privacy: {name}:1:" in out
+    code, out, _ = run_cli("--root", root, "check", "--staged", f"./{name}")
+    assert code == 1 and f"privacy: ./{name}:1:" in out
+
+
+def test_staged_check_ignores_terms_that_are_not_staged(tmp_path, helpers, pbrain_home, run_cli):
+    root = staged_repo(tmp_path, helpers, pbrain_home)
+    helpers.write(root, "a.md", "clean\n")
+    helpers.write(root, "b.bin", "\0acme-shop\n")
+    helpers.git(root, "add", "-A")
+    helpers.write(root, "a.md", "for acme-shop\n")
+    code, out, _ = run_cli("--root", root, "check", "--staged")
+    assert code == 0, out
+    code, out, _ = run_cli("--root", root, "check")
+    assert code == 1 and "privacy: a.md:1:" in out
+
+
+def test_staged_check_scans_renamed_and_non_utf8_files(tmp_path, helpers, pbrain_home, run_cli):
+    root = staged_repo(tmp_path, helpers, pbrain_home)
+    helpers.write(root, "old.md", "one\ntwo\nthree\nfour\n")
+    helpers.commit_all(root)
+    helpers.git(root, "mv", "old.md", "new.md")
+    helpers.write(root, "new.md", "one\ntwo\nthree\nfour\nacme-shop\n")
+    (root / "latin.txt").write_bytes(b"caf\xe9 acme-shop\n")
+    helpers.git(root, "add", "-A")
+    helpers.write(root, "new.md", "clean\n")
+    helpers.write(root, "latin.txt", "clean\n")
+    code, out, _ = run_cli("--root", root, "check", "--staged")
+    assert code == 1
+    assert "privacy: new.md:5:" in out and "privacy: latin.txt:1:" in out
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_check_scans_changed_files_of_a_project_in_a_subfolder(
+    tmp_path, helpers, pbrain_home, run_cli, staged
+):
+    root = staged_repo(tmp_path, helpers, pbrain_home, "app")
+    helpers.write(root, "docs/a.md", "clean\n")
+    helpers.commit_all(tmp_path)
+    helpers.write(root, "docs/a.md", "for acme-shop\n")
+    flags = []
+    if staged:
+        helpers.git(root, "add", "-A")
+        helpers.write(root, "docs/a.md", "clean\n")
+        flags = ["--staged"]
+    code, out, _ = run_cli("--root", root, "check", *flags)
+    assert code == 1 and "privacy: docs/a.md:1:" in out
+
+
+@pytest.mark.parametrize(
+    "broken, output",
+    [
+        ("ls-files", None),
+        ("cat-file", None),
+        ("cat-file", lambda sha: sha + b" missing\n"),
+        ("cat-file", lambda sha: b""),
+        ("cat-file", lambda sha: sha + b" blob 99\nfor"),
+        ("cat-file", lambda sha: sha + b" blob"),
+    ],
+    ids=["ls-files fails", "cat-file fails", "missing blob", "no output", "short blob", "cut"],
+)
+def test_staged_check_fails_when_the_index_cannot_be_read(
+    tmp_path, helpers, pbrain_home, monkeypatch, broken, output
+):
+    root = staged_repo(tmp_path, helpers, pbrain_home)
+    helpers.write(root, "a.md", "for acme-shop\n")
+    helpers.git(root, "add", "-A")
+    real = subprocess.run
+
+    def run(command, *args, **kwargs):
+        if broken not in command or (broken == "ls-files" and "-s" not in command):
+            return real(command, *args, **kwargs)
+        if output is None:
+            return subprocess.CompletedProcess(command, 128, b"", b"fatal: broken\n")
+        sha = kwargs["input"].split()[0]
+        return subprocess.CompletedProcess(command, 0, output(sha), b"")
+
+    monkeypatch.setattr(privacy.subprocess, "run", run)
+    errors, _ = privacy.check_lines(load(root), ["a.md"], staged=True)
+    assert len(errors) == 1 and errors[0].startswith("privacy: staged content was not scanned")

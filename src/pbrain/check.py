@@ -9,7 +9,8 @@ Steps, in order:
 5. Behavior cases.
 6. Agent rule files: dead links in the moved block (error), files over the token budget (warning).
 7. Shared rule packs waiting for `pbrain packs sync` (warning).
-8. Public repo (``[privacy] public = true``): changed files that name a private term (error).
+8. Public repo (``[privacy] public = true``): changed files that name a private term (error);
+   with ``--staged`` the content read is the one in the index.
 
 Errors make the command exit 1. Warnings are printed and leave the exit code at 0.
 """
@@ -52,7 +53,7 @@ def _ruff(config, paths: list[str]) -> list[str]:
 
 
 def run(
-    config, paths: list[str], everything: bool = False, strict: bool = False
+    config, paths: list[str], everything: bool = False, strict: bool = False, staged: bool = False
 ) -> tuple[list, list]:
     """Run every step; return ``(errors, warnings)`` as lists of printable lines."""
     from . import cases, rules, wiki
@@ -115,7 +116,7 @@ def run(
     from . import privacy
 
     scope = privacy.tracked_files(config) if everything and config.privacy.public else paths
-    privacy_errors, privacy_warnings = privacy.check_lines(config, scope)
+    privacy_errors, privacy_warnings = privacy.check_lines(config, scope, staged=staged)
     return (
         errors + rule_errors + privacy_errors,
         warnings + rule_warnings + privacy_warnings,
@@ -126,7 +127,9 @@ def _run(args, config) -> int:
     paths = [p.replace("\\", "/") for p in args.files] or changed_files(
         config.root, staged=args.staged
     )
-    errors, warnings = run(config, paths, everything=args.all, strict=args.strict)
+    errors, warnings = run(
+        config, paths, everything=args.all, strict=args.strict, staged=args.staged
+    )
     for line in warnings:
         print(f"WARNING  {line}")
     for line in errors:

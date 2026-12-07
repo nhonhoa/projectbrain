@@ -1,4 +1,5 @@
 import json
+import tomllib
 
 import pytest
 
@@ -615,3 +616,107 @@ def test_codex_invalid_hook_config_is_preserved(tmp_path, run_cli, helpers, raw)
     assert not (tmp_path / ".codex/hooks/pbrain_run.py").exists()
     assert (tmp_path / ".claude/settings.json").is_file()
     assert (tmp_path / ".agents/hooks.json").is_file()
+
+
+@pytest.fixture
+def global_git(tmp_path_factory, monkeypatch):
+    """A throwaway global git config: tests never read or write the user's own."""
+    path = tmp_path_factory.mktemp("git-global") / "gitconfig"
+    path.write_text("", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(path))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    return path
+
+
+def test_pre_commit_follows_hooks_path(tmp_path, helpers, global_git):
+    helpers.init_repo(tmp_path)
+    helpers.git(tmp_path, "config", "core.hooksPath", ".githooks")
+    assert init.install_pre_commit(load(tmp_path)) == "created  .githooks/pre-commit"
+    assert init.HOOK_START in (tmp_path / ".githooks/pre-commit").read_text(encoding="utf-8")
+    assert not (tmp_path / ".git/hooks/pre-commit").exists()
+    assert any("found" in x and ".githooks/pre-commit" in x for x in init.report(load(tmp_path)))
+
+
+def test_hooks_path_outside_the_repo_is_not_written(tmp_path, helpers, global_git):
+    repo, shared = tmp_path / "repo", tmp_path / "shared-hooks"
+    repo.mkdir()
+    shared.mkdir()
+    global_git.write_text(f'[core]\n\thooksPath = "{shared.as_posix()}"\n', encoding="utf-8")
+    helpers.init_repo(repo)
+    message = init.install_pre_commit(load(repo))
+    assert message.startswith("skipped") and "outside the repository" in message
+    assert list(shared.iterdir()) == []
+    assert not (repo / ".git/hooks/pre-commit").exists()
+
+
+def test_pre_commit_in_a_worktree(tmp_path, helpers, global_git):
+    main, tree_ = tmp_path / "main", tmp_path / "tree"
+    main.mkdir()
+    helpers.init_repo(main)
+    helpers.write(main, "a.txt", "a\n")
+    helpers.commit_all(main)
+    helpers.git(main, "worktree", "add", "-q", str(tree_))
+    assert init.detect(tree_)["git"]
+    assert init.install_pre_commit(load(tree_)).startswith("created")
+    assert (main / ".git/hooks/pre-commit").is_file()
+
+
+def test_pre_commit_of_a_project_below_the_git_root_runs(tmp_path, helpers, global_git):
+    helpers.init_repo(tmp_path)
+    project = tmp_path / "apps" / "one"
+    helpers.write(project, "pbrain.toml", "")
+    # stands in for the installed runner: leaves proof that the hook reached it
+    helpers.write(project, init.RUNNER, "open('ran.txt', 'w').write('yes')\n")
+    assert init.detect(project)["git"]
+    assert init.install_pre_commit(load(project)) == "created  .git/hooks/pre-commit"
+    helpers.commit_all(tmp_path)
+    assert (tmp_path / "ran.txt").is_file()
+    other = tmp_path / "apps" / "two"
+    helpers.write(other, "pbrain.toml", "")
+    message = init.install_pre_commit(load(other))
+    assert "does not run apps/two/" in message
+
+
+@pytest.mark.parametrize("shebang", ["#!/usr/bin/env python", "#!/usr/bin/node", "#!/bin/csh"])
+def test_pre_commit_of_another_language_is_not_edited(tmp_path, helpers, global_git, shebang):
+    helpers.init_repo(tmp_path)
+    path = helpers.write(tmp_path, ".git/hooks/pre-commit", f"{shebang}\nprint(1)\n")
+    before = path.read_bytes()
+    message = init.install_pre_commit(load(tmp_path))
+    assert message.startswith("skipped") and "not a shell script" in message
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "shebang", ["#!/bin/bash -e", "#!/usr/bin/env sh", "#!/usr/bin/env -S bash -eu"]
+)
+def test_pre_commit_of_a_shell_is_edited(tmp_path, helpers, global_git, shebang):
+    helpers.init_repo(tmp_path)
+    helpers.write(tmp_path, ".git/hooks/pre-commit", f"{shebang}\necho hi\n")
+    assert init.install_pre_commit(load(tmp_path)).startswith("updated")
+
+
+@pytest.mark.parametrize("header", ["[privacy] # shared", "  [ privacy ]", "[privacy]\t# a [b]"])
+def test_ensure_key_finds_a_decorated_header(header):
+    text, added = init._ensure_key(f"{header}\nother = 1\n", "privacy", "public", True)
+    assert added and tomllib.loads(text)["privacy"] == {"other": 1, "public": True}
+
+
+def test_ensure_key_refuses_to_produce_invalid_toml():
+    with pytest.raises(ValueError, match="by hand"):
+        init._ensure_key("privacy.other = 1\n", "privacy", "public", True)
+
+
+def test_public_with_a_commented_header_keeps_the_config_valid(tmp_path, helpers, run_cli):
+    helpers.init_repo(tmp_path)
+    helpers.write(tmp_path, "pbrain.toml", "[privacy] # shared\n")
+    assert run_cli("--root", tmp_path, "init", "--public")[0] == 0
+    assert load(tmp_path).privacy.public
+
+
+def test_public_leaves_a_config_it_cannot_extend(tmp_path, helpers, run_cli):
+    helpers.init_repo(tmp_path)
+    path = helpers.write(tmp_path, "pbrain.toml", "privacy.other = 1\n")
+    code, out, _ = run_cli("--root", tmp_path, "init", "--public")
+    assert code == 0 and "skipped" in out
+    assert path.read_text(encoding="utf-8") == "privacy.other = 1\n"

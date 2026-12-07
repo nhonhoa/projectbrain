@@ -6,11 +6,11 @@ periodic review.
 
 from __future__ import annotations
 
-import subprocess
 from contextlib import closing
 from pathlib import Path
 
 from ..config import Config
+from ..gitutil import git
 from ..text import words
 from .extract import extract_symbols
 from .store import _connect, common_names, refresh
@@ -49,20 +49,11 @@ def _all_symbols(connection):
 
 def _head_names(root, relative_path):
     """Symbol names of the file at git HEAD; None when untracked (all new)."""
-    try:
-        done = subprocess.run(
-            ["git", "show", f"HEAD:{relative_path}"],
-            capture_output=True,
-            cwd=root,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+    # "./": a path after "HEAD:" is otherwise taken from the top of the repository.
+    source = git(root, "show", f"HEAD:./{relative_path}")
+    if source is None:
         return None
-    if done.returncode != 0:
-        return None
-    return {symbol["name"] for symbol in extract_symbols(relative_path, done.stdout)}
+    return {symbol["name"] for symbol in extract_symbols(relative_path, source)}
 
 
 def _compare(new, other, cache, common):

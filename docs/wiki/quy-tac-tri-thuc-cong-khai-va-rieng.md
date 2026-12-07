@@ -6,8 +6,8 @@ summary: Repo công khai (khai [privacy] public) chỉ chứa thông tin công k
 tags: [wiki, bao-mat, extends, cong-khai, privacy]
 status: active
 trust: requested
-verified: 2026-12-06
-verified_hash: 03220ed3027eaa6c
+verified: 2026-12-07
+verified_hash: 31c9a80c542c843c
 covers:
   - src/pbrain/privacy.py
   - src/pbrain/config.py::PrivacyConfig
@@ -50,6 +50,11 @@ Luật:
   viết lại lịch sử.
 - `pbrain check` báo lỗi khi file thay đổi chứa từ cấm (nên hook pre-commit chặn commit); báo cảnh báo
   khi repo công khai mà máy không có từ cấm nào. Hook commit-msg chạy `pbrain privacy msg`.
+- `check --staged` quét nội dung trong index (đúng thứ sẽ được commit), không đọc bản trong working tree.
+- Hook git đặt theo `git rev-parse --git-path hooks`. pbrain không ghi vào thư mục hook nằm ngoài repo,
+  không sửa hook không phải shell (file không có shebang coi là shell), mỗi hook chỉ có một khối pbrain.
+- `scripts/resync-rewritten-history.sh` chỉ tự xóa backup khi không còn gì ngoài các commit công khai;
+  `git bundle --all` chỉ lưu ref nên commit trên detached HEAD hay reflog phải được gắn ref trước.
 - `pbrain privacy scan --history` quét mọi blob, đường dẫn, message commit và tag; `pbrain privacy
   replacements` sinh file cho `git filter-repo --replace-text`. Kết quả in từ cấm đã che bớt.
 
@@ -58,6 +63,12 @@ Luật:
   sát, dữ liệu mẫu đặc thù một ngành) vẫn cần người hoặc agent rà khi viết.
 - Máy không có danh sách (CI, máy mới) thì check chỉ cảnh báo; repo công khai được bảo vệ ở máy có share
   riêng.
+- Dưới `--staged`, không đọc được nội dung trong index thì check báo lỗi. Nhưng khi lệnh git liệt kê file
+  (`git diff --cached`, `privacy scan --history`) tự hỏng thì kết quả bị coi là rỗng và vẫn qua.
+- File UTF-16 có byte NUL nên bị coi là nhị phân, không được quét.
+- Dự án nằm trong thư mục con của repo git: chỉ file dưới thư mục đó được quét.
+- Dưới `--staged`, các kiểm tra khác (ruff, wiki, cases, file rule) vẫn đọc working tree.
+- Một repo có nhiều dự án pbrain: hook chỉ chạy cho một dự án, dự án còn lại phải thêm tay.
 - Lịch sử repo này trước 0.16.0 có tên riêng; việc viết lại lịch sử và tạo lại repo làm sau khi các dự án
   dùng `hub-embed` đã chuyển sang bản không chứa tên riêng.
 

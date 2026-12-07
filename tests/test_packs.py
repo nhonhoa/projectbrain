@@ -129,3 +129,26 @@ def test_block_is_not_a_section_of_the_rule_file(tmp_path, run_cli, helpers):
     run_cli("--root", tmp_path, "packs", "add", "core")
     lines = read(tmp_path, "CLAUDE.md").splitlines()
     assert [s["heading"] for s in rules.split_sections("CLAUDE.md", lines)] == ["Rules"]
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        "[packs] # shared\nuse = []\n",
+        "  [ packs ]\n  use = []\n",
+        "[packs]\t# [x]\n",
+    ],
+)
+def test_choice_is_saved_under_a_decorated_header(tmp_path, helpers, run_cli, table):
+    helpers.write(tmp_path, "pbrain.toml", f'project = "demo"\n{table}')
+    code, _, err = run_cli("--root", tmp_path, "packs", "add", "core")
+    assert code == 0, err
+    assert load(tmp_path).packs.use == ("core",)
+
+
+def test_choice_never_writes_invalid_toml(tmp_path, helpers, run_cli):
+    text = 'project = "demo"\npacks.files = ["CLAUDE.md"]\n'
+    path = helpers.write(tmp_path, "pbrain.toml", text)
+    code, _, err = run_cli("--root", tmp_path, "packs", "add", "core")
+    assert code == 2 and "by hand" in err
+    assert path.read_text(encoding="utf-8") == text

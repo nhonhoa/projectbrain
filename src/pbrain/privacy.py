@@ -19,15 +19,23 @@ commit-msg hook (``pbrain privacy msg``), and ``pbrain privacy scan [--history]`
 
 from __future__ import annotations
 
+import os
+import posixpath
 import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .gitutil import git_env
+
 TERMS_FILE = "private-terms.txt"
 DEFAULT_REPLACEMENT = "private-name"
 MIN_LENGTH = 3
 _WORD = "A-Za-z0-9"
+
+
+class GitError(RuntimeError):
+    """Git could not hand over content that has to be scanned."""
 
 
 @dataclass(frozen=True)
@@ -133,32 +141,102 @@ def _is_binary(data: bytes) -> bool:
     return b"\0" in data[:8000]
 
 
-def scan_files(config, paths, terms: list[Term]) -> list[Hit]:
-    """Hits in the given files (relative to the root) and in their paths."""
+def scan_files(config, paths, terms: list[Term], staged: bool = False) -> list[Hit]:
+    """Hits in the given files (relative to the root) and in their paths.
+
+    With ``staged`` the content is what the index holds, which is what the commit will contain,
+    not the working copy; a file that is not in the index has no content to scan. Raises
+    ``GitError`` when the index cannot be read.
+    """
+    paths = [str(rel).replace("\\", "/") for rel in paths]
+    index = _index_contents(config.root, paths) if staged else {}
     hits = []
     for rel in paths:
-        rel = str(rel).replace("\\", "/")
         hits += find_hits(rel, terms, "<path>")
-        path = Path(config.root) / rel
-        try:
-            data = path.read_bytes()
-        except OSError:
-            continue
-        if not _is_binary(data):
+        if staged:
+            data = index.get(rel)
+        else:
+            try:
+                data = (Path(config.root) / rel).read_bytes()
+            except OSError:
+                data = None
+        if data is not None and not _is_binary(data):
             hits += find_hits(data.decode("utf-8", errors="replace"), terms, rel)
     return hits
 
 
-def _git(root, *args, input_bytes=None) -> bytes:
-    done = subprocess.run(
-        ["git", "-C", str(root), *args], input=input_bytes, capture_output=True, timeout=600
-    )
-    return done.stdout if done.returncode == 0 else b""
+def _git(root, *args, input_bytes=None, required=False) -> bytes:
+    """Stdout of git; a failure gives ``b""``, or ``GitError`` when the output is ``required``."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(root), *args],
+            input=input_bytes,
+            capture_output=True,
+            env=git_env(root),
+            timeout=600,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        if required:
+            raise GitError(f"git {args[0]}: {error}") from error
+        raise
+    if done.returncode == 0:
+        return done.stdout
+    if required:
+        reason = done.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise GitError(f"git {args[0]}: {reason[0] if reason else f'exit {done.returncode}'}")
+    return b""
 
 
 def tracked_files(config) -> list[str]:
     out = _git(config.root, "ls-files", "-z")
     return [p for p in out.decode("utf-8", errors="replace").split("\0") if p]
+
+
+def _index_contents(root, paths: list[str]) -> dict[str, bytes]:
+    """Staged content of ``paths`` (relative to ``root``), keyed as given; paths not in the index
+    are left out. Raises ``GitError`` rather than leave out a file the index does hold.
+    """
+    entries = {}  # path relative to root -> blob; a submodule (mode 160000) has no blob here
+    listing = _git(root, "ls-files", "-s", "-z", required=True)
+    for record in listing.decode("utf-8", "replace").split("\0"):
+        info, _, name = record.partition("\t")
+        if name and not info.startswith("160000"):
+            entries[name] = info.split()[1]
+    wanted = {}
+    for path in paths:
+        name = os.path.relpath(path, root) if os.path.isabs(path) else path
+        sha = entries.get(posixpath.normpath(name.replace("\\", "/")))
+        if sha:
+            wanted[path] = sha
+    blobs = dict(_read_blobs(root, set(wanted.values()), required=True))
+    unread = sorted(path for path, sha in wanted.items() if sha not in blobs)
+    if unread:
+        raise GitError(f"git cat-file: no content for {len(unread)} staged file(s): {unread[0]}")
+    return {path: blobs[sha] for path, sha in wanted.items()}
+
+
+def _read_blobs(root, shas, required=False):
+    """``(sha, content)`` of every blob among ``shas``, read with one ``git cat-file --batch``."""
+    if not shas:
+        return
+    request = "".join(f"{sha}\n" for sha in shas).encode()
+    out = _git(root, "cat-file", "--batch", input_bytes=request, required=required)
+    at = 0
+    while at < len(out):
+        end = out.find(b"\n", at)
+        if end < 0:
+            raise GitError("git cat-file: output cut short")
+        header = out[at:end].decode("ascii", "replace").split()
+        at = end + 1
+        if len(header) < 3 or header[1] == "missing":
+            continue
+        size = int(header[2])
+        data = out[at : at + size]
+        if len(data) < size:
+            raise GitError("git cat-file: output cut short")
+        at += size + 1
+        if header[1] == "blob":
+            yield header[0], data
 
 
 def scan_history(config, terms: list[Term]) -> list[Hit]:
@@ -176,8 +254,7 @@ def scan_history(config, terms: list[Term]) -> list[Hit]:
             blobs.setdefault(sha, path)
     for path in sorted(paths):
         hits += find_hits(path, terms, "<path>")
-    if blobs:
-        hits += _scan_blobs(root, blobs, terms)
+    hits += _scan_blobs(root, blobs, terms)
     log = _git(root, "log", "--all", "--format=%h%x00%B%x1e").decode("utf-8", "replace")
     for record in log.split("\x1e"):
         sha, _, body = record.strip().partition("\0")
@@ -192,24 +269,11 @@ def scan_history(config, terms: list[Term]) -> list[Hit]:
 
 
 def _scan_blobs(root, blobs: dict[str, str], terms: list[Term]) -> list[Hit]:
-    """Read every blob once with ``git cat-file --batch``; trees and commits are skipped."""
-    request = "".join(f"{sha}\n" for sha in blobs).encode()
-    out = _git(root, "cat-file", "--batch", input_bytes=request)
-    hits, at = [], 0
-    while at < len(out):
-        end = out.index(b"\n", at)
-        header = out[at:end].decode("ascii", "replace").split()
-        at = end + 1
-        if len(header) < 3 or header[1] == "missing":
-            continue
-        size = int(header[2])
-        data = out[at : at + size]
-        at += size + 1
-        if header[1] != "blob" or _is_binary(data):
-            continue
-        hits += find_hits(
-            data.decode("utf-8", "replace"), terms, f"{blobs[header[0]]}@{header[0][:7]}"
-        )
+    """Hits in every blob of ``blobs`` (sha to path); trees and commits are skipped."""
+    hits = []
+    for sha, data in _read_blobs(root, blobs):
+        if not _is_binary(data):
+            hits += find_hits(data.decode("utf-8", "replace"), terms, f"{blobs[sha]}@{sha[:7]}")
     return hits
 
 
@@ -221,7 +285,7 @@ def replacements(terms: list[Term]) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
-def check_lines(config, paths) -> tuple[list[str], list[str]]:
+def check_lines(config, paths, staged: bool = False) -> tuple[list[str], list[str]]:
     """``pbrain check`` step: an error per private term in ``paths``, a warning if none known."""
     if not config.privacy.public:
         return [], []
@@ -231,10 +295,14 @@ def check_lines(config, paths) -> tuple[list[str], list[str]]:
             "privacy: public repo but no private terms on this machine "
             f"(~/.pbrain/{TERMS_FILE}, {TERMS_FILE} of a private extends repo, registered projects)"
         ]
+    try:
+        hits = scan_files(config, paths, terms, staged=staged)
+    except GitError as error:  # fail closed: content that was not read has not passed
+        return [f"privacy: staged content was not scanned ({error})"], []
     errors = [
         f"privacy: {hit.where}:{hit.line}: names a private term `{mask(hit.term.text)}` "
         f"({hit.term.source}); this repo is public, move it to the private share"
-        for hit in scan_files(config, paths, terms)
+        for hit in hits
     ]
     return errors, []
 

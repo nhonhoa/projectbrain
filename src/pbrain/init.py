@@ -31,12 +31,14 @@ import os
 import re
 import shutil
 import sys
+import tomllib
 from importlib import resources
 from pathlib import Path
 
 from . import __version__, doclang, ecosystem, pyenv
 from . import config as config_module
 from .config import CONFIG_NAME, WikiConfig
+from .gitutil import git
 
 RUNNER = ".claude/hooks/pbrain_run.py"
 SETTINGS = ".claude/settings.json"
@@ -48,6 +50,8 @@ MARK_START = "<!-- pbrain:start -->"
 MARK_END = "<!-- pbrain:end -->"
 HOOK_START = "# >>> pbrain >>>"
 HOOK_END = "# <<< pbrain <<<"
+# Interpreters that can run the shell block added to a git hook.
+SHELLS = {"sh", "bash", "dash", "ash", "ksh", "zsh"}
 RUN = 'python "$CLAUDE_PROJECT_DIR"/' + RUNNER
 AGY_RUN = "python hooks/pbrain_run.py"
 AGY_PRE_TOOL_MATCHER = (
@@ -169,7 +173,7 @@ def report(config) -> list[str]:
         ("GEMINI.md", "agent rules file"),
         ("docs", "existing docs (source to ingest)"),
         ("conductor", "conductor tracks (source to ingest)"),
-        (".git/hooks/pre-commit", "git pre-commit hook"),
+        (_pre_commit_path(root), "git pre-commit hook"),
     )
     for relative, label in checks:
         state = "found" if (root / relative).exists() else "missing"
@@ -242,21 +246,39 @@ def _toml_value(value) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def _ensure_key(text: str, table: str, key: str, value) -> tuple[str, bool]:
-    """Add ``key = value`` under ``[table]`` unless the key is already there (never overwrites)."""
-    lines = text.split("\n")
-    header = f"[{table}]"
-    start = next((i for i, line in enumerate(lines) if line.strip() == header), None)
-    entry = f"{key} = {_toml_value(value)}"
-    if start is None:
-        return text.rstrip("\n") + f"\n\n{header}\n{entry}\n", True
-    end = next(
-        (i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines)
+def table_header(table: str) -> re.Pattern:
+    """The line opening ``[table]``: spaces and a trailing comment are valid TOML."""
+    return re.compile(rf"(?m)^[ \t]*\[[ \t]*{re.escape(table)}[ \t]*\][ \t]*(?:#.*)?$")
+
+
+def checked_toml(text: str, table: str, key: str, value) -> str:
+    """``text`` if it parses and holds ``[table] key = value``; else ValueError, write nothing."""
+    try:
+        if tomllib.loads(text)[table][key] == value:
+            return text
+    except (tomllib.TOMLDecodeError, KeyError, TypeError):
+        pass
+    raise ValueError(
+        f"cannot edit {CONFIG_NAME} safely: set {key} = {_toml_value(value)} "
+        f"under [{table}] by hand"
     )
-    if any(re.match(rf"\s*{re.escape(key)}\s*=", line) for line in lines[start + 1 : end]):
+
+
+def _ensure_key(text: str, table: str, key: str, value) -> tuple[str, bool]:
+    """Add ``key = value`` under ``[table]`` unless the key is already there (never overwrites).
+
+    Raises ValueError rather than return text that is not the intended TOML.
+    """
+    current = tomllib.loads(text).get(table)
+    if isinstance(current, dict) and key in current:
         return text, False
-    lines.insert(start + 1, entry)
-    return "\n".join(lines), True
+    entry = f"{key} = {_toml_value(value)}"
+    header = table_header(table).search(text)
+    if header is None:
+        new = text.rstrip("\n") + f"\n\n[{table}]\n{entry}\n"
+    else:
+        new = f"{text[: header.end()]}\n{entry}{text[header.end() :]}"
+    return checked_toml(new, table, key, value), True
 
 
 def _ensure_extends(text: str, entry: str) -> tuple[str, bool]:
@@ -325,7 +347,11 @@ def link_extends(config, entry: str):
         # Same layout as the shared repo (cases next to the wiki), but in this project's wiki.
         wanted.append(("cases", "dir", f"{config.wiki.dir}/cases"))
     for table, key, value in wanted:
-        text, changed = _ensure_key(text, table, key, value)
+        try:
+            text, changed = _ensure_key(text, table, key, value)
+        except ValueError as error:
+            messages.append(f"skipped  [{table}] {key}: {error}")
+            continue
         if changed:
             messages.append(f"added    [{table}] {key} (from the shared repo)")
     _write(path, text)
@@ -404,7 +430,7 @@ def detect(root: Path) -> dict:
     return {
         "roots": roots,
         "rules": rules,
-        "git": (root / ".git").is_dir(),
+        "git": _git_toplevel(root) is not None,
         "docs": (root / "docs").is_dir(),
     }
 
@@ -735,7 +761,10 @@ def install_public(config) -> list[str]:
         if created
         else path.read_text(encoding="utf-8")
     )
-    text, added = _ensure_key(text, "privacy", "public", True)
+    try:
+        text, added = _ensure_key(text, "privacy", "public", True)
+    except ValueError as error:
+        return [f"skipped  --public: {error}"]
     _write(path, text)
     steps = [f"created  {CONFIG_NAME}"] if created else []
     steps.append(f"{'added   ' if added else 'kept    '} [privacy] public = true")
@@ -765,27 +794,99 @@ def install_pre_commit(config) -> str:
     return _install_git_hook(config, "pre-commit", PRE_COMMIT_BLOCK)
 
 
+def _git_toplevel(root: Path) -> Path | None:
+    """Top of the working tree holding ``root`` (a repo, a worktree or a folder below one)."""
+    out = (git(root, "rev-parse", "--show-toplevel") or "").strip()
+    return Path(out).resolve() if out else None
+
+
+def _git_hooks_dir(top: Path) -> tuple[Path | None, bool]:
+    """``(folder git runs hooks from, whether it belongs to this repository)``.
+
+    Asked from the top level: a relative ``core.hooksPath`` is relative to it, and so is the
+    answer of git. A worktree keeps its hooks in the common git dir of the main checkout.
+    """
+    hooks = (git(top, "rev-parse", "--git-path", "hooks") or "").strip()
+    common = (git(top, "rev-parse", "--git-common-dir") or "").strip()
+    if not hooks or not common:
+        return None, False
+    folder = (top / hooks).resolve()
+    return folder, any(folder.is_relative_to(base) for base in (top, (top / common).resolve()))
+
+
+def _pre_commit_path(root: Path) -> str:
+    """The pre-commit hook git would run, relative to ``root`` when it is below it."""
+    top = _git_toplevel(root)
+    folder = _git_hooks_dir(top)[0] if top else None
+    if folder is None:
+        return ".git/hooks/pre-commit"
+    path = folder / "pre-commit"
+    root = root.resolve()
+    return (path.relative_to(root) if path.is_relative_to(root) else path).as_posix()
+
+
+def _is_shell_script(text: str) -> bool:
+    """True when shell lines can be added: a shell shebang, or a text file without one."""
+    if "\0" in text:
+        return False
+    first = text.split("\n", 1)[0]
+    if not first.startswith("#!"):
+        return True
+    words = first[2:].split()
+    if words and words[0].rsplit("/", 1)[-1] == "env":
+        words = [w for w in words[1:] if not w.startswith("-") and "=" not in w]
+    return bool(words) and words[0].rsplit("/", 1)[-1].removesuffix(".exe") in SHELLS
+
+
 def _install_git_hook(config, name: str, block: str) -> str:
-    """Create ``.git/hooks/<name>`` or add the pbrain block after its first line; never twice."""
-    hooks_dir = config.root / ".git" / "hooks"
-    if not hooks_dir.is_dir():
-        return f"skipped  {name}: no .git/hooks directory"
-    path = hooks_dir / name
-    if not path.exists():
-        _write(path, "#!/usr/bin/env bash\n" + block)
+    """Create the git hook ``name`` or add the pbrain block after its first line; never twice."""
+    top = _git_toplevel(config.root)
+    folder, ours = _git_hooks_dir(top) if top else (None, False)
+    if folder is None:
+        return f"skipped  {name}: not a git repository (or git is not available)"
+    path = folder / name
+    shown = (path.relative_to(top) if path.is_relative_to(top) else path).as_posix()
+    # The block locates the runner from the top level; the project may be a folder below it.
+    root = config.root.resolve()
+    prefix = root.relative_to(top).as_posix() if root.is_relative_to(top) else "."
+    runner = RUNNER if prefix == "." else f"{prefix}/{RUNNER}"
+    runner = re.sub(r'([\\"$`])', r"\\\1", runner)
+    block = block.replace(f"/{RUNNER}", f"/{runner}")
+    text = path.read_text(encoding="utf-8", errors="surrogateescape") if path.is_file() else None
+    if text is not None and HOOK_START in text:
+        if f"/{runner}" in text:
+            return f"kept     {shown}"
+        return (
+            f"skipped  {name}: the pbrain block in {shown} does not run {runner} (another "
+            "project of this repository?); add the call for this project by hand"
+        )
+    if not ours:
+        return (
+            f"skipped  {name}: git runs hooks from {folder.as_posix()} (core.hooksPath), "
+            f"outside the repository; add the pbrain call there by hand if every repository "
+            "using it should run it"
+        )
+    if text is None:
+        text, done = "#!/usr/bin/env bash\n" + block, f"created  {shown}"
+    elif not _is_shell_script(text):
+        first = text.split("\n", 1)[0][:60]
+        return (
+            f"skipped  {name}: {shown} is not a shell script ({first!r}); "
+            f"call `python {runner}` from it by hand"
+        )
+    else:
+        lines = text.split("\n")
+        at = 1 if lines and lines[0].startswith("#!") else 0
+        lines[at:at] = block.rstrip("\n").split("\n")
+        text, done = "\n".join(lines), f"updated  {shown} (pbrain block added after the first line)"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", errors="surrogateescape", newline="\n")
+    if done.startswith("created"):
         try:
             path.chmod(0o755)
         except OSError:
             pass
-        return f"created  .git/hooks/{name}"
-    text = path.read_text(encoding="utf-8", errors="replace")
-    if HOOK_START in text:
-        return f"kept     .git/hooks/{name}"
-    lines = text.split("\n")
-    at = 1 if lines and lines[0].startswith("#!") else 0
-    lines[at:at] = block.rstrip("\n").split("\n")
-    _write(path, "\n".join(lines))
-    return f"updated  .git/hooks/{name} (pbrain block added after the first line)"
+    return done
 
 
 def install_rules(config, file_name: str) -> str:

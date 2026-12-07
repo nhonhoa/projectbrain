@@ -22,6 +22,8 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
+from .gitutil import git_env
+
 RESERVED = {"index.md", "log.md", "SCHEMA.md"}
 # Loose sections waiting to be filed; a whole page belongs in the wiki itself.
 INBOX = "_inbox"
@@ -82,6 +84,7 @@ class Git:
                     ["git", *args],
                     capture_output=True,
                     cwd=self.root,
+                    env=git_env(self.root),
                     encoding="utf-8",
                     errors="replace",
                     timeout=30,
@@ -94,9 +97,10 @@ class Git:
     def changed_since(self, base):
         """Paths that differ between commit ``base`` and the working tree, untracked included.
 
+        Paths are relative to ``root``, which may be a subfolder of the git repository.
         None when git cannot tell; callers then compare file contents one by one.
         """
-        tracked = self.output("diff", "--name-only", "-z", base, "--")
+        tracked = self.output("diff", "--relative", "--name-only", "-z", base, "--")
         untracked = self.output("ls-files", "--others", "--exclude-standard", "-z")
         if tracked is None or untracked is None:
             return None
@@ -159,7 +163,8 @@ def drift(git, cover, verified):
     if changed is not None and file_path.replace("\\", "/") not in changed:
         return None  # one git call answers for every unchanged file
     current = (git.root / file_path).read_text(encoding="utf-8", errors="replace")
-    old = git.output("show", f"{base}:{file_path}")
+    # "./" makes git resolve the path from the project folder, not from the top of the repository.
+    old = git.output("show", f"{base}:./{file_path}")
     by_symbol = bool(symbol) and file_path.endswith(".py")
     if by_symbol:
         current, old = symbol_source(current, symbol), old and symbol_source(old, symbol)
