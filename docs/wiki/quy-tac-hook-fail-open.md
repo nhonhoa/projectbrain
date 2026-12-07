@@ -9,8 +9,8 @@ trust: agreed
 covers:
   - src/pbrain/hooks.py::_run
   - src/pbrain/templates/pbrain_run.py
-verified: 2026-12-03
-verified_hash: 4bf2436b0597dfdd
+verified: 2026-12-07
+verified_hash: ae83cd46e6e8b638
 ---
 ## Ý định
 Máy thiếu pbrain, thiếu git hoặc config sai không được làm người dùng kẹt. Mọi lỗi kết thúc bằng mã 0.
@@ -26,7 +26,9 @@ ghi. Vì vậy, khi pbrain lỗi hoặc không tìm thấy, hook của agy vẫn
 `src/pbrain/hooks.py::_run` trả lời agy như trên khi handler ném lỗi. Runner
 `src/pbrain/templates/pbrain_run.py` thoát 0 khi không tìm được pbrain (thứ tự tìm: `PBRAIN_PYTHON`,
 venv của dự án, `python` đang chạy runner, lệnh `pbrain` trên PATH). Runner cũng tự in câu trả lời
-cho agy khi pbrain không in gì.
+cho agy khi pbrain không in gì. Codex tiếp tục khi nhận mã 0 và không có phản hồi.
+Lệnh khởi chạy của Codex trả mã 0 cả khi runner không chạy được hoặc pbrain cũ
+chưa nhận `hook codex`.
 
 ## Chỗ lệch
 Pre-commit không phải hook agent: `pbrain check` trả mã 1 khi có ERROR và chặn commit (có chủ ý).

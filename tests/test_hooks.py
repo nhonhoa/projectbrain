@@ -1,4 +1,8 @@
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -334,3 +338,145 @@ def test_session_start_lists_topics_when_managed(managed, run_cli, stdin):
     _, out, _ = hook(run_cli, stdin, managed, "session-start")
     assert "Wiki topics: billing (Billing)" in out
     assert "hand-written" not in out
+
+
+def _codex(event, root, **payload):
+    return {"hook_event_name": event, "cwd": str(root), "session_id": "codex-1", **payload}
+
+
+def test_codex_session_start_and_stop(drift, run_cli, stdin, monkeypatch):
+    monkeypatch.setattr("pbrain.registry.remember", lambda config: None)
+    monkeypatch.setattr("pbrain.serve.ensure_server", lambda: None)
+    code, out, err = hook(run_cli, stdin, drift, "codex", _codex("SessionStart", drift))
+    assert code == 0 and "Project wiki" in out and "totals.md" in out and err == ""
+
+    active = _codex("Stop", drift, stop_hook_active=True)
+    assert hook(run_cli, stdin, drift, "codex", active) == (0, "", "")
+
+    stopped = _codex("Stop", drift, stop_hook_active=False)
+    code, out, err = hook(run_cli, stdin, drift, "codex", stopped)
+    assert code == 0 and err == ""
+    reply = json.loads(out)
+    assert reply["decision"] == "block" and "totals.md" in reply["reason"]
+    assert hook(run_cli, stdin, drift, "codex", stopped) == (0, "", "")
+
+
+def test_codex_patch_syncs_multiple_paths_once(managed, helpers, run_cli, stdin, monkeypatch):
+    nested = managed / "nested path"
+    nested.mkdir()
+    helpers.write(managed, "docs/wiki/refunds.md", NEW_PAGE)
+    helpers.write(managed, "docs/wiki/follow-up.md", NO_TOPIC)
+    original_sync = wikisync.sync
+    calls = []
+
+    def sync(config):
+        calls.append(config.root)
+        return original_sync(config)
+
+    monkeypatch.setattr(wikisync, "sync", sync)
+    patch = (
+        "*** Begin Patch\r\n"
+        "*** Add File: ../docs/wiki/refunds.md\r\n+x\r\n"
+        "*** Update File: ../src/app.py\r\n"
+        "*** Move to: ../docs/wiki/follow-up.md\r\n@@\r\n-x\r\n+y\r\n"
+        "*** End Patch\r\n"
+    )
+    payload = _codex(
+        "PostToolUse", nested, tool_name="apply_patch", tool_input={"command": patch}
+    )
+    code, out, err = hook(run_cli, stdin, managed, "codex", payload)
+    assert code == 0 and err == ""
+    assert calls == [managed.resolve()]
+    reply = json.loads(out)
+    assert set(reply) == {"hookSpecificOutput"}
+    context = reply["hookSpecificOutput"]
+    assert context["hookEventName"] == "PostToolUse"
+    assert "index.md" in context["additionalContext"]
+    assert "follow-up.md" in context["additionalContext"]
+    assert "refunds.md" in (managed / "docs/wiki/index.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"hook_event_name": "PreToolUse"},
+        {"hook_event_name": ["SessionStart"]},
+        {"session_id": None},
+        {"cwd": "relative/path"},
+        {"tool_name": "Bash", "tool_input": {"command": "echo hi"}},
+        {"tool_input": "invalid"},
+        {"tool_input": {"command": "*** Add File: docs/wiki/refunds.md"}},
+    ],
+)
+def test_codex_unsupported_payload_is_silent(managed, run_cli, stdin, payload):
+    defaults = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "apply_patch",
+        "tool_input": {"command": "*** Begin Patch\n*** Add File: docs/wiki/refunds.md\n"
+                       "+some text\n*** End Patch"},
+    }
+    event = _codex("PostToolUse", managed, **{**defaults, **payload})
+    assert hook(run_cli, stdin, managed, "codex", event) == (0, "", "")
+
+
+def test_codex_hook_ignores_foreign_cwd_and_handler_failure(
+    managed, run_cli, stdin, monkeypatch
+):
+    outside = managed.parent
+    assert hook(run_cli, stdin, managed, "codex", _codex("SessionStart", outside)) == (0, "", "")
+
+    def boom(config):
+        raise OSError("unavailable")
+
+    monkeypatch.setattr(wikisync, "sync", boom)
+    payload = _codex(
+        "PostToolUse",
+        managed,
+        tool_name="apply_patch",
+        tool_input={"command": "*** Begin Patch\n*** Delete File: docs/wiki/totals.md\n"
+                    "*** End Patch"},
+    )
+    assert hook(run_cli, stdin, managed, "codex", payload) == (0, "", "")
+    assert hook(run_cli, stdin, managed, "codex", raw="{bad json") == (0, "", "")
+
+
+def test_codex_generated_command_runs_from_nested_cwd(managed, helpers, run_cli, tmp_path_factory):
+    helpers.commit_all(managed)
+    worktree = tmp_path_factory.mktemp("linked") / "project with spaces"
+    helpers.git(managed, "worktree", "add", "--detach", str(worktree), "HEAD")
+    code, _, _ = run_cli("--root", worktree, "init", "--hooks")
+    assert code == 0
+    cwd = worktree / "nested path"
+    cwd.mkdir()
+    helpers.write(worktree, "docs/wiki/refunds.md", NEW_PAGE.replace("Refunds", "Hoàn tiền"))
+    path = worktree / ".codex/hooks.json"
+    handlers = json.loads(path.read_text(encoding="utf-8"))["hooks"]
+    launch = handlers["PostToolUse"][0]["hooks"][0]
+    if os.name == "nt":
+        cmd = ["powershell.exe", "-NoProfile", "-Command", launch["commandWindows"]]
+    else:
+        cmd = ["/bin/sh", "-c", launch["command"]]
+    payload = _codex(
+        "PostToolUse",
+        cwd,
+        tool_name="apply_patch",
+        tool_input={"command": "*** Begin Patch\n*** Add File: ../docs/wiki/refunds.md\n"
+                    "+some text\n*** End Patch"},
+    )
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+        "PBRAIN_PYTHON": sys.executable,
+    }
+    result = subprocess.run(
+        cmd, cwd=cwd, env=env, input=json.dumps(payload).encode(), capture_output=True, timeout=30
+    )
+    assert result.returncode == 0
+    context = json.loads(result.stdout)["hookSpecificOutput"]
+    assert context["hookEventName"] == "PostToolUse" and "index.md" in context["additionalContext"]
+    assert "Hoàn tiền" in (worktree / "docs/wiki/index.md").read_text(encoding="utf-8")
+    assert "refunds.md" not in (managed / "docs/wiki/index.md").read_text(encoding="utf-8")
+
+    helpers.write(worktree, ".codex/hooks/pbrain_run.py", "raise SystemExit(2)\n")
+    failed = subprocess.run(cmd, cwd=cwd, env=env, input=b"{}", capture_output=True, timeout=30)
+    assert (failed.returncode, failed.stdout) == (0, b"")

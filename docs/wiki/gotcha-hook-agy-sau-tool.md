@@ -9,8 +9,8 @@ trust: agreed
 covers:
   - src/pbrain/hooks.py::_is_agy
   - src/pbrain/hooks.py::post_tool_use
-verified: 2026-12-03
-verified_hash: 66dde7076bb30d93
+verified: 2026-12-07
+verified_hash: 4c4bc98ca177d86a
 ---
 ## Ý định
 Claude Code và agy nhận cùng một phản hồi sau khi ghi trang wiki: trang thiếu gì, index đã được

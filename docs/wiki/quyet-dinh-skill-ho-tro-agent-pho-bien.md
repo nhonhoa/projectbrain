@@ -74,8 +74,8 @@ báo thiếu rollout của phiên cha.
 - Một số agent (OpenCode, Grok Build, và Codex hay Copilot qua `~/.agents/skills`) đọc luôn thư mục
   skill của Claude, nên có thể đã thấy bản build cho Claude. Bản đó nhắc tới tool riêng của Claude Code,
   nên port vẫn cần thiết.
-- pbrain không có hook cho Codex, Copilot hay OpenCode. Gợi ý port chỉ hiện khi chạy `skillkit` hoặc
-  khi agent đọc `AGENTS.md` của repo này, không hiện ở dự án khác.
+- pbrain có [hook cho Codex](tinh-nang-hook-tu-sync-wiki.md); Copilot và OpenCode chưa có hook.
+  Gợi ý port hiện khi chạy `skillkit` hoặc khi agent đọc `AGENTS.md` của repo này.
 - Tài liệu của các agent không nói gì về đường dẫn trên Windows hay việc nạp skill qua junction. Trên
   Windows, agent mới mặc định cài bằng bản chép (copy) cho tới khi test được.
 - Alias trên agy hiện cả mô tả trong danh sách skill (tốn vài chục token), vì agy chưa có cờ tương

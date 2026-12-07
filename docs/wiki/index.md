@@ -6,11 +6,11 @@
 
 - **Nguyên tắc thiết kế** (7) - pbrain được làm gì, không được làm gì, và viết tri thức ra sao
 - **Wiki và đồ thị liên kết** (7) - front matter, index theo chủ đề, khối ref, drift
-- **Hook và tự động hoá** (4) - hook của Claude Code và agy: khi nào chạy, được phép chặn gì
+- **Hook và tự động hoá** (4) - hook của Claude Code, agy và Codex: khi nào chạy, được phép chặn gì
 - **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
 - **Gói dùng chung** (6) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
-- **Skill cho agent** (5) - skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit
+- **Skill cho agent** (5) - skill dùng chung cho Claude Code, agy và Codex: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
 
@@ -57,7 +57,7 @@
 
 ### Tính năng
 
-- [Hook tự chạy wiki sync](tinh-nang-hook-tu-sync-wiki.md) - Sau khi agent ghi trang wiki và khi báo xong, index và khối ref được cập nhật tự động. `hook` `index`
+- [Hook tự chạy wiki sync](tinh-nang-hook-tu-sync-wiki.md) - Sau khi agent ghi trang wiki và khi báo xong, index và khối ref được cập nhật tự động. `hook` `index` `codex`
 
 ### Gotcha
 

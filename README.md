@@ -50,13 +50,21 @@ pbrain init --rules CLAUDE.md
 Each `init` flag installs one level and can be used alone:
 `--config`, `--wiki`, `--hooks`, `--pre-commit`, `--rules FILE`.
 
-The hooks call `python <project>/.claude/hooks/pbrain_run.py` (and `.agents/...` for Antigravity).
-That runner finds pbrain on any machine, in this order: `PBRAIN_PYTHON`, the project's `venv`,
-`.venv` or `env`, the `python` that runs it, then a `pbrain` command on PATH (`uv tool install` or
-`pipx install` put it there). Nothing found: the hooks do nothing and never block the agent.
-`init --hooks` prints which one it will use, and warns when `python` is missing or when a Windows
-`cmd` AutoRun changes directory (Antigravity runs hooks through `cmd /c`; make the AutoRun
-conditional, for example `if /i "%CD%"=="%USERPROFILE%" (cd /d <folder>)`).
+`pbrain init --hooks` installs project hooks for Claude Code (`.claude/settings.json`),
+Antigravity (`.agents/hooks.json`), and Codex (`.codex/hooks.json`). In a trusted Codex project,
+open `/hooks` in the CLI or **Settings > Hooks** in the desktop app and review and trust the
+pbrain hooks. Codex runs them at session start, after `apply_patch` edits to wiki pages, and
+when a turn ends. Edits made through shell commands, including nested `exec_command` calls,
+and tool paths that bypass `PostToolUse` are covered by the
+Stop sync. Pre-edit reuse blocking is available in Claude Code and Antigravity.
+See the [Codex hook documentation](https://learn.chatgpt.com/docs/hooks).
+
+The project-local runners find pbrain using `PBRAIN_PYTHON`, the project's `venv`, `.venv` or
+`env`, the Python running the hook, then a `pbrain` command on PATH (`uv tool install` or
+`pipx install` put it there). If pbrain is unavailable, the hooks fail open.
+`init --hooks` reports the available installation and warns when `python` is missing or when a
+Windows `cmd` AutoRun changes directory. Antigravity runs its hooks through `cmd /c` and needs a
+conditional AutoRun, for example `if /i "%CD%"=="%USERPROFILE%" (cd /d <folder>)`.
 
 ### Existing project: seed the wiki from its docs
 
@@ -317,7 +325,7 @@ data, the decision text is still never edited.
 - `pbrain wiki related <page | code path>` shows the neighbours of a page (links, backlinks, same
   code, same sources, cases) or the pages covering a file or directory.
 
-Automation: a `PostToolUse` hook (Claude Code and Antigravity) runs sync right after an agent
+A `PostToolUse` hook in Claude Code, Antigravity, and Codex runs sync after an agent
 writes a wiki page and tells it what was updated, what the page lacks (topic or summary, with the
 declared topics) and which pages it mentions without linking. The `Stop` hook runs sync again,
 which catches edits made through the shell or by hand. The review page syncs after each action.
@@ -430,7 +438,7 @@ matter; its pack replaces a built-in one of the same name.
 ## Agent skills and `skillkit`
 
 Skills under `plugins/skills/` are written once in `plugins/skills/<skill>/src/` and generated per
-agent (Claude Code, `agy`) by [skillkit](packages/skillkit/README.md), a separate tool next to
+agent (Claude Code, Antigravity, Codex) by [skillkit](packages/skillkit/README.md), a separate tool next to
 `pbrain` (neither imports the other; `pbrain setup` only copies the built `herdr` skill, see
 below). Shared text is written once; what differs per agent sits in
 `<!-- agent: ... -->` blocks. The generated folders are committed, so the install commands below
@@ -466,18 +474,25 @@ mkdir -p ~/.gemini/config/skills
 cp -r plugins/skills/subagent-model-routing/agy/skills/subagent-model-routing ~/.gemini/config/skills/
 ```
 
-With a clone of this repository: `skillkit install subagent-model-routing`.
-Details: [plugins/skills/subagent-model-routing/README.md](plugins/skills/subagent-model-routing/README.md).
+- **Codex** (`plugins/skills/subagent-model-routing/codex/`):
+
+```text
+skillkit install subagent-model-routing --agent codex
+```
+
+From a clone, `skillkit install subagent-model-routing` installs the skill for all detected,
+supported agents. Details: [plugins/skills/subagent-model-routing/README.md](plugins/skills/subagent-model-routing/README.md).
 
 ## Agent skills (`herdr`)
 
 `plugins/skills/herdr/` publishes a skill for agents running in [herdr](https://github.com/herdrdev/herdr)
 panes that need to ask an agent in another pane or workspace for work. It picks an idle peer, sends
 a self-contained prompt with a reply marker, collects the reply, and sets a Claude peer's model and
-effort per task using the `subagent-model-routing` table. One copy serves Claude Code and `agy`.
+effort per task using the `subagent-model-routing` table. Skillkit builds `herdr` for Claude Code, Antigravity, and Codex.
 
 `pbrain setup` installs it for you when the `herdr` command is on the machine: it copies the skill
-into `~/.claude/skills/herdr` and `~/.gemini/config/skills/herdr` (for the agents present), refreshes
+into the skill directories for agents present (`~/.claude/skills/herdr`,
+`~/.gemini/config/skills/herdr`, and `~/.agents/skills/herdr` for Codex), refreshes
 those copies on the next `pbrain setup`, never touches a folder it did not create, and removes its
 copies on `pbrain setup --uninstall`. Without herdr it skips the skill.
 
@@ -491,7 +506,7 @@ the agent to stop and ask the user about installing herdr when the `herdr` comma
 ```
 
 For `agy`, copy `plugins/skills/herdr/agy/skills/herdr` into `~/.gemini/config/skills/`, or with a
-clone run `skillkit install herdr`.
+clone run `skillkit install herdr`. For Codex, run `skillkit install herdr --agent codex`.
 Details: [plugins/skills/herdr/README.md](plugins/skills/herdr/README.md).
 
 ## Alongside an agent memory server

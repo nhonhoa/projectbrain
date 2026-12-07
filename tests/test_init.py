@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from pbrain import init
 from pbrain.config import load
 
@@ -26,6 +28,8 @@ def test_all_creates_everything(tmp_path, run_cli, helpers):
         "docs/wiki/log.md",
         ".claude/hooks/pbrain_run.py",
         ".claude/settings.json",
+        ".codex/hooks.json",
+        ".codex/hooks/pbrain_run.py",
         ".git/hooks/pre-commit",
     ):
         assert (tmp_path / name).is_file(), name
@@ -551,3 +555,63 @@ def test_packs_flag_skips_unknown_names(tmp_path, run_cli, helpers):
     code, out, _ = run_cli("--root", tmp_path, "init", "--config", "--packs", "nope")
     assert code == 0 and "skipped  packs" in out
     assert load(tmp_path).packs.use == ()
+
+
+def test_codex_hooks_merge_and_stay_idempotent(tmp_path, run_cli, helpers):
+    custom = {"hooks": [{"type": "command", "command": "echo custom"}]}
+    stale = {"type": "command", "command": "python .codex/hooks/pbrain_run.py hook codex"}
+    previous = {
+        "Stop": [custom, {"hooks": [stale, stale]}],
+        "PostToolUse": [{"matcher": "Write", "hooks": [stale, *custom["hooks"]]}],
+    }
+    path = helpers.write(
+        tmp_path,
+        ".codex/hooks.json",
+        json.dumps({"description": "existing", "hooks": previous}),
+    )
+    code, _, _ = run_cli("--root", tmp_path, "init", "--hooks")
+    assert code == 0
+    installed = json.loads(path.read_text(encoding="utf-8"))
+    hooks = installed["hooks"]
+    assert installed["description"] == "existing"
+    assert set(hooks) == {"SessionStart", "PostToolUse", "Stop"}
+    assert hooks["Stop"][0] == custom
+    assert "matcher" not in hooks["Stop"][1]
+    assert len(hooks["Stop"]) == 2 and len(hooks["PostToolUse"]) == 2
+    assert hooks["PostToolUse"][0] == {"matcher": "Write", **custom}
+    assert hooks["PostToolUse"][1]["matcher"] == "^apply_patch$"
+    assert "startup" in hooks["SessionStart"][0]["matcher"]
+    for groups in hooks.values():
+        handler, = groups[-1]["hooks"]
+        assert handler["type"] == "command"
+        assert "hook codex" in handler["command"]
+        assert "hook codex" in handler["commandWindows"]
+    first = path.read_bytes()
+    code, out, _ = run_cli("--root", tmp_path, "init", "--hooks")
+    assert code == 0 and "kept     .codex/hooks.json" in out
+    assert path.read_bytes() == first
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "{ not json",
+        "[]",
+        '{"hooks": null}',
+        '{"hooks": {"Stop": null}}',
+        '{"hooks": {"Stop": [null]}}',
+        '{"hooks": {"Stop": [{"hooks": {}}]}}',
+        '{"hooks": {"PreToolUse": "bad"}}',
+        '{"hooks": {"Stop": [{"hooks": [42]}]}}',
+        '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": {}}]}]}}',
+        '{"hooks": {"Stop": [{"matcher": {}, "hooks": []}]}}',
+    ],
+)
+def test_codex_invalid_hook_config_is_preserved(tmp_path, run_cli, helpers, raw):
+    path = helpers.write(tmp_path, ".codex/hooks.json", raw)
+    code, out, _ = run_cli("--root", tmp_path, "init", "--hooks")
+    assert code == 0 and "skipped  .codex/hooks.json" in out
+    assert path.read_text(encoding="utf-8") == raw
+    assert not (tmp_path / ".codex/hooks/pbrain_run.py").exists()
+    assert (tmp_path / ".claude/settings.json").is_file()
+    assert (tmp_path / ".agents/hooks.json").is_file()

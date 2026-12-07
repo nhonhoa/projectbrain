@@ -1,0 +1,42 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=\"$(git rev-parse --show-toplevel 2>/dev/null)\" || root=\"$PWD\"; runner=\"$root/.codex/hooks/pbrain_run.py\"; [ -f \"$runner\" ] || exit 0; for python in \"$PBRAIN_PYTHON\" \"$root/venv/bin/python\" \"$root/.venv/bin/python\" \"$root/env/bin/python\" python3 python; do if command -v \"$python\" >/dev/null 2>&1; then \"$python\" \"$runner\" hook codex 2>/dev/null; exit 0; fi; done",
+            "commandWindows": "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $root = (Get-Location).Path; try { $gitRoot = git rev-parse --show-toplevel 2>$null; if ($gitRoot) { $root = $gitRoot } } catch { }; try { $runner = Join-Path $root \".codex/hooks/pbrain_run.py\"; if (!(Test-Path -LiteralPath $runner -PathType Leaf)) { exit 0 }; $python = @($env:PBRAIN_PYTHON, \"$root/venv/Scripts/python.exe\", \"$root/.venv/Scripts/python.exe\", \"$root/env/Scripts/python.exe\") | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1; if (!$python) { $python = (Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }; if ($python) { & $python $runner hook codex 2>$null } } catch { }; exit 0",
+            "timeout": 30
+          }
+        ],
+        "matcher": "^(startup|resume|clear|compact|fork)$"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=\"$(git rev-parse --show-toplevel 2>/dev/null)\" || root=\"$PWD\"; runner=\"$root/.codex/hooks/pbrain_run.py\"; [ -f \"$runner\" ] || exit 0; for python in \"$PBRAIN_PYTHON\" \"$root/venv/bin/python\" \"$root/.venv/bin/python\" \"$root/env/bin/python\" python3 python; do if command -v \"$python\" >/dev/null 2>&1; then \"$python\" \"$runner\" hook codex 2>/dev/null; exit 0; fi; done",
+            "commandWindows": "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $root = (Get-Location).Path; try { $gitRoot = git rev-parse --show-toplevel 2>$null; if ($gitRoot) { $root = $gitRoot } } catch { }; try { $runner = Join-Path $root \".codex/hooks/pbrain_run.py\"; if (!(Test-Path -LiteralPath $runner -PathType Leaf)) { exit 0 }; $python = @($env:PBRAIN_PYTHON, \"$root/venv/Scripts/python.exe\", \"$root/.venv/Scripts/python.exe\", \"$root/env/Scripts/python.exe\") | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1; if (!$python) { $python = (Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }; if ($python) { & $python $runner hook codex 2>$null } } catch { }; exit 0",
+            "timeout": 30
+          }
+        ],
+        "matcher": "^apply_patch$"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=\"$(git rev-parse --show-toplevel 2>/dev/null)\" || root=\"$PWD\"; runner=\"$root/.codex/hooks/pbrain_run.py\"; [ -f \"$runner\" ] || exit 0; for python in \"$PBRAIN_PYTHON\" \"$root/venv/bin/python\" \"$root/.venv/bin/python\" \"$root/env/bin/python\" python3 python; do if command -v \"$python\" >/dev/null 2>&1; then \"$python\" \"$runner\" hook codex 2>/dev/null; exit 0; fi; done",
+            "commandWindows": "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $root = (Get-Location).Path; try { $gitRoot = git rev-parse --show-toplevel 2>$null; if ($gitRoot) { $root = $gitRoot } } catch { }; try { $runner = Join-Path $root \".codex/hooks/pbrain_run.py\"; if (!(Test-Path -LiteralPath $runner -PathType Leaf)) { exit 0 }; $python = @($env:PBRAIN_PYTHON, \"$root/venv/Scripts/python.exe\", \"$root/.venv/Scripts/python.exe\", \"$root/env/Scripts/python.exe\") | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1; if (!$python) { $python = (Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }; if ($python) { & $python $runner hook codex 2>$null } } catch { }; exit 0",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

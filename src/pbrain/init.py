@@ -5,7 +5,7 @@ leaves a working setup:
 
 - ``--config``      write ``pbrain.toml`` if missing
 - ``--wiki``        create the wiki skeleton (SCHEMA.md, index.md, log.md)
-- ``--hooks``       install the runner and register the Claude Code hooks
+- ``--hooks``       install the agent hook runners and register their hooks
 - ``--pre-commit``  add ``pbrain check --staged`` to the git pre-commit hook
 - ``--rules FILE``  write the agent rules between markers in FILE (e.g. CLAUDE.md)
 - ``--all``         config, wiki, hooks and pre-commit
@@ -42,6 +42,8 @@ RUNNER = ".claude/hooks/pbrain_run.py"
 SETTINGS = ".claude/settings.json"
 AGY_RUNNER = ".agents/hooks/pbrain_run.py"
 AGY_HOOKS = ".agents/hooks.json"
+CODEX_RUNNER = ".codex/hooks/pbrain_run.py"
+CODEX_HOOKS = ".codex/hooks.json"
 MARK_START = "<!-- pbrain:start -->"
 MARK_END = "<!-- pbrain:end -->"
 HOOK_START = "# >>> pbrain >>>"
@@ -74,6 +76,38 @@ AGY_HOOKS_SPEC = {
     ],
     "SessionStart": [{"type": "command", "command": f"{AGY_RUN} hook session-start"}],
     "Stop": [{"type": "command", "command": f"{AGY_RUN} hook stop"}],
+}
+
+# Codex runs command hooks from the session cwd, which can be a worktree subdirectory.
+# Always exit 0: even an older pbrain that rejects "hook codex" must fail open.
+CODEX_COMMAND = (
+    'root="$(git rev-parse --show-toplevel 2>/dev/null)" || root="$PWD"; '
+    f'runner="$root/{CODEX_RUNNER}"; [ -f "$runner" ] || exit 0; '
+    'for python in "$PBRAIN_PYTHON" "$root/venv/bin/python" "$root/.venv/bin/python" '
+    '"$root/env/bin/python" python3 python; do '
+    'if command -v "$python" >/dev/null 2>&1; then '
+    '"$python" "$runner" hook codex 2>/dev/null; exit 0; fi; done'
+)
+CODEX_COMMAND_WINDOWS = (
+    '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); '
+    '$root = (Get-Location).Path; '
+    'try { $gitRoot = git rev-parse --show-toplevel 2>$null; '
+    'if ($gitRoot) { $root = $gitRoot } } catch { }; '
+    'try { '
+    f'$runner = Join-Path $root "{CODEX_RUNNER}"; '
+    'if (!(Test-Path -LiteralPath $runner -PathType Leaf)) { exit 0 }; '
+    '$python = @($env:PBRAIN_PYTHON, "$root/venv/Scripts/python.exe", '
+    '"$root/.venv/Scripts/python.exe", "$root/env/Scripts/python.exe") | '
+    'Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | '
+    'Select-Object -First 1; '
+    'if (!$python) { $python = (Get-Command python.exe -CommandType Application '
+    '-ErrorAction SilentlyContinue | Select-Object -First 1).Source }; '
+    'if ($python) { & $python $runner hook codex 2>$null } } catch { }; exit 0'
+)
+CODEX_MATCHERS = {
+    "SessionStart": "^(startup|resume|clear|compact|fork)$",
+    "PostToolUse": "^apply_patch$",
+    "Stop": "",
 }
 
 COMMIT_MSG_BLOCK = f"""{HOOK_START}
@@ -128,6 +162,8 @@ def report(config) -> list[str]:
         (SETTINGS, "Claude Code settings"),
         (AGY_RUNNER, "agy hook runner"),
         (AGY_HOOKS, "Antigravity (agy) hooks"),
+        (CODEX_RUNNER, "Codex hook runner"),
+        (CODEX_HOOKS, "Codex hooks"),
         ("CLAUDE.md", "agent rules file"),
         ("AGENTS.md", "agent rules file"),
         ("GEMINI.md", "agent rules file"),
@@ -447,7 +483,7 @@ def _wizard(config, assume_yes: bool, no_extends: bool):
         )
     )
     choice["hooks"] = _ask(
-        "Install agent hooks (.claude/ and .agents/)? They remind the agent to read the "
+        "Install agent hooks (.claude/, .agents/ and .codex/)? They remind the agent to read the "
         "wiki and run `pbrain check`."
     )
     if facts["git"]:
@@ -521,10 +557,85 @@ def _install_agy_hooks(config, runner_text: str) -> list[str]:
     return done or [f"kept     {AGY_HOOKS}"]
 
 
+def _codex_groups(groups: list, matcher: str) -> list:
+    """Refresh our runner in place, moving it only when its matcher changed."""
+    handler = {
+        "type": "command",
+        "command": CODEX_COMMAND,
+        "commandWindows": CODEX_COMMAND_WINDOWS,
+        "timeout": 30,
+    }
+    merged = []
+    installed = False
+    for group in groups:
+        handlers = []
+        for current in group["hooks"]:
+            owned = current.get("type") == "command" and any(
+                CODEX_RUNNER in value.replace("\\", "/") and "hook codex" in value
+                for key in ("command", "commandWindows", "command_windows")
+                if isinstance(value := current.get(key), str)
+            )
+            if not owned:
+                handlers.append(current)
+            elif not installed and group.get("matcher", "") == matcher:
+                handlers.append(handler)
+                installed = True
+        if handlers or not group["hooks"]:
+            merged.append({**group, "hooks": handlers})
+    if not installed:
+        group = {"hooks": [handler]}
+        if matcher:
+            group["matcher"] = matcher
+        merged.append(group)
+    return merged
+
+
+def _install_codex_hooks(config, runner_text: str) -> list[str]:
+    """Add pbrain's matcher groups while keeping existing hook definitions."""
+    hooks_path = config.root / CODEX_HOOKS
+    try:
+        data = json.loads(hooks_path.read_text(encoding="utf-8-sig")) if hooks_path.exists() else {}
+        hooks = data.setdefault("hooks", {})
+        if not isinstance(hooks, dict):
+            raise ValueError("expected a hooks object")
+        for groups in hooks.values():
+            if not isinstance(groups, list):
+                raise ValueError("expected a list of matcher groups")
+            for group in groups:
+                if not isinstance(group.get("hooks"), list) or not isinstance(
+                    group.get("matcher", ""), str
+                ):
+                    raise ValueError("invalid matcher group")
+                for handler in group["hooks"]:
+                    if not isinstance(handler.get("type"), str):
+                        raise ValueError("expected a handler type")
+                    if handler["type"] == "command" and not isinstance(handler.get("command"), str):
+                        raise ValueError("expected a command string")
+    except (AttributeError, OSError, ValueError):
+        return [f"skipped  {CODEX_HOOKS}: invalid hook config, register the hooks by hand"]
+
+    done = []
+    runner = config.root / CODEX_RUNNER
+    if not runner.exists() or runner.read_text(encoding="utf-8") != runner_text:
+        _write(runner, runner_text)
+        done.append(f"wrote    {CODEX_RUNNER}")
+    changed = False
+    for event, matcher in CODEX_MATCHERS.items():
+        groups = hooks.setdefault(event, [])
+        merged = _codex_groups(groups, matcher)
+        if groups != merged:
+            hooks[event] = merged
+            changed = True
+    if changed:
+        _write(hooks_path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+        done.append(f"updated  {CODEX_HOOKS} (review and trust these hooks in Codex)")
+    return done or [f"kept     {CODEX_HOOKS}"]
+
+
 def install_hooks(config) -> list[str]:
     runner_text = _template("pbrain_run.py")
     done = _install_claude_hooks(config, runner_text) + _install_agy_hooks(config, runner_text)
-    return done + hook_environment(config.root)
+    return done + _install_codex_hooks(config, runner_text) + hook_environment(config.root)
 
 
 def _cmd_autorun() -> list[str]:
@@ -869,7 +980,9 @@ def add_parser(subparsers) -> None:
     parser.add_argument("--config", action="store_true", help=f"Write {CONFIG_NAME} if missing.")
     parser.add_argument("--wiki", action="store_true", help="Create the wiki skeleton.")
     parser.add_argument(
-        "--hooks", action="store_true", help="Install the Claude Code and Antigravity (agy) hooks."
+        "--hooks",
+        action="store_true",
+        help="Install Claude Code, Antigravity (agy) and Codex hooks.",
     )
     parser.add_argument("--pre-commit", action="store_true", help="Add pbrain to git pre-commit.")
     parser.add_argument(

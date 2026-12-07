@@ -19,11 +19,11 @@ roots = ["src"]
 [wiki.topics]
 nguyen-tac = { title = "Nguyên tắc thiết kế", summary = "pbrain được làm gì, không được làm gì, và viết tri thức ra sao" }
 wiki = { title = "Wiki và đồ thị liên kết", summary = "front matter, index theo chủ đề, khối ref, drift" }
-hooks = { title = "Hook và tự động hoá", summary = "hook của Claude Code và agy: khi nào chạy, được phép chặn gì" }
+hooks = { title = "Hook và tự động hoá", summary = "hook của Claude Code, agy và Codex: khi nào chạy, được phép chặn gì" }
 cases = { title = "Behavior case", summary = "cặp vào/ra của hàm thuần, ghi lại hay quyết định" }
 review = { title = "Trang review", summary = "trang web cục bộ cho người duyệt tri thức" }
 goi-dung-chung = { title = "Gói dùng chung", summary = "gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu" }
-skills = { title = "Skill cho agent", summary = "skill dùng chung cho Claude Code và agy: một nguồn, sinh bản theo agent, cài bằng skillkit" }
+skills = { title = "Skill cho agent", summary = "skill dùng chung cho Claude Code, agy và Codex: một nguồn, sinh bản theo agent, cài bằng skillkit" }
 
 [privacy]
 public = true
