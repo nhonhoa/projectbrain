@@ -37,12 +37,16 @@ rm ../resync.sh
 ```
 
 [`scripts/resync-rewritten-history.sh`](../scripts/resync-rewritten-history.sh) stops if `origin`
-is not this repository, if a merge or rebase is in progress, or if the clone has linked worktrees.
-Save the work in a linked worktree and remove it first. Then the script:
+is not this repository, if a merge, rebase, cherry-pick, revert or bisect is in progress, or if
+the clone has linked worktrees. Save the work in a linked worktree and remove it first. Then the
+script:
 
 1. Saves everything to a folder next to the clone, `<clone>-old-history-<time>`:
-   - a bundle of every ref;
-   - one patch per local commit, that is, every commit the remote never had;
+   - a bundle of every ref, plus every local commit that no ref holds;
+   - one patch per local commit, that is, every commit the remote never had. Commits on a branch
+     go to `patches/<branch>`. Commits on no branch (a detached HEAD, a local tag, `ORIG_HEAD`,
+     or only in a reflog) go to `patches-unbranched`. `local-commits.txt` lists them all. A local
+     tag counts as local work through its commits, even when it has the name of a remote tag;
    - the uncommitted diff;
    - each stash.
 2. Points `main` at `origin/main`.
@@ -53,7 +57,9 @@ Save the work in a linked worktree and remove it first. Then the script:
 What happens next depends on what the script found:
 
 - **No local work.** The script removes the old objects and the backup folder, and you are done.
-  Running it again prints "Already on the new history".
+  Running it again prints "Already on the new history". If a ref the script does not touch
+  (notes, a custom ref such as `refs/original/...`) still points into the old history, the script
+  names it: the purge cannot remove the old objects until you delete that ref and purge again.
 - **Local work.** The script keeps the old objects and the backup folder, then prints the commands
   to replay the work:
   1. Replay each branch's commits with `git am --3way`.
