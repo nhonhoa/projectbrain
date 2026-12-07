@@ -13,8 +13,8 @@ covers:
   - packages/skillkit/skillkit/config.py
 sources:
   - packages/skillkit/README.md
-verified: 2026-12-03
-verified_hash: 9553023387349aae
+verified: 2026-12-07
+verified_hash: 7a27494f8bb33d32
 ---
 ## Ý định
 Một skill phục vụ nhiều agent (Claude Code, agy) chỉ có một nguồn. Cái gì dùng chung được (nguyên tắc,
@@ -32,7 +32,8 @@ Phần khác nhau giữa các agent chia làm hai nơi:
 ## Thực tế
 Mỗi skill: `plugins/skills/<skill>/src/` gồm `skill.toml` (tên, version, agent, description chung và
 riêng theo agent, metadata plugin) và `SKILL.md` không có front matter. Front matter và `plugin.json`
-sinh từ `skill.toml`. `skillkit build` ghi `claude/` và `agy/`. `skillkit check` và
+sinh từ `skill.toml`. `skillkit build` ghi một thư mục cho mỗi agent đã khai báo, gồm
+`codex/` với các skill đã port sang Codex. `skillkit check` và
 `tests/test_skills_built.py` báo lỗi khi bản sinh khác nguồn (không tính khác biệt CRLF/LF).
 
 Khi gộp hai bản của `subagent-model-routing`, các câu cùng ý được thống nhất về một cách viết. Ví dụ

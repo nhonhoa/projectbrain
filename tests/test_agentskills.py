@@ -19,7 +19,7 @@ def home(tmp_path):
 
 
 def test_bundled_source_found_in_checkout():
-    for agent in ("claude", "agy"):
+    for agent in ("claude", "agy", "codex"):
         source = agentskills.bundled_source("herdr", agent)
         assert source is not None and (source / "scripts" / "herdr-comm.ps1").is_file()
 
@@ -31,9 +31,9 @@ def test_skipped_without_herdr(home):
 
 
 def test_installed_for_present_agents_only(tmp_path):
-    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".codex").mkdir()
     lines = agentskills.install_skill("herdr", tmp_path, _which(True))
-    dest = tmp_path / ".claude" / "skills" / "herdr"
+    dest = tmp_path / ".agents" / "skills" / "herdr"
     assert (dest / "SKILL.md").is_file()
     assert json.loads((dest / agentskills.MARKER).read_text(encoding="utf-8"))["by"] == "pbrain"
     assert not (tmp_path / ".gemini").exists()

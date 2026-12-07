@@ -194,7 +194,9 @@ def render_alias(repo: Repo, skill: Skill, agent: str, alias: str) -> bytes:
     spec = repo.agents[agent]
     source_label = skill.source.relative_to(repo.root).as_posix()
     summary = _first_sentence(_description(skill, agent))
-    front = [f"name: {alias}", f"description: {_yaml_str(f'Alias of /{skill.name}: {summary}')}"]
+    prefix = spec.invocation_prefix
+    target = prefix + skill.name
+    front = [f"name: {alias}", f"description: {_yaml_str(f'Alias of {target}: {summary}')}"]
     front += [f"{k}: {_yaml_value(v)}" for k, v in spec.alias_front_matter.items()]
     request = f": {spec.arguments}" if spec.arguments else " (the text sent with this command)."
     text = (
@@ -203,7 +205,7 @@ def render_alias(repo: Repo, skill: Skill, agent: str, alias: str) -> bytes:
         "Edit the source, then run `skillkit build`. -->\n\n"
         f"Short alias of the `{skill.name}` skill. Load and follow the `{skill.name}` skill now, "
         f"with the user's request{request}\n\n"
-        f"Invoking `/{alias}` counts as invoking `/{skill.name}` by name.\n"
+        f"Invoking `{prefix}{alias}` counts as invoking `{target}` by name.\n"
     )
     return text.encode("utf-8")
 

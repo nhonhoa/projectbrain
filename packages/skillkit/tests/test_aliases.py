@@ -148,13 +148,13 @@ def _repo_with_homes(repo, tmp_path, claude_home, agy_home):
 
 def test_unported_known_agent(repo, tmp_path):
     fake = tmp_path / "fakehome"
-    (fake / ".codex").mkdir(parents=True)
+    (fake / ".copilot").mkdir(parents=True)
     repo = _repo_with_homes(repo, tmp_path, fake / "no-claude", fake / "no-agy")
     found = install.unported(repo, home=fake, env={})
-    assert found == [("codex", "~/.codex", ["demo"])]
+    assert found == [("copilot", "~/.copilot", ["demo"])]
     (line,) = install.port_lines(repo, home=fake, env={})
-    assert line.startswith("port     codex is installed (~/.codex) but has no build of: demo")
-    assert "skillkit port <skill> --agent codex" in line
+    assert line.startswith("port     copilot is installed (~/.copilot) but has no build of: demo")
+    assert "skillkit port <skill> --agent copilot" in line
 
 
 def test_unported_nothing_when_absent(repo, tmp_path):
@@ -164,15 +164,15 @@ def test_unported_nothing_when_absent(repo, tmp_path):
     assert install.unported(repo, home=fake, env={}) == []
 
 
-def test_codex_home_env_is_respected(repo, tmp_path):
+def test_copilot_home_env_is_respected(repo, tmp_path):
     fake = tmp_path / "fakehome"
     custom = tmp_path / "elsewhere"
     custom.mkdir()
     fake.mkdir()
     repo = _repo_with_homes(repo, tmp_path, fake / "no-claude", fake / "no-agy")
-    found = install.unported(repo, home=fake, env={"CODEX_HOME": str(custom)})
-    assert [f[0] for f in found] == ["codex"]
-    assert install.unported(repo, home=fake, env={"CODEX_HOME": str(tmp_path / "gone")}) == []
+    found = install.unported(repo, home=fake, env={"COPILOT_HOME": str(custom)})
+    assert [f[0] for f in found] == ["copilot"]
+    assert install.unported(repo, home=fake, env={"COPILOT_HOME": str(tmp_path / "gone")}) == []
 
 
 def test_repo_agent_not_listed_by_skill(repo, tmp_path):
@@ -189,24 +189,39 @@ def test_repo_agent_not_listed_by_skill(repo, tmp_path):
 
 def test_status_prints_port_lines_keeps_exit_code(repo, tmp_path, capsys, monkeypatch):
     fake = tmp_path / "fakehome"
-    (fake / ".codex").mkdir(parents=True)
+    (fake / ".copilot").mkdir(parents=True)
     repo = _repo_with_homes(repo, tmp_path, fake / "no-claude", fake / "no-agy")
     skill = build.discover(repo)[0]
     build.write(repo, skill)
     install.install_all(repo, skill, repo.agents["agy"])
     monkeypatch.setattr(install.Path, "home", classmethod(lambda cls: fake))
-    monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.delenv("COPILOT_HOME", raising=False)
     assert main(["--root", str(repo.root), "status", "--agent", "agy"]) == 0
-    assert "port     codex is installed" in capsys.readouterr().out
+    assert "port     copilot is installed" in capsys.readouterr().out
 
 
 def test_port_guide(repo, capsys):
-    assert main(["--root", str(repo.root), "port", "demo", "--agent", "codex"]) == 0
+    assert main(["--root", str(repo.root), "port", "demo", "--agent", "copilot"]) == 0
     out = capsys.readouterr().out
-    assert "https://learn.chatgpt.com/docs/build-skills" in out
-    assert "`demo`" in out and "`codex`" in out and "{skill}" not in out
+    assert "https://docs.github.com/en/copilot" in out
+    assert "`demo`" in out and "`copilot`" in out and "{skill}" not in out
 
 
 def test_port_unknown_agent(repo, capsys):
     assert main(["--root", str(repo.root), "port", "demo", "--agent", "zed"]) == 0
     assert "unknown agent" in capsys.readouterr().out
+
+
+def test_codex_alias_uses_native_invocation(repo):
+    _alias(repo)
+    path = repo.skills_dir / "demo/src/skill.toml"
+    spec = path.read_text(encoding="utf-8").replace('"agy"]', '"agy", "codex"]')
+    path.write_text(spec, encoding="utf-8")
+    (skill,) = build.discover(repo)
+    build.write(repo, skill)
+    agent = repo.agents["codex"]
+    install.install_all(repo, skill, agent)
+    alias = (agent.install_dir / "dm/SKILL.md").read_text(encoding="utf-8")
+    assert "Invoking `$dm` counts as invoking `$demo`" in alias
+    assert "$ARGUMENTS" not in alias
+    assert [s.kind for s in install.states(skill, agent)] == ["copy", "copy"]

@@ -34,6 +34,7 @@ class AgentDir:
 AGENTS = (
     AgentDir("claude", ".claude", ".claude/skills"),
     AgentDir("agy", ".gemini", ".gemini/config/skills"),
+    AgentDir("codex", ".codex", ".agents/skills"),
 )
 
 

@@ -11,8 +11,8 @@ covers:
   - packages/skillkit/skillkit/install.py::refresh_copies
 sources:
   - plugins/skills/herdr/src/SKILL.md
-verified: 2026-12-03
-verified_hash: a3c9cacd1466c438
+verified: 2026-12-07
+verified_hash: 94c6f40ff9274503
 ---
 ## Ý định
 Mọi agent nên đọc thẳng bản skill trong repo, để sửa một chỗ là có hiệu lực ngay. Với Claude Code thì

@@ -24,6 +24,9 @@ def repo(tmp_path):
         backup_dir = '{(home / "backup").as_posix()}'
         [agents.claude]
         install_dir = '{(home / "claude").as_posix()}'
+        [agents.codex]
+        install_dir = '{(home / "codex-skills").as_posix()}'
+        home = '{(home / "codex").as_posix()}'
         [agents.agy]
         install_dir = '{(home / "agy").as_posix()}'
         """,

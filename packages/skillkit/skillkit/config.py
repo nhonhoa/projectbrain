@@ -28,6 +28,7 @@ class Agent:
     alias_front_matter: dict = field(default_factory=dict)
     # Placeholder for the user's arguments in an alias body ("" when the agent has none).
     arguments: str = ""
+    invocation_prefix: str = "/"
 
 
 # agy is a Go program; on Windows it does not load a skill folder reached through a junction, and a
@@ -43,19 +44,19 @@ DEFAULT_AGENTS = {
         "arguments": "$ARGUMENTS",
     },
     "agy": {"install_dir": "~/.gemini/config/skills", "mode": "copy", "home": "~/.gemini"},
+    "codex": {
+        "install_dir": "~/.agents/skills",
+        "mode": "copy",
+        "home": "~/.codex",
+        "home_env": "CODEX_HOME",
+        "invocation_prefix": "$",
+    },
 }
 
 # Agents skillkit can detect but does not build for. Not buildable on purpose: a real port is done
 # and tested by the agent itself, guided by `skillkit port`. "home" lists candidate folders; an
 # entry like "$CODEX_HOME" is skipped when the variable is unset.
 KNOWN_AGENTS = {
-    "codex": {
-        "home": ["$CODEX_HOME", "~/.codex"],
-        "skills_dir": "~/.agents/skills",
-        "docs": "https://learn.chatgpt.com/docs/build-skills",
-        "note": "Reads AGENTS.md. Also reads ~/.agents/skills, which may already reach Claude "
-        "builds, but those name Claude-specific tools: a port is still needed.",
-    },
     "copilot": {
         "home": ["$COPILOT_HOME", "~/.copilot"],
         "skills_dir": "~/.copilot/skills",
@@ -118,14 +119,19 @@ def load(root: Path | None = None) -> Repo:
         mode = spec.get("mode", "copy")
         if mode not in ("link", "copy"):
             raise ConfigError(f"agent {name}: mode must be link or copy, not {mode!r}")
+        home = spec.get("home")
+        env_home = os.environ.get(spec.get("home_env", ""))
+        if "home" not in overrides.get(name, {}) and env_home and Path(env_home).exists():
+            home = env_home
         agents[name] = Agent(
             name=name,
             install_dir=_expand(spec["install_dir"], root),
             mode=mode,
             plugin_manifest=bool(spec.get("plugin_manifest", False)),
-            home=_expand(spec["home"], root) if spec.get("home") else None,
+            home=_expand(home, root) if home else None,
             alias_front_matter=dict(spec.get("alias_front_matter", {})),
             arguments=str(spec.get("arguments", "")),
+            invocation_prefix=str(spec.get("invocation_prefix", "/")),
         )
     return Repo(
         root=root,

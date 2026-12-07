@@ -139,8 +139,13 @@ def cmd_port(args) -> int:
         print(f"skillkit: {skill.name} already lists {args.agent}", file=sys.stderr)
         return 2
     text = (Path(__file__).parent / "templates" / "port.md").read_text(encoding="utf-8")
+    agent = repo.agents.get(args.agent)
+    facts = (
+        f"Registered agent. Install directory: {agent.install_dir}."
+        if agent else _facts(args.agent)
+    )
     for key, value in (
-        ("{facts}", _facts(args.agent)),
+        ("{facts}", facts),
         ("{skill}", skill.name),
         ("{agent}", args.agent),
     ):

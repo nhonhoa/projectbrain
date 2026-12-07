@@ -15,7 +15,7 @@ sources:
   - packages/skillkit/README.md
   - README.md
   - setup.py
-verified: 2026-12-03
+verified: 2026-12-07
 verified_hash: 088f222862e80ec1
 ---
 ## Ý định
@@ -43,7 +43,7 @@ không phải code của pbrain.
 Ngoại lệ herdr: `setup.py` chép mọi bản sinh `plugins/skills/*/<agent>/skills/*` vào wheel
 (`pbrain/_bundled/<skill>/<agent>`), không thêm bản sao nào vào git; khi chạy từ mã nguồn (cài
 editable) pbrain đọc thẳng `plugins/skills`. `pbrain setup` (`agentskills.install_skill`) chỉ cài khi
-lệnh `herdr` có trong PATH, chỉ cho agent có thư mục cấu hình (`~/.claude`, `~/.gemini`), đánh dấu bản
+lệnh `herdr` có trong PATH, chỉ cho agent có thư mục cấu hình (`~/.claude`, `~/.gemini`, `~/.codex`), đánh dấu bản
 chép bằng `.pbrain-skill.json`, làm mới bản của mình ở lần `setup` sau, gỡ nó khi `setup --uninstall`,
 và không đụng thư mục nó không tạo (link hay bản chép của skillkit, thư mục tự làm).
 

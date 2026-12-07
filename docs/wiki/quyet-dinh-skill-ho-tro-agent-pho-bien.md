@@ -16,8 +16,8 @@ sources:
   - https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills
   - https://opencode.ai/docs/skills/
   - https://docs.grok.com/build/agents-window/skills
-verified: 2026-12-03
-verified_hash: f196b0771c309226
+verified: 2026-12-07
+verified_hash: f072c825b75efa76
 ---
 ## Ý định
 Chủ dự án yêu cầu (03/12/2026) như sau.
@@ -59,7 +59,16 @@ Xem `packages/skillkit/` (`config.py`: `DEFAULT_AGENTS`, `KNOWN_AGENTS`; `build.
 `templates/port.md`: quy trình port) và `AGENTS.md` ở gốc repo. Codex đọc `AGENTS.md` chứ không đọc
 CLAUDE.md, nên file này trỏ về CLAUDE.md và nhắc chạy `skillkit status`.
 
-Hiện mới hỗ trợ `claude` và `agy`. Codex, Copilot CLI, OpenCode và Grok Build mới chỉ được phát hiện.
+Skillkit hỗ trợ `claude`, `agy` và `codex`. Trên Codex, `herdr`, `subagent-model-routing` và alias
+`sam` được cài bằng bản chép vào `~/.agents/skills`. Mỗi skill khác vẫn cần port riêng.
+Copilot CLI, OpenCode và Grok Build mới chỉ được phát hiện.
+
+Đã thử trên Windows với Codex CLI 0.174.0 trong phiên mới. Gọi `$sam` để tra version đã
+chọn `gpt-5.6-luna`, effort `low` và `fork_turns="none"`. Worker dùng `fork_turns="all"`
+kế thừa lịch sử và đọc lại đúng đường dẫn từ yêu cầu gốc. Gọi `$subagent-model-routing`
+để hỏi về đọc ảnh đã trả về `gpt-6.1-terra` và effort `low` hoặc `medium`.
+Khi thử fork toàn lịch sử, dùng phiên CLI có lưu lịch sử. Phiên thử với `--ephemeral`
+báo thiếu rollout của phiên cha.
 
 ## Chỗ lệch
 - Một số agent (OpenCode, Grok Build, và Codex hay Copilot qua `~/.agents/skills`) đọc luôn thư mục

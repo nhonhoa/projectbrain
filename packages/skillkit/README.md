@@ -20,6 +20,7 @@ plugins/skills/<skill>/
     <agent>/...           # files only that agent gets (replace a shared file of the same path)
   claude/                 # generated, committed: skills/<name>/, skills/<alias>/ + .claude-plugin/plugin.json
   agy/                    # generated, committed: skills/<name>/, skills/<alias>/
+  codex/                  # generated for skills supporting Codex, same layout as agy/
 ```
 
 In `.md` files, text only some agents get goes in a block; markers on their own lines vanish with
@@ -66,13 +67,13 @@ What differs per agent is declared once, in `skillkit/config.py`, and can be ove
 |---|---|---|---|
 | `claude` | `~/.claude/skills` | link (junction / symlink) | `.claude-plugin/plugin.json` |
 | `agy` | `~/.gemini/config/skills` | copy, refreshed by every build | |
+| `codex` | `~/.agents/skills` | copy, refreshed by every build | Invoke with `$skill-name` or `$alias` |
 
 `agy` gets a copy because on Windows it does not load a skill folder reached through a junction,
 and a hard link cannot cross drives. Per agent you can also set `home` (a folder whose existence shows
 the agent is installed), `alias_front_matter` (a table) and `arguments`.
 
-Known, not yet ported (detection only, in `KNOWN_AGENTS`): `codex` (`~/.codex` or `$CODEX_HOME`,
-skills in `~/.agents/skills`), `copilot` (`~/.copilot` or `$COPILOT_HOME`, `~/.copilot/skills`),
+Known, not yet ported (detection only, in `KNOWN_AGENTS`): `copilot` (`~/.copilot` or `$COPILOT_HOME`, `~/.copilot/skills`),
 `opencode` (`~/.config/opencode/skills`), `grok` (Grok Build, `~/.grok/skills`). opencode and grok also
 read `~/.claude/skills`, and codex/copilot/opencode/grok read `~/.agents/skills`, so Claude builds may
 already reach them, but with Claude-specific tool names: a port with its own agent blocks is still
@@ -85,7 +86,7 @@ home exists) but has no build of some skill, either an agent skillkit does not s
 supported one a skill does not list:
 
 ```
-port     codex is installed (~/.codex) but has no build of: herdr, subagent-model-routing; run: skillkit port <skill> --agent codex
+port     codex is installed (~/.codex) but has no build of: herdr; run: skillkit port <skill> --agent codex
 ```
 
 It never changes the exit code. `skillkit port <skill> --agent <name>` prints the procedure (also
