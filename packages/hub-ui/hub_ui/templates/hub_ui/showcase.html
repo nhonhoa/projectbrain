@@ -1,5 +1,5 @@
 {% load static hub_ui %}<!DOCTYPE html>
-<html lang="vi">
+<html lang="vi"{% if number_locale %} data-hub-locale="{{ number_locale }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -106,16 +106,23 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
                 {% endfor %}
             </tbody>
         </table>
-        <div class="mb-2">
-            <label class="form-label small" for="sc-number-input">Ô nhập số (HubNumber, data-hub-number, tối đa 2 số lẻ)</label>
-            <div class="d-flex gap-2 align-items-center">
+        <div class="small mb-2">
+            Locale số của trang (<code>data-hub-locale</code>):
+            <b>{{ number_locale|default:"không khai" }}</b> —
+            {% for name in number_locales %}<a href="?locale={{ name }}#sc-number">{{ name }}</a> · {% endfor %}
+            <a href="?locale=none#sc-number">không khai</a>
+        </div>
+        <form class="mb-2" id="sc-number-form" action="#sc-number" onsubmit="return false">
+            <label class="form-label small" for="sc-number-input">Ô nhập số (HubNumber, data-hub-number: tối đa 2 số lẻ; "0" là số nguyên). Gõ <code>32.5</code> hoặc <code>5k5</code> rồi rời ô / Enter</label>
+            <div class="d-flex gap-2 align-items-center flex-wrap">
                 <input type="text" id="sc-number-input" class="form-control form-control-sm w-auto text-end"
-                       inputmode="decimal" data-hub-number value="1234567,5">
+                       inputmode="decimal" data-hub-number>
                 <input type="text" id="sc-number-int" class="form-control form-control-sm w-auto text-end"
                        inputmode="decimal" data-hub-number="0" placeholder="số nguyên">
+                <button type="submit" class="btn btn-outline-primary btn-sm">Gửi thử</button>
                 <span class="sc-demo-out" id="sc-number-out"></span>
             </div>
-        </div>
+        </form>
     </section>
 
     <section class="sc-demo-section" id="sc-combobox">
@@ -384,8 +391,12 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
         tr.querySelector(".js-fmt-decimal").textContent = HubFmt.decimal(raw, 2);
     });
     // HubNumber: đọc giá trị số khi gõ
-    const numOut = () => { $("sc-number-out").textContent = "get() = " + JSON.stringify(HubNumber.get($("sc-number-input"))); };
-    $("sc-number-input").addEventListener("input", numOut);
+    const numOut = (ev) => {
+        const el = ev && ev.target.matches("[data-hub-number]") ? ev.target : $("sc-number-input");
+        const r = HubNumber.check(el);
+        $("sc-number-out").textContent = "get() = " + JSON.stringify(r.value) + (r.error ? " — " + r.error : "");
+    };
+    ["input", "change"].forEach((type) => $("sc-number-form").addEventListener(type, numOut));
     HubNumber.set($("sc-number-input"), 1234567.5);
     numOut();
     HubState.set("showcase.touched", "1");

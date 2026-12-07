@@ -7,7 +7,7 @@ tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
 status: active
 trust: requested
 verified: 2026-12-08
-verified_hash: dbf23fe1af56c06e
+verified_hash: c47f301ada614916
 covers:
   - packages/hub-ui/pyproject.toml
   - packages/hub-ui/tests/test_showcase.py
@@ -35,7 +35,8 @@ thật. Với `hub-ui`:
   `hub-ui-base.css` là diện mạo chung, không bắt buộc.
 - `hub_ui/templates/hub_ui/showcase.html`: trang trưng bày mọi control.
 - `tests/`: test Python, test JS chạy bằng node (`run_*.js`), chốt chặn trang trưng bày
-  (`test_showcase.py`), ca mẫu định dạng số (`number_format_cases.json`) phải khớp cả Python lẫn JS.
+  (`test_showcase.py`), ca mẫu định dạng số (`number_format_cases.json`) và đọc số
+  (`number_parse_cases.json`) phải khớp cả Python lẫn JS.
 
 ### 3. Viết control
 - JS thuần, không thêm thư viện. Control mà app không dùng Django cũng cần thì không phụ thuộc Django:
@@ -46,7 +47,8 @@ thật. Với `hub-ui`:
 - Dữ liệu đưa vào DOM bằng `textContent` hoặc escape, không nối chuỗi vào `innerHTML`.
 - Đọc số khi sắp xếp, lọc (HubTable, HubGrid): `data-value`, tham số URL và `setFilter` là số máy (`32.5`,
   `1.234` là số thập phân); chữ hiển thị trong ô và số người dùng gõ đọc theo kiểu Việt Nam (`250.000` là
-  250000). Ô hiện số thập phân ba chữ số bằng dấu chấm phải có `data-value`.
+  250000). Ô hiện số thập phân ba chữ số bằng dấu chấm phải có `data-value`. Dự án khai locale `en-US` thì
+  hai dấu đổi vai; xem [đọc số theo locale](quyet-dinh-hub-ui-doc-so-theo-locale.md).
 - Logic thuần (tính toán, trạng thái sang tham số URL) export được để test bằng node.
 
 ### 4. Kiểm trước khi phát hành

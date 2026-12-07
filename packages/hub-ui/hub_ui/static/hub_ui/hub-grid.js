@@ -33,11 +33,22 @@
         return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
             .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
+    // Decimal mark per locale (this file runs without hub-ui.js; a test compares with its NUMBER_LOCALES).
+    const DECIMAL_MARKS = { "vi-VN": ",", "en-US": "." };
+    /** Decimal mark of number text, from <html data-hub-locale>; undeclared or unknown: Vietnamese.
+     *  Never the browser's locale. */
+    function decimalMark() {
+        const root = HAS_DOM ? document.documentElement : null;
+        const name = root && root.getAttribute ? root.getAttribute("data-hub-locale") : null;
+        return Object.prototype.hasOwnProperty.call(DECIMAL_MARKS, name) ? DECIMAL_MARKS[name] : ",";
+    }
     /** Number as people see or type it: Vietnamese ("250.000" = 250000, "1.234,5" = 1234.5). A dot that
-     *  cannot group thousands ("32.5", "0.125", "1234.567") is a decimal point. null if not numeric. */
+     *  cannot group thousands ("32.5", "0.125", "1234.567") is a decimal point. null if not numeric.
+     *  On an en-US page the two marks swap roles. */
     function parseNum(s) {
         if (typeof s === "number") return isFinite(s) ? s : null;
         let t = String(s == null ? "" : s).replace(/[^\d.,\-]/g, "");
+        if (decimalMark() === ".") t = t.replace(/[.,]/g, (c) => (c === "." ? "," : "."));
         if (!t) return null;
         if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
         else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t) || (t.match(/\./g) || []).length > 1) t = t.replace(/\./g, "");
@@ -54,7 +65,7 @@
     /** Machine value -> filter-box text with the same meaning for parseNum ("1.234" -> "1,234"). */
     function asTyped(s) {
         const n = machineNum(s);
-        return n === null || n === parseNum(s) ? s : String(n).replace(".", ",");
+        return n === null || n === parseNum(s) ? s : String(n).replace(".", decimalMark());
     }
     /** Filter-box text -> state value that setFilter reads the same way ("250.000" -> "250000"). */
     function asState(s) {

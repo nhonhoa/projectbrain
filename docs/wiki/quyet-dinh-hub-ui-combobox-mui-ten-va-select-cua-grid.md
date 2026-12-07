@@ -7,7 +7,7 @@ tags: [hub-ui, combobox, hubgrid, giao-dien]
 status: active
 trust: agreed
 verified: 2026-12-08
-verified_hash: da0c59c9e7a04388
+verified_hash: 00fca44408a4067e
 covers:
   - packages/hub-ui/hub_ui/static/hub_ui/search-combobox.js::picker
   - packages/hub-ui/hub_ui/static/hub_ui/search-combobox.js::enhance

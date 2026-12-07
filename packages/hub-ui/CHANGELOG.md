@@ -1,5 +1,51 @@
 # Changelog
 
+## 2.0.0
+
+Numbers are read and written by a locale the project declares. **Without a declaration `HubNumber` no longer
+touches inputs.** The browser's or operating system's locale is never used.
+
+### Upgrading from 1.x
+
+1. **To keep number inputs working, declare the locale**: Django `HUB_NUMBER_LOCALE = "vi-VN"` and
+   `<html {% hub_locale_attr %}>` in the base template (`{% load hub_ui %}`); other apps write
+   `<html data-hub-locale="vi-VN">`. Without it a `data-hub-number` input is a plain text box: nothing is
+   grouped or validated, what is typed is what gets submitted, `HubNumber.get/set` use machine numbers
+   (`1234.5`), so a prefilled `1.234.567` gives `get() === null`.
+2. **Server code**: read submitted values with `hub_ui.formatting.parse_number(text)` (it raises
+   `ValueError`; it never drops characters) and prefill inputs with `{{ value|hub_number:N }}`, N = the field's
+   decimal places. A raw `{{ value }}` such as `12.345` means 12345 in a vi-VN input.
+3. With a locale, `HubFmt.parseNumber` is strict: `"3.000 ₫"`, `"5k5"`, `"1.2.3"` give `null`. Do not use it
+   to read decorated text.
+4. With a locale, `HubNumber` accepts a leading `-` (it used to be stripped): check the sign on the server.
+5. `HubNumber.clean` is removed; `onInput(el)` no longer rewrites the text. Page code that read `el.value`
+   during typing now sees the raw text: use `HubNumber.get(el)`.
+
+### Behaviour with a locale declared
+
+- `HubNumber`: nothing is rewritten while typing. On leaving the field or Enter the value is rewritten with
+  separators (`32.5` -> `32,5` in vi-VN). Malformed text, a fraction in a `data-hub-number="0"` field or too
+  many decimals keeps the text, adds `is-invalid` and `setCustomValidity` (the form cannot be submitted);
+  nothing is cut or rounded. A malformed prefilled value is flagged on load. Until 1.3.1 the field removed
+  dots, so typing `32.5` gave `325`.
+- Reading rule, vi-VN: `1.234` and `1.234.567` are thousands; a single dot that cannot group is a decimal
+  point (`32.5`, `0.500`, `1234.567`); with a comma, the comma is the decimal mark (`1.234,5`). en-US mirrors
+  it, so `32,5` is 32.5 there. A mark needs digits on both sides (`12,` and `,5` are errors).
+- `HubTable` `num` sort reads cell text like `HubGrid`: `32.5` is 32,5 (was 325), units are ignored
+  (`300 ₫` is 300, was 0).
+- `HubFmt.number/vnd/decimal` and `HubGrid` cell and filter text follow the locale. For vi-VN nothing changes
+  there. The server filters `format_vnd`, `vn_number` and `format_number_vn` are always Vietnamese.
+
+### Added
+
+- Python `parse_number(text, locale=None)`, `format_number(value, decimal_places=0, locale=None)`,
+  `NUMBER_LOCALES` (`vi-VN`, `en-US`), `default_locale()`. Without a locale both functions use plain machine
+  numbers.
+- Template filter `hub_number`, tag `hub_locale_attr`.
+- JS `HubFmt.locale()`, `HubFmt.locales`, a `locale` argument on `number/vnd/decimal/parseNumber`,
+  `HubNumber.check(el)`, `commit(el)`, `mark(el, message)`.
+- Shared cases `tests/number_parse_cases.json`, run by Python and JS.
+
 ## 1.3.1
 
 Bug fixes.

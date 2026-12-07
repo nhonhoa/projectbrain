@@ -2,14 +2,16 @@
    Hub UI — JS dùng chung cho giao diện quản trị (nạp bằng {% static 'hub_ui/hub-ui.js' %}).
 
    Module (đều gắn vào window):
-     HubFmt        number / decimal / parseNumber / vnd / date / stripVN — MỘT chỗ định dạng kiểu VN ở client.
-     HubNumber     ô nhập số có phân cách ngay khi gõ: input[data-hub-number] + get(el) / set(el, v).
+     HubFmt        number / decimal / parseNumber / vnd / date / stripVN — MỘT chỗ đọc và định dạng số ở client.
+     HubNumber     ô nhập số: input[data-hub-number] + get(el) / set(el, v) / commit(el).
      HubState      nhớ trạng thái nhỏ theo trang trong localStorage (an toàn khi bị chặn).
      HubApi        fetch JSON có CSRF, ném HubApi.Error({status, message}), toast lỗi chuẩn; deleteItem xóa dòng.
      HubDom        loadImage, toggleWhen (ẩn/hiện khối theo select), filterRows (lọc dòng không dấu), selectAll.
      HubFilterBar  thanh lọc thu gọn/mở rộng, chip tóm tắt, nhớ trạng thái, nút Xem có spinner.
      HubPeriod     chọn kỳ: month (◀ tháng/năm ▶), range (preset + từ/đến), day (◀ ngày ▶).
      HubTable      bảng: vừa viewport, loading overlay, empty-state, sort client theo th[data-sort].
+   Locale số: dự án khai bằng <html data-hub-locale="vi-VN"> ({% hub_locale_attr %}). Không khai thì
+   HubNumber không đụng vào ô nhập. KHÔNG bao giờ lấy locale của trình duyệt / hệ điều hành.
    Tự khởi tạo theo data-attribute khi DOMContentLoaded:
      [data-hub-filterbar], [data-hub-period], [data-hub-table]
    Nút xóa bản ghi: <button data-hub-delete="/api/.../delete/" data-confirm="Xóa X?" data-success="Đã xóa X." data-row="row-id">
@@ -73,33 +75,115 @@
         return { neg: p.neg && !zero, int, frac };
     }
 
-    function joinVN(p, frac) {
-        return (p.neg ? "-" : "") + p.int.replace(/\B(?=(?:\d{3})+(?!\d))/g, ".") + (frac ? "," + frac : "");
+    // ------------------------------------------------------------- Locale số
+    // Thêm locale = thêm một dòng ở đây và ở NUMBER_LOCALES của hub_ui/formatting.py (test so hai bảng).
+    const NUMBER_LOCALES = {
+        "vi-VN": { group: ".", decimal: "," },
+        "en-US": { group: ",", decimal: "." },
+    };
+    const warned = {};
+
+    /** Tên locale dự án khai (hoặc tên truyền vào); null = không khai / không biết. */
+    function localeName(locale) {
+        const root = document.documentElement;
+        const name = locale || (root && root.getAttribute ? root.getAttribute("data-hub-locale") : null);
+        if (!name) return null;
+        if (Object.prototype.hasOwnProperty.call(NUMBER_LOCALES, name)) return name;
+        if (!warned[name]) {
+            warned[name] = true;
+            console.warn(`hub-ui: locale số "${name}" không có, coi như không khai.`);
+        }
+        return null;
+    }
+
+    // Trim cùng tập ký tự với Python (trim() của JS và strip() của Python khác nhau).
+    const TRIM_RE = /^[ \t\r\n\f\v\u00a0\u202f]+|[ \t\r\n\f\v\u00a0\u202f]+$/g;
+    const MACHINE_RE = /^-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/;
+
+    /** Chữ người dùng viết → { text: số kiểu máy "-1234.5", places: số chữ số lẻ đã viết };
+     *  rỗng → { text: "" }; sai dạng → null. rules = null: chỉ nhận số kiểu máy. */
+    function readNumber(input, rules) {
+        const body = String(input ?? "").replace(TRIM_RE, "");
+        if (body === "") return { text: "", places: 0 };
+        const sign = body.startsWith("-") ? "-" : "";
+        const digits = body.slice(sign.length);
+        let int, frac = "";
+        if (!rules) {
+            if (!MACHINE_RE.test(body)) return null;
+            [int, frac = ""] = digits.split(".");
+        } else {
+            const g = "\\" + rules.group, d = "\\" + rules.decimal;
+            let m = new RegExp(`^([0-9]+|[0-9]{1,3}(?:${g}[0-9]{3})+)${d}([0-9]+)$`).exec(digits);
+            if (m) {
+                int = m[1].split(rules.group).join("");
+                frac = m[2];
+            } else if (new RegExp(`^[1-9][0-9]{0,2}(?:${g}[0-9]{3})+$`).test(digits)) {
+                int = digits.split(rules.group).join("");
+            } else {
+                m = new RegExp(`^([0-9]+)(?:${g}([0-9]+))?$`).exec(digits);
+                if (!m) return null;
+                int = m[1];
+                frac = m[2] || "";
+            }
+        }
+        return { text: sign + (int || "0") + (frac ? "." + frac : ""), places: frac.length };
+    }
+
+    /** Ghép {neg,int} + phần lẻ theo locale; không khai locale thì kiểu VN như các bản trước. */
+    function joinNumber(p, frac, locale) {
+        const r = NUMBER_LOCALES[localeName(locale) || "vi-VN"];
+        return (p.neg ? "-" : "") + p.int.replace(/\B(?=(?:\d{3})+(?!\d))/g, r.group) + (frac ? r.decimal + frac : "");
+    }
+
+    /** Chữ HIỂN THỊ trong bảng (cho phép đơn vị: "3.000 ₫") → số hoặc null, khi dự án đã khai locale.
+     *  Cùng quy tắc với parseNum của hub-grid.js (file đó chạy độc lập nên có bản riêng: sửa quy tắc thì sửa cả hai). */
+    function readDisplayed(s, rules) {
+        let t = String(s ?? "").replace(/[^\d.,\-]/g, "");
+        if (rules.decimal === ".") t = t.replace(/[.,]/g, (c) => (c === "." ? "," : "."));
+        if (!t) return null;
+        if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+        else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t) || (t.match(/\./g) || []).length > 1) t = t.replace(/\./g, "");
+        if (!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
+        const n = Number(t);
+        return Number.isFinite(n) ? n : null;
     }
 
     const HubFmt = {
-        /** 1234567.891 → "1.234.567,89" (dec số lẻ, mặc định 0; luôn đủ dec số lẻ). Rỗng/không phải số → "". */
-        number(v, dec = 0) {
+        /** Locale dự án khai trên <html data-hub-locale>, hoặc null. */
+        locale() { return localeName(); },
+        /** Bảng khai báo các locale: { "vi-VN": {group, decimal}, ... }. */
+        locales: NUMBER_LOCALES,
+        /** 1234567.891 → "1.234.567,89" (dec số lẻ, mặc định 0; luôn đủ dec số lẻ). Rỗng/không phải số → "".
+         *  v là số kiểu máy; dấu theo locale (tham số, rồi locale dự án, không có thì vi-VN). */
+        number(v, dec = 0, locale) {
             const p = decParts(v);
             if (!p) return "";
             const r = roundParts(p, dec);
-            return joinVN(r, r.frac);
+            return joinNumber(r, r.frac, locale);
         },
         /** Tiền VND: làm tròn 0 lẻ, không ký hiệu. */
-        vnd(v) { return HubFmt.number(v, 0); },
+        vnd(v, locale) { return HubFmt.number(v, 0, locale); },
         /** Số có phân cách, GIỮ phần lẻ thực có (tối đa maxDec, không ép thêm số 0): 1234.5 → "1.234,5",
          *  1234 → "1.234". Cho số lượng / đơn giá và giá trị hiện trong ô HubNumber. Rỗng/không phải số → "". */
-        decimal(v, maxDec = 2) {
+        decimal(v, maxDec = 2, locale) {
             const p = decParts(v);
             if (!p) return "";
             const r = roundParts(p, maxDec);
-            return joinVN(r, r.frac.replace(/0+$/, ""));
+            return joinNumber(r, r.frac.replace(/0+$/, ""), locale);
         },
-        /** Ngược của number/decimal: "1.234.567,89" → 1234567.89. Rỗng / không phải số → null. */
-        parseNumber(text) {
-            const s = String(text ?? "").replace(/[^\d,-]/g, "").replace(",", ".");
-            const n = s === "" ? NaN : Number(s);
-            return Number.isNaN(n) ? null : n;
+        /** Chữ người dùng viết → số; rỗng / sai dạng → null. Có locale (tham số hoặc dự án khai): quy tắc
+         *  chặt, giống hub_ui.formatting.parse_number. Không khai: như 1.3.1 (kiểu VN, bỏ ký tự lạ). */
+        parseNumber(text, locale) {
+            const name = localeName(locale);
+            if (!name) {
+                const s = String(text ?? "").replace(/[^\d,-]/g, "").replace(",", ".");
+                const n = s === "" ? NaN : Number(s);
+                return Number.isNaN(n) ? null : n;
+            }
+            const read = readNumber(text, NUMBER_LOCALES[name]);
+            if (!read || read.text === "") return null;
+            const n = Number(read.text);
+            return Number.isFinite(n) ? n || 0 : null;
         },
         /** "2026-09-03" | Date → "03/09/2026". Chuỗi không parse được trả nguyên. */
         date(v) {
@@ -565,52 +649,86 @@
     };
 
     // --------------------------------------------------------------- HubNumber
-    // Ô nhập số hiện phân cách kiểu VN ngay khi gõ: <input type="text" inputmode="decimal" data-hub-number>
-    // (data-hub-number="0" = số nguyên, "3" = tối đa 3 số lẻ; mặc định 2). Dấu "." luôn là phân cách
-    // nghìn (gõ "12.345" = 12345), phần lẻ chỉ gõ bằng dấu ",". Bắt sự kiện ở document nên ô
-    // sinh bằng JS cũng tự chạy, không cần init. el.value là chuỗi HIỂN THỊ "1.234.567,89" → đọc/ghi
-    // GIÁ TRỊ SỐ qua HubNumber.get(el) / HubNumber.set(el, v), không Number(el.value) / el.value = số.
+    // <input type="text" inputmode="decimal" data-hub-number>  (data-hub-number="0" = số nguyên,
+    // "3" = tối đa 3 số lẻ; mặc định 2). CHỈ hoạt động khi dự án khai locale; không khai thì ô là ô chữ
+    // thường (gõ gì gửi nấy), get/set dùng số kiểu máy "1234.5".
+    // Khi có locale: đang gõ thì KHÔNG viết lại chữ; rời ô / Enter thì viết lại dạng chuẩn có phân cách
+    // để người dùng thấy ngay giá trị được hiểu. Sai dạng hoặc thừa số lẻ: giữ nguyên chữ, thêm
+    // is-invalid + setCustomValidity (form không gửi được), không tự cắt hay làm tròn.
+    // Đọc/ghi GIÁ TRỊ SỐ qua HubNumber.get(el) / HubNumber.set(el, v), không Number(el.value).
+    // Bắt sự kiện ở document nên ô sinh bằng JS cũng tự chạy, không cần init.
     const HubNumber = {
         maxDec(el) {
             const d = parseInt(el.dataset.hubNumber, 10);
             return Number.isNaN(d) ? 2 : d;
         },
-        /** Giá trị số của ô; ô trống / không có ô → null. */
-        get(el) { return el ? HubFmt.parseNumber(el.value) : null; },
-        /** Gán số (hoặc chuỗi số kiểu máy "1234.5"; null/"" = xóa trống). Không bắn sự kiện input. */
-        set(el, v) { if (el) el.value = HubFmt.decimal(v, HubNumber.maxDec(el)); },
-        /** Chuẩn hóa chuỗi đang gõ: chỉ giữ chữ số + MỘT dấu phẩy thập phân, chèn dấu chấm hàng nghìn. */
-        clean(text, maxDec = 2) {
-            const s = String(text).replace(/[^\d,]/g, "");
-            const cut = s.indexOf(",");
-            const int = (cut < 0 ? s : s.slice(0, cut))
-                .replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+$)/g, ".");
-            if (cut < 0 || maxDec <= 0) return int;
-            return `${int},${s.slice(cut + 1).replace(/,/g, "").slice(0, maxDec)}`;
-        },
-        onInput(el, ev) {
-            let text = el.value;
-            const caret = el.selectionStart ?? text.length;
-            // Giữ con trỏ theo số ký tự có nghĩa (chữ số, dấu phẩy) bên trái nó.
-            const left = text.slice(0, caret).replace(/[^\d,]/g, "").length;
-            const out = HubNumber.clean(text, HubNumber.maxDec(el));
-            el.value = out;
-            let pos = 0;
-            for (let seen = 0; pos < out.length && seen < left; pos++) {
-                if (/[\d,]/.test(out[pos])) seen++;
+        /** Đọc ô: { value: số | null, text: số kiểu máy, error: "" | thông báo lỗi tiếng Việt }. */
+        check(el) {
+            const name = localeName();
+            const rules = name ? NUMBER_LOCALES[name] : null;
+            const read = readNumber(el.value, rules);
+            const bad = (error) => ({ value: null, text: "", error });
+            if (!read) {
+                return bad(`Số không hợp lệ. Ví dụ đúng: ${name ? HubFmt.decimal("1234.5", 1, name) : "1234.5"}`);
             }
-            el.setSelectionRange(pos, pos);
+            if (read.text === "") return { value: null, text: "", error: "" };
+            const max = HubNumber.maxDec(el);
+            if (rules && read.places > max) {
+                return bad(max <= 0 ? "Chỉ nhập số nguyên." : `Tối đa ${max} chữ số thập phân.`);
+            }
+            const n = Number(read.text);
+            return Number.isFinite(n) ? { value: n || 0, text: read.text, error: "" } : bad("Số quá lớn.");
+        },
+        /** Giá trị số của ô; ô trống / sai dạng / không có ô → null. */
+        get(el) { return el ? HubNumber.check(el).value : null; },
+        /** Gán số (hoặc chuỗi số kiểu máy "1234.5"; null/"" = xóa trống). Không bắn sự kiện input. */
+        set(el, v) {
+            if (!el) return;
+            const name = localeName();
+            if (name) el.value = HubFmt.decimal(v, HubNumber.maxDec(el), name);
+            else el.value = decParts(v) ? String(v).trim() : "";
+            HubNumber.mark(el, "");
+        },
+        /** Đặt / xóa trạng thái lỗi của ô. */
+        mark(el, error) {
+            if (el.setCustomValidity) el.setCustomValidity(error);
+            if (el.classList) ["is-invalid", "hub-number-invalid"].forEach((c) => el.classList.toggle(c, !!error));
+        },
+        /** Gõ xong: viết lại dạng chuẩn, hoặc đánh dấu lỗi và giữ nguyên chữ. Trả false nếu sai.
+         *  Không khai locale thì không làm gì (luôn true). */
+        commit(el) {
+            const name = localeName();
+            if (!el || !name) return true;
+            const r = HubNumber.check(el);
+            if (!r.error) {
+                const out = r.text === "" ? "" : HubFmt.decimal(r.text, HubNumber.maxDec(el), name);
+                if (el.value !== out) el.value = out;
+            }
+            HubNumber.mark(el, r.error);
+            return !r.error;
+        },
+        /** Đang gõ: không đổi chữ; chặn gửi form khi đang sai, gỡ viền đỏ ngay khi đã đúng. */
+        onInput(el) {
+            if (!localeName()) return;
+            const { error } = HubNumber.check(el);
+            if (el.setCustomValidity) el.setCustomValidity(error);
+            if (!error && el.classList) el.classList.remove("is-invalid", "hub-number-invalid");
         },
     };
-    // Pha capture: chuẩn hóa xong TRƯỚC khi handler oninput của trang đọc giá trị.
-    document.addEventListener("input", (ev) => {
-        if (ev.target.matches && ev.target.matches("[data-hub-number]")) HubNumber.onInput(ev.target, ev);
+    const isNumberInput = (el) => !!(el && el.matches && el.matches("[data-hub-number]"));
+    // Pha capture: xử lý xong TRƯỚC khi handler của trang đọc giá trị (và trước khi Enter gửi form).
+    document.addEventListener("input", (ev) => { if (isNumberInput(ev.target)) HubNumber.onInput(ev.target); }, true);
+    document.addEventListener("change", (ev) => { if (isNumberInput(ev.target)) HubNumber.commit(ev.target); }, true);
+    document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && !ev.isComposing && isNumberInput(ev.target)) HubNumber.commit(ev.target);
     }, true);
-    // Rời ô: gọn lại phần gõ dở ("12," → "12", ",5" → "0,5").
-    document.addEventListener("change", (ev) => {
-        if (ev.target.matches && ev.target.matches("[data-hub-number]")) {
-            HubNumber.set(ev.target, HubNumber.get(ev.target));
-        }
+    // Nút reset của form trả ô về giá trị gốc: bỏ lỗi cũ, kiểm lại.
+    document.addEventListener("reset", (ev) => {
+        const form = ev.target;
+        setTimeout(() => {
+            if (!form.querySelectorAll) return;
+            form.querySelectorAll("[data-hub-number]").forEach((el) => { HubNumber.mark(el, ""); HubNumber.onInput(el); });
+        }, 0);
     }, true);
 
     // Chọn số dòng/trang ở thanh phân trang (hub_ui/pagination.html, pg_sizes):
@@ -903,8 +1021,9 @@
             if (tbody) tbody.innerHTML = HubTable.emptyRow(colspan, title, text, icon);
         },
         /** Sort client theo th[data-sort="text|num|date"]; giá trị lấy từ td[data-value] nếu có.
-         *  num: data-value là số kiểu máy ("32.5", dấu "." là thập phân); chữ trong ô đọc theo kiểu VN
-         *  ("1.234,5"). data-value không phải số kiểu máy (vd "1.234.567") cũng đọc theo kiểu VN. */
+         *  num: data-value là số kiểu máy ("32.5", dấu "." là thập phân). Chữ trong ô (và data-value không
+         *  phải số kiểu máy): có locale thì đọc như HubGrid ("32.5" ở vi-VN là 32,5, bỏ qua đơn vị);
+         *  không khai thì như 1.3.1 (mọi "." là hàng nghìn). */
         sortable(table) {
             const ths = Array.from(table.querySelectorAll("thead th[data-sort]"));
             ths.forEach((th) => th.addEventListener("click", () => {
@@ -920,7 +1039,11 @@
                     const raw = td.dataset.value !== undefined ? td.dataset.value : td.textContent.trim();
                     if (type === "num") {
                         let n = td.dataset.value !== undefined ? Number(raw) : NaN;
-                        if (Number.isNaN(n)) n = Number(String(raw).replace(/\./g, "").replace(",", "."));
+                        if (Number.isNaN(n)) {
+                            const name = localeName();
+                            n = name ? readDisplayed(raw, NUMBER_LOCALES[name])
+                                : Number(String(raw).replace(/\./g, "").replace(",", "."));
+                        }
                         return n || 0;
                     }
                     if (type === "date") { const p = raw.split("/"); return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : raw; }
@@ -948,6 +1071,13 @@
             });
         });
         HubDate.boot();
+        // Giá trị server điền sẵn mà sai dạng: đánh dấu ngay (không viết lại chữ).
+        if (localeName()) {
+            document.querySelectorAll("[data-hub-number]").forEach((el) => {
+                const { error } = HubNumber.check(el);
+                if (error) HubNumber.mark(el, error);
+            });
+        }
         document.querySelectorAll("[data-hub-period]").forEach((el) => HubPeriod.init(el));
         document.querySelectorAll("[data-hub-filterbar]").forEach((el) => HubFilterBar.init(el));
         document.querySelectorAll("[data-hub-table]").forEach((el) => HubTable.init(el));

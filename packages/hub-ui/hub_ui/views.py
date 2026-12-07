@@ -6,6 +6,7 @@ from django.http import Http404
 from django.shortcuts import render
 
 from hub_ui import __version__
+from hub_ui.formatting import NUMBER_LOCALES, default_locale
 
 SAMPLES = ["-1234567.891", "1234567.891", "0.5", "-0.5", "0", "1.005", ""]
 
@@ -19,9 +20,13 @@ def showcase(request):
         width = int(request.GET.get("w", 0))
     except ValueError:
         width = 0
+    # ?locale=vi-VN|en-US|none: the number controls as a project with that declaration sees them
+    locale = request.GET.get("locale") or default_locale() or "vi-VN"
     page = Paginator(list(range(250)), 20).get_page(request.GET.get("page", 3))
     context = {
         "version": __version__,
+        "number_locale": locale if locale in NUMBER_LOCALES else "",
+        "number_locales": list(NUMBER_LOCALES),
         "samples": SAMPLES,
         "frame_width": width if 200 <= width <= 4000 else None,
         "page_obj": page,

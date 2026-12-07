@@ -1,14 +1,14 @@
 # hub-ui
 
 A reusable package (Django app optional) with the shared admin UI layer: a small vanilla-JS toolkit, one stylesheet
-(on top of Bootstrap 5.3 and Bootstrap Icons), a few template components, and Vietnamese number
-formatting (`1.234.567,89`) for templates. Vietnamese is the language of the UI strings.
+(on top of Bootstrap 5.3 and Bootstrap Icons), a few template components, and number reading and
+formatting by a declared locale (Vietnamese `1.234.567,89` or en-US). Vietnamese is the language of the UI strings.
 
 ## Install
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v1.0.0#subdirectory=packages/hub-ui"
-pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v1.0.0#subdirectory=packages/hub-ui"  # Django app
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.0.0#subdirectory=packages/hub-ui"
+pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.0.0#subdirectory=packages/hub-ui"  # Django app
 ```
 
 Since 0.5.0 Django is an optional extra (`[django]`): the JS/CSS and `hub_ui.static_dir()` work without it.
@@ -51,7 +51,7 @@ Bootstrap or your own CSS override them.
 ## What is inside
 
 JS (`hub_ui/hub-ui.js`, all attached to `window`): `HubFmt` (number/date formatting),
-`HubNumber` (number inputs), `HubState` (localStorage), `HubApi` (fetch with CSRF + errors),
+`HubNumber` (number inputs, see "Numbers"), `HubState` (localStorage), `HubApi` (fetch with CSRF + errors),
 `HubDom`, `HubFilterBar` (collapsible filter bar), `HubDate`, `HubPeriod` (month/range/day picker),
 `HubTable` (viewport-fitting table, loading, empty state, sorting).
 
@@ -92,6 +92,54 @@ disabled), or call `SearchCombobox.refresh(select)`. Free-text creation (TomSele
 ` in `message` breaks lines, `detail` is an extra
 small scrollable block; both are plain text (never parsed as HTML).
 
+## Numbers
+
+The project declares its number locale (`vi-VN` or `en-US`); the browser's or the machine's setting is never
+used. Without a declaration `HubNumber` leaves inputs alone and everything else behaves as in 1.3.1.
+
+```python
+HUB_NUMBER_LOCALE = "vi-VN"                      # settings.py
+```
+
+```django
+{% load hub_ui %}
+<html lang="vi" {% hub_locale_attr %}>           {# non-Django: <html data-hub-locale="vi-VN"> #}
+<input type="text" inputmode="decimal" name="qty" data-hub-number="3" value="{{ qty|hub_number:3 }}">
+```
+
+```python
+from hub_ui.formatting import parse_number, format_number
+parse_number(request.POST.get("qty"))            # Decimal, None when empty, ValueError when malformed
+parse_number("1.234,5", locale="vi-VN")          # Decimal("1234.5"), no Django needed
+format_number(Decimal("12.345"), 3)              # "12,345"
+```
+
+How text is read (Python and JS alike, shared cases in `tests/number_parse_cases.json`):
+
+| Written | vi-VN | en-US | no locale (`parse_number`) |
+|---|---|---|---|
+| `1.234` | 1234 | 1.234 | 1.234 |
+| `1,234` | 1.234 | 1234 | error |
+| `1.234,5` | 1234.5 | error | error |
+| `32.5` | 32.5 | 32.5 | 32.5 |
+| `0.500` | 0.5 | 0.5 | 0.5 |
+| `1.2.3`, `5k5`, `12,` | error | error | error |
+
+`data-hub-number` (`"0"` = integer, `"3"` = up to 3 decimals, default 2), only with a locale: the text is not
+rewritten while typing; on leaving the field or Enter it is rewritten with separators so the person sees the
+value that was understood. A wrong value stays as typed, gets `is-invalid` and a validity message, so the
+form cannot be submitted. Read and write with `HubNumber.get(el)` / `set(el, number)`; `check(el)` returns
+`{value, text, error}`. The server still validates (a form with `novalidate` or `form.submit()` skips the
+browser check, and negative numbers are accepted).
+
+Prefill with the field's own decimal places: `hub_number` rounds to its argument (default 0).
+
+Editing an already grouped value changes its meaning by the rule above: deleting the last digit of `1.250`
+leaves `1.25`, which is 1.25 (shown as `1,25` once the field is left).
+
+A new locale is one line in `NUMBER_LOCALES` of `hub_ui/formatting.py`, one in `hub-ui.js` and one in
+`DECIMAL_MARKS` of `hub-grid.js` (a test compares the three).
+
 ## HubGrid / HubDateRange
 
 `hub-grid.js` + `hub-grid.css` (standalone: no `hub-ui.js` needed; uses `window.HubFmt` when present).
@@ -129,7 +177,8 @@ use colspan). Cell value for client filter/sort: `td.dataset.value`, else trimme
 `data-value` (initial filter; ranges `"from|to"`; the URL wins). Text ops: contains (default),
 notContains, equals, startsWith, endsWith; number ops: eq (default), ne, gt, gte, lt, lte.
 
-Numbers depend on where they come from. Text people see or type (cell text, filter boxes) is Vietnamese:
+Numbers depend on where they come from. Text people see or type (cell text, filter boxes) is Vietnamese
+(on a page declaring `en-US` the two marks swap):
 `250.000` = 250000, `1.234,5` = 1234.5. A dot that cannot group thousands stays a decimal point (`32.5`,
 `0.125`). Machine values (`td` / `th` `data-value`, URL params, `setFilter`) follow `Number()`: `1.234` =
 1.234; one that is not a machine number (`1.234.567`, `98,5`) is read as Vietnamese. Params always carry
@@ -239,7 +288,7 @@ onClear(), presets: true, min, max})`; values are `YYYY-MM-DD` / `YYYY-MM-DDTHH:
 ## Use from a non-Django app
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v1.0.0#subdirectory=packages/hub-ui"
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.0.0#subdirectory=packages/hub-ui"
 ```
 
 ```python
@@ -255,7 +304,8 @@ Django. Templates, template tags and the showcase need the `[django]` extra.
 Number rounding (Python and JS alike): half away from zero on the decimal as written (`1.005` -> `1,01`,
 `-2.5` -> `-3`), no `-0`, empty/non-numeric -> `""`.
 
-Template tags (`{% load hub_ui %}`): filters `format_vnd`, `vn_number`; tag `query_replace`.
+Template tags (`{% load hub_ui %}`): filters `format_vnd`, `vn_number` (always Vietnamese), `hub_number`
+(declared locale); tags `hub_locale_attr`, `query_replace`.
 
 ## Showcase page
 
@@ -295,4 +345,5 @@ pytest -q
 ```
 
 The number-formatting contract test runs the same recorded cases against the Python filters and
-against `HubFmt` (needs `node`; skipped when missing).
+against `HubFmt` (needs `node`; skipped when missing). The reading cases and the `HubNumber` input tests need
+`node` and `jsdom`.

@@ -282,3 +282,6 @@
 .sc-wrap .sc-clear > svg, .sc-wrap .sc-toggle > svg { display: block; }
 .sc-wrap .sc-clear:hover { color: var(--bs-danger, #dc3545); }
 .sc-wrap .sc-toggle:hover:not(:disabled) { color: var(--bs-body-color, var(--hub-text, #212529)); }
+
+/* HubNumber: ô nhập số sai (zero specificity: Bootstrap / CSS của app vẫn thắng). */
+:where(.hub-number-invalid) { border-color: #dc3545; }
