@@ -1,7 +1,7 @@
 # Single source of the skill. Edit here and in SKILL.md, then run `skillkit build`.
 name = "subagent-model-routing"
-version = "0.3.0"
-agents = ["claude", "agy"]
+version = "0.4.0"
+agents = ["claude", "agy", "codex"]
 aliases = ["sam"]
 
 description = """
@@ -17,6 +17,11 @@ delegate-first mode for the task.
 """
 
 [description_by_agent]
+codex = """
+Choose a model, reasoning effort and context for Codex subagents when delegating tasks, running
+independent workers, or answering questions about subagent routing or cost. Invoke explicitly
+with $subagent-model-routing or $sam to delegate work ("giao cho sub", "chạy song song").
+"""
 agy = """
 Choose the Model (flash_lite / flash / pro / inherit) for EVERY subagent before calling
 invoke_subagent (or swarm), instead of letting it inherit the most expensive model of the session.

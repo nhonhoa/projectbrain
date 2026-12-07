@@ -3,11 +3,20 @@
 Skills that pick a model for each subagent by task so subagents do not inherit the most expensive
 model of your session. Independent of `pbrain`: neither needs the other; install only when needed.
 
-Layout: edit only `src/` (one source for both agents; see
+Layout: edit only `src/` (one source for all agents; see
 [skillkit](../../../packages/skillkit/README.md)), then run `skillkit build`. Generated:
 
 - `claude/` — Claude Code plugin (`Agent`, `SendMessage`, `model`: `haiku`/`sonnet`/`opus`/`fable`, `effort`)
 - `agy/` — Antigravity (`agy`) skill (`invoke_subagent`, `send_message`, `Model`: `flash_lite`/`flash`/`pro`/`inherit`, `Workspace`)
+
+- `codex/` — Codex skill and its short alias, with routing based on the active spawn tool
+
+## Install for Codex
+
+Run `skillkit install subagent-model-routing --agent codex` in the repository, then start a new
+Codex session. Use `$sam` or `$subagent-model-routing` followed by the task. For example:
+
+    $sam Delegate a read-only lookup of the version in plugins/skills/subagent-model-routing/src/skill.toml.
 
 ## Install for Claude Code
 

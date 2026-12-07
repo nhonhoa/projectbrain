@@ -1,6 +1,9 @@
 <!-- agent: claude -->
 # Choose model and effort per subagent
 <!-- /agent -->
+<!-- agent: codex -->
+# Route Codex subagents
+<!-- /agent -->
 <!-- agent: agy -->
 # Choose Model per subagent (`agy`)
 <!-- /agent -->
@@ -30,6 +33,11 @@ the explicit instruction to override the default `'inherit'`). Exceptions:
 <!-- /agent -->
 
 ## Delegate-first mode
+<!-- agent: codex -->
+
+Apply delegate-first mode when the user invokes this skill for a task (including via `$sam`) or
+asks to delegate. A request to explain or inspect the skill can be answered inline.
+<!-- /agent -->
 
 On only when the user invoked this skill by name or asked, in this task, to hand work to subagents,
 save the main context or run subagents in parallel. When you load the skill yourself just before a
@@ -42,6 +50,9 @@ context and for speed.
   Everything else that can be split off goes to subagents, with independent parts in parallel.
 - Do it yourself only when one of these holds, and say which in one line:
   - about 3 tool calls or fewer, and the target is already known;
+<!-- agent: codex -->
+  - it needs context a brief cannot carry (for substantial work use a full-history fork);
+<!-- /agent -->
 <!-- agent: claude -->
   - it needs conversation context that a brief cannot carry (then prefer `fork` over doing it
     inline if it is large);
@@ -115,6 +126,25 @@ verify `flash_lite` mechanical edits with tests, lint, or a diff.
 ## Using `flash_lite` well
 <!-- /agent -->
 
+<!-- agent: codex -->
+## Routing table for a self-contained brief
+
+Use the choices exposed by the current spawn tool. These are starting points when available.
+
+| Task | Model | Reasoning effort |
+|---|---|---|
+| Lookup, log reading, checkable extraction | `gpt-5.6-luna` | low |
+| Image reading, visual verification | `gpt-6.1-terra` | low or medium |
+| Implementation from a brief, tests, multi-file investigation | `gpt-6.2-sol` | medium |
+| Architecture, difficult diagnosis, high-impact review | `gpt-6.2-astra` | medium or high |
+
+If a model is unavailable, choose an advertised equivalent or inherit the session model. With
+no model selector, omit the override. Report the actual choice when asked. Escalate only the
+items that failed independent verification.
+
+## Checkable batch work
+
+<!-- /agent -->
 Good fit: high volume, small pieces, checkable results. Poor fit: vague requirements, business
 judgment, or results written straight into a system with nothing checking them.
 
@@ -152,6 +182,19 @@ judgment, or results written straight into a system with nothing checking them.
 Domain-specific numbers and thresholds belong in the project's own skill, not here.
 
 ## Every spawn
+<!-- agent: codex -->
+
+1. For authorized delegation, use the current session's `spawn_agent`. Give each worker a goal,
+   relevant paths, write boundaries and an independent check.
+2. With a standalone brief, pass `fork_turns="none"`, `model` and `reasoning_effort` when the tool
+   supports them. If the worker needs the conversation, use `fork_turns="all"` and omit both
+   overrides so the worker inherits the parent's settings. Follow the active tool schema on
+   clients that expose different parameters.
+3. Workers share the workspace. Parallelize independent reads or disjoint writes. Serialize
+   overlapping edits. Continue an existing worker via the session's follow-up tool.
+4. Review the returned evidence. On a limit, check completed work before reassigning the
+   remainder. Bring back paths, results and unresolved decisions.
+<!-- /agent -->
 
 <!-- agent: claude -->
 1. Is an agent needed? In delegate-first mode, apply its rules above. Otherwise: a few commands, do
