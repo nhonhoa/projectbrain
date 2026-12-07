@@ -155,8 +155,12 @@ filter is enhanced with `SearchCombobox.enhance` (type-ahead, arrow, (x) to go b
 `<select>`; also the behaviour when the script is not loaded). Note: a custom `data-all-value` other than `""`
 makes the field required-style (arrow only, no (x)); "Tất cả" is then an ordinary list item.
 
-Filter controls: text and number filters have a funnel button (op menu + "Xóa lọc"); select and date
-filters have none (the "Tất cả" option and the popover's "Xóa" clear them). An active filter is shown by
+Filter controls: text and number filters have an (x) inside the box at the right edge (`.hub-grid-fclear`,
+"Xóa lọc"), shown while the box has text; a click clears that column (`grid.clear(key)`), Esc does the same.
+They also have a funnel button (op menu + "Xóa lọc"), shown only when it offers operators: always in client
+mode, in server mode only for a column with `data-param-op`. `clearButton: false` / `data-clear-button="false"`
+gives the 1.1 controls (no (x), funnel always). Select and date
+filters have neither (the "Tất cả" option and the popover's "Xóa" clear them). An active filter is shown by
 `.hub-grid-f.is-active` (primary border and light tint). Controls keep a readable minimum width (select
 84px, date 96px, range 130px, text/number 72px), so a narrow column makes the table wider instead of
 cutting the text; a date input too narrow for its text shows an ellipsis and the full text as `title`.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0
+
+Additive (visual change: text/number filters get an (x); the funnel is hidden where it only held "Xóa lọc").
+Opt out with `clearButton: false` / `data-clear-button="false"`.
+
+- `HubGrid` text and number filters show an (x) inside the box at the right edge (`.hub-grid-fclear`,
+  title "Xóa lọc") while the box has text; a click clears that column (`grid.clear(key)`) and refocuses the box.
+  It follows programmatic changes (`setFilter`, URL state, Esc).
+- The funnel button is shown only when it offers operators (client mode, or a server-mode column with
+  `data-param-op`); a server-mode funnel holding only "Xóa lọc" is hidden (`hidden`, still in the DOM).
+  `wrap.has-fbtn` marks a visible funnel; `wrap.has-fclear` a filter with the (x).
+
 ## 1.1.0
 
 Additive (visual change: every combobox now shows an arrow; HubGrid select filters become comboboxes, opt out with `selectCombobox: false`).

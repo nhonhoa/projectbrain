@@ -864,6 +864,47 @@ test("uses HubFmt.stripVN when present", () => {
     assert.strictEqual(w.HubGrid.match("text", "contains", "abc", { value: "abc" }), true);
     assert.strictEqual(w.HubGrid.match("text", "equals", "abc", { value: "abc" }), true);
 });
+test("text/number filters have an (x) inside that clears the column; hidden while empty", async () => {
+    const w = make(TABLE);
+    const g = w.HubGrid.init("#g");
+    const inp = w.document.getElementById(ctlId(g, "name"));
+    const x = inp.parentNode.querySelector(".hub-grid-fclear");
+    assert(x && x.hidden, "x exists and is hidden while empty");
+    assert(w.document.getElementById(ctlId(g, "amt")).parentNode.querySelector(".hub-grid-fclear"));
+    assert.strictEqual(w.document.getElementById(ctlId(g, "store")).parentNode.querySelector(".hub-grid-fclear"), null);
+    inp.value = "dầu";
+    inp.dispatchEvent(new w.Event("input"));
+    assert(!x.hidden, "x shows while typing");
+    await tick(w, 450);
+    assert.strictEqual(g.state.filters.name.value, "dầu");
+    x.click();
+    assert.strictEqual(inp.value, "");
+    assert(x.hidden);
+    assert.strictEqual(g.state.filters.name, undefined);
+    g.setFilter("name", "xăng");
+    assert(!x.hidden, "x follows a programmatic filter");
+});
+test("client mode keeps the funnel (operators); server mode without data-param-op hides it", () => {
+    const w = make(TABLE);
+    const g = w.HubGrid.init("#g");
+    const fb = (win, gg) => win.document.getElementById(ctlId(gg, "name")).parentNode.querySelector(".hub-grid-fbtn");
+    assert(!fb(w, g).hidden);
+    assert(fb(w, g).parentNode.classList.contains("has-fbtn"));
+    const w2 = make(TABLE.replace('<div id="g">', '<div id="g" data-mode="server" data-url-mode="query" data-loading="false">'));
+    const g2 = w2.HubGrid.init("#g");
+    assert(fb(w2, g2).hidden, "funnel with only Xóa lọc is hidden");
+    const w3 = make(TABLE.replace('<div id="g">', '<div id="g" data-mode="server" data-url-mode="query" data-loading="false">')
+        .replace('data-key="name" data-filter="text"', 'data-key="name" data-filter="text" data-param-op="name_op"'));
+    const g3 = w3.HubGrid.init("#g");
+    assert(!fb(w3, g3).hidden, "data-param-op gives the funnel operators");
+});
+test("clearButton:false keeps the 1.1 controls (funnel always, no x)", () => {
+    const w = make(TABLE.replace('<div id="g">', '<div id="g" data-mode="server" data-clear-button="false" data-url-mode="query" data-loading="false">'));
+    const g = w.HubGrid.init("#g");
+    const wrap = w.document.getElementById(ctlId(g, "name")).parentNode;
+    assert.strictEqual(wrap.querySelector(".hub-grid-fclear"), null);
+    assert(!wrap.querySelector(".hub-grid-fbtn").hidden);
+});
 test("works with require() and no window", () => {
     const m = { exports: {} };
     new Function("module", code)(m);

@@ -7,7 +7,7 @@ tags: [hub-ui, combobox, hubgrid, giao-dien]
 status: active
 trust: agreed
 verified: 2026-12-07
-verified_hash: 667cbe52bdd03df4
+verified_hash: 165de68638901817
 covers:
   - packages/hub-ui/hub_ui/static/hub_ui/search-combobox.js::picker
   - packages/hub-ui/hub_ui/static/hub_ui/search-combobox.js::enhance
@@ -42,3 +42,7 @@ gốc ẩn nhưng giữ giá trị nên luồng `change`/`_fillSelect` không đ
 
 ## Liên quan
 - [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Ô lọc chữ/số của HubGrid xóa bằng nút x trong ô, phễu chỉ hiện khi có phép so sánh](quyet-dinh-hub-grid-nut-x-trong-o-loc.md)
+<!-- /pbrain:refs -->

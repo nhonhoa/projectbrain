@@ -49,6 +49,14 @@
 .hub-grid-fbtn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--hub-muted, #6c757d); border-radius: 4px; opacity: .6; }
 .hub-grid-fbtn:hover { opacity: 1; background: rgba(0, 0, 0, .06); }
 .hub-grid-fbtn.is-active { opacity: 1; color: var(--hub-primary, #0d6efd); }
+.hub-grid-fbtn[hidden] { display: none; }
+/* (x) inside text/number filters (clearButton, default on); sits left of the funnel when the funnel is shown */
+.hub-grid-f.has-fclear { position: relative; }
+.hub-grid-f.has-fclear .form-control { padding-right: 1.4rem; }
+.hub-grid-fclear { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--hub-muted, #6c757d); }
+.hub-grid-fclear:hover { color: var(--hub-text, #212529); background: rgba(0, 0, 0, .08); }
+.hub-grid-fclear[hidden] { display: none; }
+.hub-grid-f.has-fbtn .hub-grid-fclear { right: 27px; }
 
 /* ---- compact (mobile) panel ------------------------------------------- */
 .hub-grid-compact .hub-grid-filter-row { display: none; }

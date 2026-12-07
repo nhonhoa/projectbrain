@@ -7,7 +7,7 @@ tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
 status: active
 trust: requested
 verified: 2026-12-07
-verified_hash: 68dd123a3c5d8c39
+verified_hash: 2c899e0b582e4721
 covers:
   - packages/hub-ui/pyproject.toml
   - packages/hub-ui/tests/test_showcase.py
@@ -89,4 +89,5 @@ thật. Với `hub-ui`:
 
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Combobox của hub-ui luôn có mũi tên, ô lọc select của HubGrid dùng chung combobox đó](quyet-dinh-hub-ui-combobox-mui-ten-va-select-cua-grid.md)
+- được trỏ tới bởi: [Ô lọc chữ/số của HubGrid xóa bằng nút x trong ô, phễu chỉ hiện khi có phép so sánh](quyet-dinh-hub-grid-nut-x-trong-o-loc.md) (xem thêm)
 <!-- /pbrain:refs -->

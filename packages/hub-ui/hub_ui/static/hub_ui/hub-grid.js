@@ -80,6 +80,7 @@
         sortDesc: svg('<path d="M8 13.5l-4-4.6h3V2.5h2v6.4h3z"/>', 12),
         funnelX: svg('<path d="M1.5 2.5h12L9.2 8v4.4L6.4 13.8V8z"/><path d="M10.4 9.4l4 4m0-4l-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>', 14),
         funnel: svg('<path d="M1.5 2.5h13L9.6 8.3v4.6L6.4 14.3V8.3z"/>', 12),
+        x: svg('<path d="M4.5 4.5l7 7m0-7l-7 7" fill="none" stroke="currentColor" stroke-width="1.6"/>', 12),
         gear: svg('<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" '
             + 'stroke-dasharray="2.355 2.355"/><circle cx="8" cy="8" r="4.3" fill="none" stroke="currentColor" '
             + 'stroke-width="1.6"/>', 14),
@@ -586,6 +587,8 @@
                 ? pick(o.urlMode, d.urlMode, "") : (mode === "server" ? "hash" : "query"),
             resetButton: o.resetButton !== undefined ? !!o.resetButton
                 : (d.resetButton !== undefined ? !/^(false|0|no)$/i.test(d.resetButton) : true),
+            clearButton: o.clearButton !== undefined ? !!o.clearButton
+                : (d.clearButton !== undefined ? !/^(false|0|no)$/i.test(d.clearButton) : true),
             selectCombobox: o.selectCombobox !== undefined ? !!o.selectCombobox
                 : (d.selectCombobox !== undefined ? !/^(false|0|no)$/i.test(d.selectCombobox) : true),
             historyPush: o.historyPush !== undefined ? !!o.historyPush
@@ -814,6 +817,11 @@
                     if (!ctl) ctl = this._ctl[col.key] = this._makeCtl(col);
                     ctl.col = col;
                     ctl.ops = this.mode === "server" && !col.pOp ? [] : col.ops.slice();
+                    if (ctl.btn && ctl.clr) {
+                        // the (x) already clears: a funnel holding only "Xóa lọc" is redundant
+                        ctl.btn.hidden = !ctl.ops.length;
+                        ctl.wrap.classList.toggle("has-fbtn", !!ctl.ops.length);
+                    }
                     if (col.type === "select") this._fillSelect(ctl, col.options);
                     if (col.placeholder) ctl.el.setAttribute("placeholder", col.placeholder);
                 });
@@ -868,7 +876,29 @@
                 btn.setAttribute("aria-label", "Tùy chọn lọc");
                 wrap.appendChild(btn);
             }
-            const ctl = { key, type, wrap, el, btn, col, ops: [], t: 0, inputId: el.id };
+            // (x) inside a text/number filter, at the right edge: shown while the box has text,
+            // click = clear this column. With it the funnel is shown only when it offers operators.
+            let clr = null;
+            if ((type === "text" || type === "number") && this.opts.clearButton) {
+                clr = mk("button", "hub-grid-fclear", ICON.x);
+                clr.type = "button";
+                clr.tabIndex = -1;
+                clr.title = "Xóa lọc";
+                clr.setAttribute("aria-label", "Xóa lọc");
+                clr.hidden = true;
+                wrap.classList.add("has-fclear");
+                wrap.appendChild(clr);   // after the funnel: input.nextSibling stays the funnel (1.1 contract)
+            }
+            const ctl = { key, type, wrap, el, btn, clr, col, ops: [], t: 0, inputId: el.id };
+            const syncClr = () => { if (clr) clr.hidden = el.value === ""; };
+            ctl.syncClr = syncClr;
+            if (clr) clr.addEventListener("click", () => {
+                clearTimeout(ctl.t); ctl.t = 0;
+                el.value = "";
+                syncClr();
+                this.clear(key);
+                el.focus();
+            });
             // select filter -> combobox (type-ahead + arrow/x), unless selectCombobox:false or
             // search-combobox.js is not loaded (then it stays a plain <select>). The hidden <select>
             // keeps the value, so everything below (change, .value, _fillSelect) works unchanged.
@@ -883,13 +913,14 @@
                 el.addEventListener("change", () => { this._f[key].value = el.value; this._commit(); });
             } else if (type === "text" || type === "number") {
                 el.addEventListener("input", () => {
+                    syncClr();
                     clearTimeout(ctl.t);
                     ctl.t = setTimeout(() => { ctl.t = 0; this._fromUI(key); }, 400);
                     this._rememberFocus(el);
                 });
                 el.addEventListener("keydown", (e) => {
                     if (e.key === "Enter") { clearTimeout(ctl.t); ctl.t = 0; this._fromUI(key); e.preventDefault(); }
-                    else if (e.key === "Escape" && !Pop.cur) { clearTimeout(ctl.t); ctl.t = 0; el.value = ""; this._fromUI(key); }
+                    else if (e.key === "Escape" && !Pop.cur) { clearTimeout(ctl.t); ctl.t = 0; el.value = ""; syncClr(); this._fromUI(key); }
                 });
             } else {
                 const open = () => this._openDate(key);
@@ -983,6 +1014,7 @@
                 ctl.el.value = f.value !== "" && f.value != null ? String(f.value) : col.allValue;
             } else if (ctl.type === "text" || ctl.type === "number") {
                 if (!ctl.t && ctl.el.value !== f.value) ctl.el.value = f.value;   // pending typing wins
+                if (ctl.syncClr) ctl.syncClr();
             } else {
                 const mode = ctl.type;
                 const txt = formatRange(mode, f.value, f.value2);
