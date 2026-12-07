@@ -57,6 +57,10 @@ thật. Với `hub-ui`:
 2. Test node cho logic, test Python cho template/tag; chạy toàn bộ `pytest` của gói, không sửa test
    của bản đã phát hành.
 3. Chụp trang trưng bày trước và sau (`python -m hub_ui.tools.showcase_snap`), so bằng mắt.
+   Không có dự án chủ thì viết một script tạm (ngoài repo) `settings.configure` với `hub_ui` và
+   `ROOT_URLCONF="hub_ui.urls"` rồi `runserver`; bản "trước" lấy bằng `git archive HEAD packages/hub-ui`.
+   Dùng cổng trống do hệ điều hành cấp và kiểm tiêu đề trang trước khi chụp: cổng đã bị app khác giữ thì
+   công cụ vẫn chụp trang của app đó mà không báo lỗi.
 4. Có nơi dùng: chạy test của nơi đó với bản mới và mở thật chức năng bị chạm
    ([Sổ đăng ký nơi dùng gói chung](quyet-dinh-so-dang-ky-noi-dung-goi.md)).
 
