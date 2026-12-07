@@ -905,6 +905,27 @@ test("clearButton:false keeps the 1.1 controls (funnel always, no x)", () => {
     assert.strictEqual(wrap.querySelector(".hub-grid-fclear"), null);
     assert(!wrap.querySelector(".hub-grid-fbtn").hidden);
 });
+test("combobox works without HubFmt or an icon font: SVG icons, own classes, no-accent search", async () => {
+    const dom = new JSDOM(`<!doctype html><html><body><select id="s" data-combobox><option value="">-- Kho --</option>`
+        + `<option value="1">Kho Đông</option><option value="2">Kho Tây</option></select></body></html>`,
+        { url: "http://localhost/f", runScripts: "outside-only" });
+    const w = dom.window;
+    w.eval(comboCode);
+    w.SearchCombobox.enhance(w.document.getElementById("s"));
+    const wrap = w.document.querySelector(".sc-wrap");
+    const input = wrap.querySelector("input");
+    assert(input.classList.contains("sc-input"));
+    assert(wrap.querySelector(".sc-toggle svg") && wrap.querySelector(".sc-clear svg"));
+    assert.strictEqual(w.document.querySelector(".bi"), null);
+    assert.strictEqual(w.SearchCombobox.stripVN("Kho Đông"), "kho dong");
+    input.focus();
+    input.value = "dong";
+    input.dispatchEvent(new w.Event("input"));
+    await tick(w, 200);
+    const items = w.document.querySelectorAll(".sc-dropdown .sc-item");
+    assert.strictEqual(items.length, 1);
+    assert(items[0].textContent.includes("Kho Đông"));
+});
 test("works with require() and no window", () => {
     const m = { exports: {} };
     new Function("module", code)(m);

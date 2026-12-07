@@ -5,7 +5,7 @@ Importing this package never imports Django: ``static_dir()`` works in any Pytho
 
 import os
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 
 def static_dir() -> str:

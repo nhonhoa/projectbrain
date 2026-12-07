@@ -56,7 +56,14 @@ API đầy đủ:
   SearchCombobox.stripVN(text) — bỏ dấu tiếng Việt, lowercase (dùng chung khi cần).
 */
 window.SearchCombobox = (function () {
-    const stripVN = (s) => HubFmt.stripVN(s);
+    // HubFmt (hub-ui.js) khi có; không có thì tự bỏ dấu để combobox dùng được một mình.
+    const stripVN = (s) => (window.HubFmt && window.HubFmt.stripVN ? window.HubFmt.stripVN(s)
+        : String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "")
+            .replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase());
+    // Icon SVG nhúng (không phụ thuộc font icon của app).
+    const svg = (inner) => `<svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false">${inner}</svg>`;
+    const ICON_CLEAR = svg('<path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm2.8 3.5L12 5.7 9.2 8.5 12 11.3l-1.2 1.2L8 9.7l-2.8 2.8L4 11.3l2.8-2.8L4 5.7l1.2-1.2L8 7.3z"/>');
+    const ICON_DOWN = svg('<path d="M2.6 5.4 8 10.8l5.4-5.4-1.1-1.1L8 8.6 3.7 4.3z"/>');
     let UID = 0;
 
     // Nguồn dùng lại theo tên ("concept"): attach(input, {source: "ten"}) lấy sẵn cách nạp dữ liệu.
@@ -110,7 +117,7 @@ window.SearchCombobox = (function () {
         // Dropdown gắn vào body với position:fixed theo vị trí input → không bị
         // overflow của bảng/modal cắt mất (vd .table-responsive)
         const box = document.createElement("div");
-        box.className = "list-group shadow";
+        box.className = "list-group shadow sc-dropdown";   // Bootstrap + lớp riêng (trang không có Bootstrap)
         box.style.cssText = "position:fixed; z-index:3000; max-height:240px; overflow-y:auto; display:none; font-size:0.85rem;";
 
         function place() {
@@ -177,8 +184,8 @@ window.SearchCombobox = (function () {
         function renderList() {
             if (!items.length) { hide(); return; }
             box.innerHTML = items.map((it, i) => `
-                <button type="button" role="option" aria-selected="${i === active}" class="list-group-item list-group-item-action py-1 ${i === active ? 'active' : ''} ${it.__create ? 'fw-semibold text-primary border-top' : ''}" data-idx="${i}">
-                    ${it.label}${it.sub ? `<div class="small ${i === active ? '' : 'text-muted'}">${it.sub}</div>` : ""}
+                <button type="button" role="option" aria-selected="${i === active}" class="list-group-item list-group-item-action py-1 sc-item ${i === active ? 'active is-active' : ''} ${it.__create ? 'fw-semibold text-primary border-top is-create' : ''}" data-idx="${i}">
+                    ${it.label}${it.sub ? `<div class="small sc-sub ${i === active ? '' : 'text-muted'}">${it.sub}</div>` : ""}
                 </button>`).join("");
             if (!box.isConnected) document.body.appendChild(box);
             box.style.display = "";
@@ -333,6 +340,7 @@ window.SearchCombobox = (function () {
             input.type = "text";
             input.className = `form-control form-control-sm ${opts.className || ""}`.trim();
         }
+        input.classList.add("sc-input");
         let required = !!opts.required;
         const wrap = document.createElement("span");
         wrap.className = required ? "sc-wrap" : "sc-wrap sc-clearable";
@@ -344,7 +352,7 @@ window.SearchCombobox = (function () {
         clearBtn.tabIndex = -1;
         clearBtn.title = "Xóa chọn";
         clearBtn.setAttribute("aria-label", "Xóa chọn");
-        clearBtn.innerHTML = '<i class="bi bi-x-circle-fill"></i>';
+        clearBtn.innerHTML = ICON_CLEAR;
         wrap.appendChild(clearBtn);        // ẩn khi ô bắt buộc (xem refresh)
         // Mũi tên luôn có (báo hiệu đây là combobox); (x) nằm trước mũi tên khi ô có giá trị.
         const toggleBtn = document.createElement("button");
@@ -353,7 +361,7 @@ window.SearchCombobox = (function () {
         toggleBtn.tabIndex = -1;
         toggleBtn.title = "Mở danh sách";
         toggleBtn.setAttribute("aria-label", "Mở danh sách");
-        toggleBtn.innerHTML = '<i class="bi bi-chevron-down"></i>';
+        toggleBtn.innerHTML = ICON_DOWN;
         wrap.appendChild(toggleBtn);
         // (x) chỉ hiện khi ô có gì để xóa và đang dùng được.
         const refresh = () => {

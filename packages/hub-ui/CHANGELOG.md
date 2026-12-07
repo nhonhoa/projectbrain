@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0
+
+Additive: `SearchCombobox` (and so HubGrid select filters) works on a page without Bootstrap, without an
+icon font and without `hub-ui.js`. Pages with Bootstrap look the same as in 1.2.
+
+- Icons (clear, arrow) are inline SVG instead of Bootstrap Icons (`bi bi-*`).
+- `stripVN` uses `HubFmt.stripVN` when `hub-ui.js` is loaded, else its own accent folding.
+- Own classes next to the Bootstrap ones: `.sc-input` (the text box), `.sc-dropdown` (the list),
+  `.sc-item` (+ `.is-active`, `.is-create`), `.sc-sub`. `hub-ui.css` styles them inside `:where()` (zero
+  specificity), so Bootstrap and the app's CSS still win; colours of `.sc-clear`/`.sc-toggle` fall back
+  when `--bs-*` variables are missing.
+
 ## 1.2.0
 
 Additive (visual change: text/number filters get an (x); the funnel is hidden where it only held "Xóa lọc").

@@ -44,6 +44,9 @@ Bootstrap page untouched. Override tokens (`--hub-primary`...) in your own CSS a
 On pages that use type-ahead inputs (or `<select data-combobox>`, or the pagination page-size
 picker) also load `<script src="{% static 'hub_ui/search-combobox.js' %}"></script>`.
 Register your own data sources with `SearchCombobox.register(name, {...})`.
+`search-combobox.js` stands alone (1.3.0+): no Bootstrap, icon font or `hub-ui.js` needed. On a page without
+Bootstrap load `hub-ui.css` too: it styles `.sc-input`, `.sc-dropdown`, `.sc-item` at zero specificity, so
+Bootstrap or your own CSS override them.
 
 ## What is inside
 

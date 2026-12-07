@@ -7,7 +7,7 @@ tags: [hub-ui, combobox, hubgrid, giao-dien]
 status: active
 trust: agreed
 verified: 2026-12-07
-verified_hash: 165de68638901817
+verified_hash: ed863e06a682dda2
 covers:
   - packages/hub-ui/hub_ui/static/hub_ui/search-combobox.js::picker
   - packages/hub-ui/hub_ui/static/hub_ui/search-combobox.js::enhance
@@ -27,6 +27,7 @@ Chủ dự án quyết (2026-12-07): người dùng phải nhận ra đây là c
 `picker()` thêm nút `.sc-toggle`; `attach()` trả `{isOpen, close, toggle}` để picker điều khiển danh sách và
 gắn ARIA combobox/listbox/option. HubGrid gọi `SearchCombobox.enhance` trên `<select>` của ô lọc, `<select>`
 gốc ẩn nhưng giữ giá trị nên luồng `change`/`_fillSelect` không đổi.
+Từ 1.3.0 combobox chạy một mình: icon SVG nhúng, tự bỏ dấu khi không có `HubFmt`, lớp riêng `.sc-input`/`.sc-dropdown`/`.sc-item` được `hub-ui.css` tạo kiểu trong `:where()`, nên app không dùng Bootstrap (vd back-office dựng bằng CSS riêng) cũng dùng được bản của gói thay vì chép riêng. App có kiểu `button` chung phải tự đặt lại nền cho `.sc-item` (kiểu `:where()` thua mọi selector của app).
 
 ## Chỗ lệch
 - Grid chỉ enhance khi `search-combobox.js` đã nạp **trước** `hub-grid.js`; nạp sau thì lặng lẽ giữ
