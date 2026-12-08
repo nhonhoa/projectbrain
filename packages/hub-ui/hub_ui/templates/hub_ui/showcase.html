@@ -361,6 +361,20 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
         <div class="sc-demo-out mt-2" id="sc-dr-out"></div>
     </section>
 
+    <section class="sc-demo-section" id="sc-frame">
+        <h2>HubFrame <small>iframe chưa tải xong hiện "Đang tải…" (tự chạy, không cần khai gì)</small></h2>
+        <div class="d-flex flex-wrap gap-3 align-items-start">
+            <div><div class="small text-muted">Chưa có src: còn chờ</div>
+                <iframe id="sc-frame-demo" title="Đang chờ" class="border" style="width: 260px; height: 140px;"></iframe></div>
+            <div><div class="small text-muted">data-hub-frame="off"</div>
+                <iframe title="Đã tắt" class="border" data-hub-frame="off" style="width: 260px; height: 140px;"></iframe></div>
+        </div>
+        <div class="mt-2 d-flex gap-2">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="sc-frame-load">Nạp nội dung</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="sc-frame-reset">Hiện lại trạng thái chờ</button>
+        </div>
+    </section>
+
     <section class="sc-demo-section" id="sc-dialog">
         <h2>UIDialog <small>alert / confirm / prompt / toast (bấm để mở)</small></h2>
         <div class="d-flex gap-2 flex-wrap">
@@ -447,6 +461,14 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
     HubTable.empty("sc-table-empty-body", 3, "Không có dữ liệu", "Thử đổi bộ lọc.");
     HubTable.loading("sc-table-loading", true);
     $("sc-table-filter").addEventListener("input", () => HubDom.filterRows("sc-table-filter", "#sc-table-data tbody tr"));
+
+    // --- HubFrame: iframe tự được theo dõi; apply() chỉ để xem lại trạng thái chờ
+    $("sc-frame-load").addEventListener("click", () => { $("sc-frame-demo").srcdoc = "<p style='font-family:sans-serif'>Nội dung đã tải.</p>"; });
+    $("sc-frame-reset").addEventListener("click", () => {
+        const frame = $("sc-frame-demo");
+        frame.srcdoc = "";
+        frame.addEventListener("load", () => HubFrame.apply(frame), { once: true });
+    });
 
     // --- HubPager client
     const out = $("sc-pager-out");

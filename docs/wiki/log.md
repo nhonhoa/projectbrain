@@ -11,3 +11,5 @@ One line per ingest or edit: `## [YYYY-MM-DD] <ingest|edit|review> | <what>`.
 ## [2026-12-03] edit | quyết định giảm tải file quy tắc agent khi onboard, khối link pbrain:moved
 
 ## [2026-12-03] edit | quyết định skill hướng tới các agent coding phổ biến, port bởi chính agent, alias /sam
+
+## [2026-12-08] edit | quyết định trạng thái chờ của iframe trong hub-ui; sổ tay control thêm bước đổi số bản ở test

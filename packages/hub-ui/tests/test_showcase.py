@@ -21,6 +21,7 @@ SHOWCASE = TEMPLATES / "showcase.html"
 JS_MODULES = [
     "HubFmt", "HubNumber", "HubState", "HubTabs", "HubApi", "HubDom", "HubFilterBar", "HubDate",
     "HubPeriod", "HubTable", "HubPager", "SearchCombobox", "UIDialog", "HubGrid", "HubDateRange",
+    "HubFrame",
 ]
 
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0
+
+### Added
+
+- `HubFrame` in `hub-ui.js`: a slow iframe shows a spinner and "Đang tải…" instead of a blank box, until its
+  `load` event. It applies by itself to every iframe on every page loading `hub-ui.js`, including ones inserted
+  later; opt out with `data-hub-frame="off"`. See README, "HubFrame", for the limits.
+- Showcase block `#sc-frame`.
+
 ## 2.0.0
 
 Numbers are read and written by a locale the project declares. **Without a declaration `HubNumber` no longer

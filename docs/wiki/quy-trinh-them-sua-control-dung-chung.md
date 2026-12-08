@@ -7,7 +7,7 @@ tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
 status: active
 trust: requested
 verified: 2026-12-08
-verified_hash: c47f301ada614916
+verified_hash: dd56e8775cf596dc
 covers:
   - packages/hub-ui/pyproject.toml
   - packages/hub-ui/tests/test_showcase.py
@@ -61,12 +61,15 @@ thật. Với `hub-ui`:
    `ROOT_URLCONF="hub_ui.urls"` rồi `runserver`; bản "trước" lấy bằng `git archive HEAD packages/hub-ui`.
    Dùng cổng trống do hệ điều hành cấp và kiểm tiêu đề trang trước khi chụp: cổng đã bị app khác giữ thì
    công cụ vẫn chụp trang của app đó mà không báo lỗi.
+   Script tạm phải bật context processor `request` (thiếu thì trang là trang lỗi). Công cụ chỉ chụp
+   2400px đầu: control nằm thấp hơn thì gọi trình duyệt headless với `--window-size` cao hơn.
 4. Có nơi dùng: chạy test của nơi đó với bản mới và mở thật chức năng bị chạm
    ([Sổ đăng ký nơi dùng gói chung](quyet-dinh-so-dang-ky-noi-dung-goi.md)).
 
 ### 5. Phát hành và đăng ký
 1. Lên số phiên bản ở `pyproject.toml` và `__version__`, ghi `CHANGELOG.md` (đổi hành vi hay tên là số
-   lớn, thêm tùy chọn là số giữa, sửa lỗi là số nhỏ).
+   lớn, thêm tùy chọn là số giữa, sửa lỗi là số nhỏ). Đổi luôn số bản mà `tests/test_static_dir.py` kiểm (chỗ duy nhất được sửa
+trong test đã phát hành khi lên bản) và tag ghim trong lệnh cài ở README của gói.
 2. Commit, gắn tag `<gói>-v<x.y.z>`, push nhánh và tag (repo public: hỏi chủ dự án trước khi push).
 3. Ở repo kiến thức riêng: thêm entry vào reuse catalog cho mỗi control mới (`use_when` ghi
    `[package <gói> >= x.y.z, file]`, từ khóa không dấu), cập nhật trang mô tả gói, ghi log; push. App lấy
@@ -100,4 +103,5 @@ thật. Với `hub-ui`:
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Combobox của hub-ui luôn có mũi tên, ô lọc select của HubGrid dùng chung combobox đó](quyet-dinh-hub-ui-combobox-mui-ten-va-select-cua-grid.md)
 - được trỏ tới bởi: [Ô lọc chữ/số của HubGrid xóa bằng nút x trong ô, phễu chỉ hiện khi có phép so sánh](quyet-dinh-hub-grid-nut-x-trong-o-loc.md) (xem thêm)
+- được trỏ tới bởi: [Trạng thái chờ của iframe xử lý một lần trong hub-ui, bằng ảnh nền](quyet-dinh-hub-ui-trang-thai-cho-cua-iframe.md) (xem thêm)
 <!-- /pbrain:refs -->

@@ -9,7 +9,7 @@
 - **Hook và tự động hoá** (4) - hook của Claude Code, agy và Codex: khi nào chạy, được phép chặn gì
 - **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
-- **Gói dùng chung** (7) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
+- **Gói dùng chung** (8) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
 - **Skill cho agent** (5) - skill dùng chung cho Claude Code, agy và Codex: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
@@ -93,6 +93,7 @@
 - [hub-ui đọc số theo locale dự án khai, không khai thì không đụng vào ô nhập](quyet-dinh-hub-ui-doc-so-theo-locale.md) - Từ hub-ui 2.0.0, quy tắc đọc số (Python và JS giống nhau) chỉ bật khi dự án khai locale; không khai thì ô data-hub-number là ô chữ thường; không bao giờ lấy locale của trình duyệt hay hệ điều hành. `hub-ui` `so` `locale` `hubnumber` `parse-number` *(requested)*
 - [Ô lọc chữ/số của HubGrid xóa bằng nút x trong ô, phễu chỉ hiện khi có phép so sánh](quyet-dinh-hub-grid-nut-x-trong-o-loc.md) - Ô lọc text/number của HubGrid có nút x ở mép phải trong ô để xóa lọc cột đó; nút phễu chỉ hiện khi menu có phép so sánh để chọn, không còn phễu chỉ chứa mỗi "Xóa lọc". `hub-ui` `hubgrid` `bo-loc` `giao-dien`
 - [Sổ đăng ký nơi dùng gói chung sinh bằng quét, phần khai tay để ngoài repo](quyet-dinh-so-dang-ky-noi-dung-goi.md) - pbrain consumers quét các dự án đã đăng ký trên máy để biết ai dùng một gói chung, bản nào và kiểm hồi quy ở đâu; chỉ phần quét không thấy mới khai tay, trong file của máy. `consumers` `hoi-quy` `registry`
+- [Trạng thái chờ của iframe xử lý một lần trong hub-ui, bằng ảnh nền](quyet-dinh-hub-ui-trang-thai-cho-cua-iframe.md) - Iframe tải chậm hiện "Đang tải…" nhờ HubFrame của hub-ui tự áp cho mọi iframe, bằng ảnh nền của chính iframe, không bọc hay phủ lớp lên nó. `hub-ui` `iframe` `loading` `giao-dien`
 
 ## Skill cho agent
 

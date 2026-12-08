@@ -7,8 +7,8 @@ formatting by a declared locale (Vietnamese `1.234.567,89` or en-US). Vietnamese
 ## Install
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.0.0#subdirectory=packages/hub-ui"
-pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.0.0#subdirectory=packages/hub-ui"  # Django app
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.1.0#subdirectory=packages/hub-ui"
+pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.1.0#subdirectory=packages/hub-ui"  # Django app
 ```
 
 Since 0.5.0 Django is an optional extra (`[django]`): the JS/CSS and `hub_ui.static_dir()` work without it.
@@ -53,7 +53,8 @@ Bootstrap or your own CSS override them.
 JS (`hub_ui/hub-ui.js`, all attached to `window`): `HubFmt` (number/date formatting),
 `HubNumber` (number inputs, see "Numbers"), `HubState` (localStorage), `HubApi` (fetch with CSRF + errors),
 `HubDom`, `HubFilterBar` (collapsible filter bar), `HubDate`, `HubPeriod` (month/range/day picker),
-`HubTable` (viewport-fitting table, loading, empty state, sorting).
+`HubTable` (viewport-fitting table, loading, empty state, sorting), `HubPager` (client-side pager),
+`HubFrame` (loading state for iframes).
 
 JS (`hub_ui/search-combobox.js`): `SearchCombobox` (`attach`, `picker`, `enhance`, `register`, `fromApi`).
 
@@ -139,6 +140,23 @@ leaves `1.25`, which is 1.25 (shown as `1,25` once the field is left).
 
 A new locale is one line in `NUMBER_LOCALES` of `hub_ui/formatting.py`, one in `hub-ui.js` and one in
 `DECIMAL_MARKS` of `hub-grid.js` (a test compares the three).
+
+## HubFrame: loading state for iframes
+
+Every `<iframe>` on a page that loads `hub-ui.js` (also those inserted later) shows a spinner and "Đang tải…"
+until it fires `load`. No setup, no CSS or Bootstrap needed; load the script in `<head>`. The indicator is the
+iframe's own inline background image: the element is never wrapped, moved or re-created and `src` is not touched.
+
+Opt out with `data-hub-frame="off"`. An iframe with its own inline background image is left alone.
+
+Limits:
+
+- It covers only the time until the iframe `load` event, not what the embedded page loads afterwards, and it
+  does not come back on later navigations.
+- An iframe that never gets a document keeps the spinner (no `src`, or a response that is a download). Opt out
+  for hidden helper frames.
+- A page that allows images only from listed sources (CSP `img-src`) must also allow `data:`.
+- Iframes inside a shadow root are not seen. Iframes already on a fully loaded page are left alone.
 
 ## HubGrid / HubDateRange
 
@@ -288,7 +306,7 @@ onClear(), presets: true, min, max})`; values are `YYYY-MM-DD` / `YYYY-MM-DDTHH:
 ## Use from a non-Django app
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.0.0#subdirectory=packages/hub-ui"
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.1.0#subdirectory=packages/hub-ui"
 ```
 
 ```python

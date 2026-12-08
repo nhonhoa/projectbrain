@@ -10,6 +10,7 @@
      HubFilterBar  thanh lọc thu gọn/mở rộng, chip tóm tắt, nhớ trạng thái, nút Xem có spinner.
      HubPeriod     chọn kỳ: month (◀ tháng/năm ▶), range (preset + từ/đến), day (◀ ngày ▶).
      HubTable      bảng: vừa viewport, loading overlay, empty-state, sort client theo th[data-sort].
+     HubFrame      mọi <iframe> hiện "Đang tải…" đến khi load; tự chạy, tắt bằng data-hub-frame="off".
    Locale số: dự án khai bằng <html data-hub-locale="vi-VN"> ({% hub_locale_attr %}). Không khai thì
    HubNumber không đụng vào ô nhập. KHÔNG bao giờ lấy locale của trình duyệt / hệ điều hành.
    Tự khởi tạo theo data-attribute khi DOMContentLoaded:
@@ -1059,6 +1060,80 @@
         },
     };
 
+    // ---------------------------------------------------------------- HubFrame
+    // Trạng thái chờ của iframe là ảnh NỀN của chính nó. Không bọc, di chuyển hay tạo lại iframe và không
+    // đụng src: di chuyển iframe là tải lại, mà URL mở ứng dụng có thể chỉ dùng được một lần.
+    // Không cần hub-ui.css hay Bootstrap.
+    const HubFrame = (function () {
+        const SVG = '<svg xmlns="http://www.w3.org/2000/svg" id="hub-frame" width="120" height="60">' +
+            '<g fill="none" stroke-width="3"><circle cx="60" cy="20" r="14" stroke="#ced4da"/>' +
+            '<path d="M60 6a14 14 0 0 1 14 14" stroke="#6c757d" stroke-linecap="round">' +
+            '<animateTransform attributeName="transform" type="rotate" from="0 60 20" to="360 60 20" ' +
+            'dur="0.8s" repeatCount="indefinite"/></path></g>' +
+            '<text x="60" y="54" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" ' +
+            'fill="#6c757d">Đang tải…</text></svg>';
+        const IMAGE = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(SVG)}")`;
+        const MARK = encodeURIComponent('id="hub-frame"');
+        const PROPS = ["backgroundImage", "backgroundRepeat", "backgroundPosition"];
+        const saved = new WeakMap(); // iframe → giá trị style trước khi đặt spinner
+        const ours = (frame) => frame.style.backgroundImage.includes(MARK);
+
+        function apply(frame) {
+            if (frame.getAttribute("data-hub-frame") === "off") return;
+            if (ours(frame)) { // bản sao (cloneNode) của iframe đang chờ mang theo style của spinner
+                if (!saved.has(frame)) saved.set(frame, ["", "", ""]);
+                return;
+            }
+            if (!["", "none", "initial"].includes(frame.style.backgroundImage)) return; // trang có ảnh nền riêng
+            saved.set(frame, PROPS.map((p) => frame.style[p]));
+            frame.style.backgroundImage = IMAGE;
+            frame.style.backgroundRepeat = "no-repeat";
+            frame.style.backgroundPosition = "center center";
+        }
+
+        function clear(frame) {
+            const before = saved.get(frame);
+            if (!before) return;
+            saved.delete(frame);
+            if (ours(frame)) PROPS.forEach((p, i) => { frame.style[p] = before[i]; });
+        }
+
+        /** false: `load` của trang trắng ban đầu (chưa có src), script có thể gán src sau. */
+        function hasDocument(frame) {
+            if (frame.hasAttribute("srcdoc")) return true;
+            const src = (frame.getAttribute("src") || "").trim();
+            if (src && !/^about:blank/i.test(src)) return true;
+            // Không có src nhưng vẫn có thể đã nhận trang, vd <form target="tên iframe">.
+            try {
+                return !!frame.contentWindow && !/^about:blank/.test(frame.contentWindow.location.href);
+            } catch (e) { return true; } // khác origin
+        }
+
+        function start() {
+            if (typeof MutationObserver !== "function" || !document.documentElement) return;
+            // `load` không nổi bọt: nghe ở pha capture nên không lỡ iframe nào, kể cả chèn sau.
+            document.addEventListener("load", (ev) => {
+                const el = ev.target;
+                if (el && el.nodeName === "IFRAME" && hasDocument(el)) clear(el);
+            }, true);
+            new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((node) => {
+                if (node.nodeName === "IFRAME") apply(node);
+                else if (node.querySelectorAll) node.querySelectorAll("iframe").forEach(apply);
+            }))).observe(document.documentElement, { childList: true, subtree: true });
+            // Iframe có trước script: trang đã tải xong thì để yên; chưa xong thì có thể nó đã load rồi,
+            // nên đến `load` của trang là bỏ spinner (trừ iframe lazy, chưa chắc đã tải).
+            if (document.readyState === "complete") return;
+            const early = Array.from(document.querySelectorAll("iframe"));
+            early.forEach(apply);
+            window.addEventListener("load", () => early.forEach((el) => {
+                if (el.getAttribute("loading") !== "lazy" && hasDocument(el)) clear(el);
+            }));
+        }
+
+        start();
+        return { apply, clear };
+    })();
+
     // ------------------------------------------------------------ Khởi tạo
     function boot() {
         // Nút [data-hub-delete]: xóa bản ghi theo data-attribute (xem HubApi.deleteItem).
@@ -1103,4 +1178,5 @@
     window.HubNumber = HubNumber;
     window.HubTable = HubTable;
     window.HubPager = HubPager;
+    window.HubFrame = HubFrame;
 })();
