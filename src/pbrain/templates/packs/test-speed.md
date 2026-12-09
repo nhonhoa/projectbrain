@@ -11,8 +11,14 @@ when: a test suite takes more than a few minutes, or when adding, marking or run
 - Set the hasher where the test runner always loads it (root conftest or the test settings module),
   not behind a check on `sys.argv` or the command name: such a check silently does nothing under
   pytest. Confirm it took effect with a timing, not by reading the code.
-- Full-suite runs use pytest-xdist (`-n <N> --dist worksteal`, N below the database connection limit).
+- Full-suite runs use pytest-xdist with `-n auto`, never a fixed worker count: the machine is shared by
+  agents, so the worker count follows the cores that are free right now. Implement
+  `pytest_xdist_auto_num_workers` in the root conftest (needs `pytest-xdist[psutil]`): physical cores
+  x (1 - CPU load sampled for about half a second), capped by an environment variable (default 8,
+  since each worker needs its own test database connection), at least 1. Use `--dist worksteal`.
   Do not put `-n` in `addopts`: worker start-up makes a one-file run several times slower.
+  Django's own runner has no such hook (`--parallel auto` takes every core): pass it a number computed
+  the same way.
 - Tests over about 30 s carry a registered `slow` marker (`--strict-markers`). Inner loop: one file or
   app. Before commit: everything except `slow`. Before merge or push: the full suite, required when the
   change touches what the slow tests cover.

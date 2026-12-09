@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-09
+### Changed
+
+- `test-speed` pack: the xdist worker count is never fixed; run `-n auto` and let `pytest_xdist_auto_num_workers` in the root conftest pick physical cores x free CPU, capped by an environment variable and at least 1. Django's own runner gets a number computed the same way.
+
 ## [0.18.0] - 2026-12-09
 ### Added
 
