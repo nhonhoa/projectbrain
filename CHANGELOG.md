@@ -6,9 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.18.0] - 2026-12-09
 ### Added
 
-- Rule pack `test-speed`: measure before optimizing, a cheap password hasher in the test session, pytest-xdist for full runs (never `-n` in `addopts`), a registered `slow` marker with tiers (inner loop, before commit, before merge), and separate test database names for concurrent agents.
+- Rule pack `test-speed`: measure before optimizing, a cheap password hasher in the test session, pytest-xdist for full runs (never `-n` in `addopts`), a registered `slow` marker with tiers (inner loop, before commit, before merge), and separate test database names for concurrent agents. The hasher is set where the runner always loads it, never behind a check on `sys.argv`, and confirmed by a timing.
 
 ## [0.17.3] - 2026-12-06
 ### Changed
