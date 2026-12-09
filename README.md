@@ -415,7 +415,7 @@ recreated (forks and release archives keep the old history).
 Working rules that proved useful, kept short and chosen per project. Nothing is added unless asked.
 
 ```
-pbrain packs list                      # core, refactor-safe, generalize, data-safety, web, pdk, sdk, api
+pbrain packs list                      # core, refactor-safe, generalize, data-safety, web, pdk, sdk, api, test-speed
 pbrain packs add core data-safety      # writes the choice to pbrain.toml, then the rules
 pbrain packs sync                      # after an upgrade: rewrite, then review the diff
 pbrain packs remove data-safety

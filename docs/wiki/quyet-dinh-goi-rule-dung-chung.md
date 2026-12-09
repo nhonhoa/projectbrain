@@ -40,6 +40,7 @@ Tiêu chuẩn của một gói:
 Gói ở `src/pbrain/templates/packs/`, lệnh ở `src/pbrain/packs.py` (`pbrain packs list|show|add|remove|sync`). `pbrain init --packs` và câu hỏi cuối của wizard chọn gói lúc cài; mặc định không chọn gì.
 
 ## Chỗ lệch
+- Đợt bốn (2026-12-09) thêm gói `test-speed`, rút từ một suite hơn một nghìn test chạy 25–30 phút: đo trước, đổi hasher mật khẩu trong test, chạy song song bằng xdist chỉ cho lần chạy toàn bộ (không đặt `-n` trong addopts vì khởi động worker làm file lẻ chậm hơn), đánh dấu `slow` và chia tầng, tên database test riêng cho từng agent chạy cùng lúc.
 - Đợt ba (2026-12-06) thêm gói `api` (endpoint và công cụ MCP): tra rồi dùng lại hoặc mở rộng trước khi tạo mới; cùng
   business thì một bên gọi lại bên kia (SSOT) và xử lý ngay khi gặp; danh mục route sinh từ app, có test kiểm.
   Chủ dự án quyết thêm: họ module cùng loại làm chung trước, riêng chỉ khi không khái quát được, lớp chung mặc định
