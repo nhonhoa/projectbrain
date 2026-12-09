@@ -2,6 +2,7 @@
 
 import io
 import os
+import shutil
 import subprocess
 import sys
 from datetime import date, timedelta
@@ -98,20 +99,36 @@ def helpers():
     return Helpers
 
 
-@pytest.fixture
-def project(tmp_path):
-    """Clean git project: config, wiki page covering ``src/app.py::total``, committed."""
-    init_repo(tmp_path)
-    write(tmp_path, "src/app.py", "def total(x):\n    return x + 1\n")
-    write(tmp_path, "pbrain.toml", 'project = "demo"\n[check]\nruff = false\n')
+def _build_project(root):
+    init_repo(root)
+    write(root, "src/app.py", "def total(x):\n    return x + 1\n")
+    write(root, "pbrain.toml", 'project = "demo"\n[check]\nruff = false\n')
     from pbrain.config import load
     from pbrain.init import install_wiki
 
-    install_wiki(load(tmp_path))
-    write(tmp_path, "docs/wiki/totals.md", PAGE.format(verified=date.today().isoformat()))
-    write(tmp_path, "docs/wiki/index.md", "- [Totals](totals.md) - totals\n")
+    install_wiki(load(root))
+    write(root, "docs/wiki/totals.md", PAGE.format(verified=date.today().isoformat()))
+    write(root, "docs/wiki/index.md", "- [Totals](totals.md) - totals\n")
     yesterday = date.today() - timedelta(days=1)
-    commit_all(tmp_path, f"{yesterday.isoformat()}T12:00:00")
+    commit_all(root, f"{yesterday.isoformat()}T12:00:00")
+
+
+@pytest.fixture(scope="session")
+def _project_template(tmp_path_factory):
+    """The clean project, built once per session; tests get a copy (a git repo costs seconds)."""
+    root = tmp_path_factory.mktemp("project-template")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("PBRAIN_HOME", str(tmp_path_factory.mktemp("template-home")))
+        mp.setenv("PBRAIN_AUTOSERVE", "0")
+        mp.setattr("pbrain.agentmemory._home", lambda: tmp_path_factory.mktemp("template-user"))
+        _build_project(root)
+    return root
+
+
+@pytest.fixture
+def project(tmp_path, _project_template):
+    """Clean git project: config, wiki page covering ``src/app.py::total``, committed."""
+    shutil.copytree(_project_template, tmp_path, dirs_exist_ok=True)
     return tmp_path
 
 

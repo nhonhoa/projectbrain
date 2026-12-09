@@ -17,7 +17,7 @@ $env:PYTHONPATH = "$source;$skillkit"
 & $python -m ruff check .
 ```
 
-Test tiers (rules: `docs/agent-rules/test-speed.md`; needs `pip install "pytest-xdist[psutil]"`; times
+Test tiers (rules: `docs/agent-rules/test-speed.md`; needs `pip install -e ".[test]"`; times
 measured on a 64-core machine, sequential run was 26 min 28 s). `-n auto` takes physical cores x free CPU,
 capped by `PYTEST_MAX_WORKERS` (default 8); the slow tests are the git-heavy resync and check tests.
 

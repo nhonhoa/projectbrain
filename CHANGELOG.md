@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-09
+### Changed
+
+- `test-speed` pack: Django `--parallel` without a number or `auto` takes every CPU, so the number comes from the script that starts the tests (and `tblib` for worker errors); small suites (under about a minute) use the hasher only; file-based SQLite test databases get one file per worker; load-sensitive process and timing tests carry a `serial` marker and run in their own pass.
+
 ## [0.18.1] - 2026-12-09
 ### Changed
 
