@@ -42,7 +42,7 @@ Use the choices exposed by the current spawn tool. These are starting points whe
 |---|---|---|
 | Lookup, log reading, checkable extraction | `gpt-5.6-luna` | low |
 | Image reading, visual verification | `gpt-6.1-terra` | low or medium |
-| Implementation from a brief, tests, multi-file investigation | `gpt-6.2-sol` | medium |
+| Implementation from a brief, tests, multi-file investigation | `gpt-6.1-sol` | medium |
 | Architecture, difficult diagnosis, high-impact review | `gpt-6.2-astra` | medium or high |
 
 If a model is unavailable, choose an advertised equivalent or inherit the session model. With
