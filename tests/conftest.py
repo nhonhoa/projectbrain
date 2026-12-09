@@ -10,6 +10,16 @@ import pytest
 
 from pbrain import cli
 
+
+def pytest_xdist_auto_num_workers(config):
+    """`-n auto`: physical cores x free CPU, capped by PYTEST_MAX_WORKERS (default 8)."""
+    import psutil
+
+    cores = psutil.cpu_count(logical=False) or os.cpu_count() or 1
+    free = 1 - psutil.cpu_percent(interval=0.5) / 100
+    cap = int(os.environ.get("PYTEST_MAX_WORKERS", "8"))
+    return max(1, min(cap, int(cores * free)))
+
 CATALOG = r"""
 REUSE_CATALOG = (
     {"name": "Notify", "kind": "js", "path": "src/notify.js", "symbol": "Notify",

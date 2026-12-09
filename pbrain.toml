@@ -30,3 +30,6 @@ public = true
 
 [cases]
 dir = "docs/wiki/cases"
+
+[packs]
+use = ["test-speed"]

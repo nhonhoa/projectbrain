@@ -36,3 +36,14 @@ Skill trong `plugins/skills/`: chỉ sửa `plugins/skills/<skill>/src/`, rồi 
 tay). Quy tắc: `docs/wiki/quy-tac-skill-nguon-duy-nhat.md`.
 Máy có agent mà skill chưa hỗ trợ (`skillkit status` báo `port`): đề xuất port theo
 `skillkit port <skill> --agent <tên>`; xem `docs/wiki/quyet-dinh-skill-ho-tro-agent-pho-bien.md`.
+
+<!-- pbrain:packs:start -->
+<!-- pbrain:packs-version 0.18.1 -->
+## Shared rules
+
+Chosen in `pbrain.toml` `[packs]`, written by `pbrain packs sync`; edit outside the markers. Rules of this project and instructions of the user win over these.
+
+Before the matching work, read the linked file:
+
+- When a test suite takes more than a few minutes, or when adding, marking or running slow tests: [Test speed](docs/agent-rules/test-speed.md)
+<!-- pbrain:packs:end -->

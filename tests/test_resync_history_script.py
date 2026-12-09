@@ -191,6 +191,7 @@ needs_bash = pytest.mark.skipif(BASH is None, reason="needs bash and git")
 
 
 @needs_bash
+@pytest.mark.slow
 @pytest.mark.parametrize("name", list(SCENARIOS))
 def test_no_local_commit_is_lost(tmp_path, name):
     setup, local_work, survives = SCENARIOS[name]
@@ -219,6 +220,7 @@ def test_no_local_commit_is_lost(tmp_path, name):
 
 
 @needs_bash
+@pytest.mark.slow
 def test_dry_run_reports_unbranched_commits(tmp_path):
     world = make_world(tmp_path)
     sc_detached(world["clone"])

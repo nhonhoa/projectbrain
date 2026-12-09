@@ -17,6 +17,14 @@ $env:PYTHONPATH = "$source;$skillkit"
 & $python -m ruff check .
 ```
 
+Test tiers (rules: `docs/agent-rules/test-speed.md`; needs `pip install "pytest-xdist[psutil]"`; times
+measured on a 64-core machine, sequential run was 26 min 28 s). `-n auto` takes physical cores x free CPU,
+capped by `PYTEST_MAX_WORKERS` (default 8); the slow tests are the git-heavy resync and check tests.
+
+- Inner loop: one file, `& $python -m pytest -q tests/test_x.py`.
+- Before commit: `& $python -m pytest -q -n auto -m "not slow"` (527 tests, about 3 min).
+- Before merge or push: `& $python -m pytest -q -n auto --dist worksteal` (539 tests, about 6 min).
+
 Use `& $python -m pbrain ...` for the other pbrain commands in CLAUDE.md.
 Packages under `packages/` have their own test settings. For skillkit, from the root:
 

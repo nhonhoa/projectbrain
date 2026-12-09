@@ -32,3 +32,6 @@ select = ["E", "F", "W", "B", "I"]
 pythonpath = ["src"]
 # Packages under packages/ run their own tests from their folder.
 testpaths = ["tests"]
+# `-n` stays out of addopts: worker start-up makes a one-file run slower. See docs/agent-rules/test-speed.md.
+addopts = "--strict-markers"
+markers = ["slow: takes over about 30 s; skipped by the before-commit tier (-m \"not slow\")"]

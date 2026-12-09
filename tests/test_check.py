@@ -60,6 +60,7 @@ def test_drift_is_warning_only(drift, run_cli):
     assert "1 warning(s)" in out
 
 
+@pytest.mark.slow
 def test_drift_not_reported_for_unrelated_file(project, helpers, run_cli):
     helpers.write(project, "src/other.py", "x = 1\n")
     code, out, _ = run_cli("--root", project, "check")
@@ -73,6 +74,7 @@ def test_instead_of_pattern_fails(guarded, helpers, run_cli, bad_js):
     assert "ERROR    reuse: src/zz.js" in out
 
 
+@pytest.mark.slow
 def test_explicit_files_are_checked(guarded, helpers, run_cli, bad_js):
     helpers.write(guarded, "src/zz.js", bad_js)
     helpers.commit_all(guarded)
