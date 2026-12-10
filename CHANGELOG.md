@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-10
+### Fixed
+
+- `test-speed` pack: the xdist hook `pytest_xdist_auto_num_workers` must be decorated `@pytest.hookimpl(optionalhook=True)`, otherwise pytest aborts with "unknown hook" wherever pytest-xdist is not installed (CI); test dependencies are declared once as a `test` extra that CI and developers both install.
+- `pbrain check`: errors on a `conftest.py` whose `pytest_xdist_*` hook lacks `optionalhook=True`.
+- This repo's CI and Release workflows install `.[test]`; they had failed since the pack was applied, so v0.18.2 and v0.19.0 have no GitHub Release.
+
 ## [0.19.0] - 2026-12-10
 ### Added
 

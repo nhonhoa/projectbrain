@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install
-        run: pip install -e . pytest ruff build
+        run: pip install -e ".[test]" ruff build
 
       - name: Lint
         run: ruff check .

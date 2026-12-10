@@ -63,3 +63,7 @@ Gói ở `src/pbrain/templates/packs/`, lệnh ở `src/pbrain/packs.py` (`pbrai
 ## Liên quan
 - phụ thuộc: [Dự án tự biết pbrain của mình đã cũ](quyet-dinh-nhac-nang-pbrain-luc-mo-phien.md)
 - xem thêm: [Giảm tải file quy tắc của agent](quyet-dinh-giam-tai-file-quy-tac-agent.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Hook xdist trong conftest làm pytest chết khi máy không cài xdist](gotcha-hook-xdist-thieu-optionalhook.md)
+<!-- /pbrain:refs -->

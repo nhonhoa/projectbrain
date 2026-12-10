@@ -122,3 +122,22 @@ def test_changed_files_lists_modified_and_untracked(project, helpers):
     assert changed_files(project) == ["src/app.py", "src/new.py"]
     helpers.git(project, "add", "src/new.py")
     assert changed_files(project, staged=True) == ["src/new.py"]
+
+
+XDIST_HOOK = "def pytest_xdist_auto_num_workers(config):\n    return 2\n"
+
+
+def test_xdist_hook_without_optionalhook_fails(project, helpers, run_cli):
+    helpers.write(project, "tests/conftest.py", "import pytest\n\n\n" + XDIST_HOOK)
+    helpers.commit_all(project)
+    code, out, _ = run_cli("--root", project, "check", "tests/conftest.py")
+    assert code == 1
+    assert "optionalhook=True" in out
+
+
+def test_xdist_hook_with_optionalhook_passes(project, helpers, run_cli):
+    deco = "@pytest.hookimpl(optionalhook=True)\n"
+    helpers.write(project, "tests/conftest.py", "import pytest\n\n\n" + deco + XDIST_HOOK)
+    helpers.commit_all(project)
+    code, _, _ = run_cli("--root", project, "check", "tests/conftest.py")
+    assert code == 0

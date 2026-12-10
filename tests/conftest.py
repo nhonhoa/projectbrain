@@ -12,6 +12,7 @@ import pytest
 from pbrain import cli
 
 
+@pytest.hookimpl(optionalhook=True)
 def pytest_xdist_auto_num_workers(config):
     """`-n auto`: physical cores x free CPU, capped by PYTEST_MAX_WORKERS (default 8)."""
     import psutil
@@ -20,6 +21,7 @@ def pytest_xdist_auto_num_workers(config):
     free = 1 - psutil.cpu_percent(interval=0.5) / 100
     cap = int(os.environ.get("PYTEST_MAX_WORKERS", "8"))
     return max(1, min(cap, int(cores * free)))
+
 
 CATALOG = r"""
 REUSE_CATALOG = (

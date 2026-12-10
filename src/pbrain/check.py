@@ -9,7 +9,8 @@ Steps, in order:
 5. Behavior cases.
 6. Agent rule files: dead links in the moved block (error), files over the token budget (warning).
 7. Shared rule packs waiting for `pbrain packs sync` (warning).
-8. Public repo (``[privacy] public = true``): changed files that name a private term (error);
+8. conftest files with an xdist hook not marked ``optionalhook=True`` (error).
+9. Public repo (``[privacy] public = true``): changed files that name a private term (error);
    with ``--staged`` the content read is the one in the index.
 
 Errors make the command exit 1. Warnings are printed and leave the exit code at 0.
@@ -17,6 +18,7 @@ Errors make the command exit 1. Warnings are printed and leave the exit code at 
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 
@@ -52,6 +54,25 @@ def _ruff(config, paths: list[str]) -> list[str]:
     return [line for line in (done.stdout or done.stderr).splitlines() if line.strip()]
 
 
+_XDIST_HOOK = re.compile(r"^(?P<deco>(?:@.*\n)*)def (pytest_xdist_\w+)", re.MULTILINE)
+
+
+def _xdist_hooks(config, paths: list[str]) -> list[str]:
+    """conftest files whose xdist hook lacks ``optionalhook=True``: pytest aborts without xdist."""
+    errors = []
+    for path in paths:
+        if not path.endswith("conftest.py") or not (config.root / path).is_file():
+            continue
+        text = (config.root / path).read_text(encoding="utf-8", errors="replace")
+        for match in _XDIST_HOOK.finditer(text):
+            if "optionalhook=True" not in match.group("deco"):
+                errors.append(
+                    f"{path}: {match.group(2)} needs @pytest.hookimpl(optionalhook=True); "
+                    "without it pytest fails with 'unknown hook' where xdist is not installed"
+                )
+    return errors
+
+
 def run(
     config, paths: list[str], everything: bool = False, strict: bool = False, staged: bool = False
 ) -> tuple[list, list]:
@@ -63,6 +84,12 @@ def run(
     warnings: list[str] = []
 
     errors += [f"ruff: {line}" for line in _ruff(config, paths)]
+    scope_all = None
+    if everything:
+        from . import privacy as _p
+
+        scope_all = _p.tracked_files(config)
+    errors += [f"pytest: {line}" for line in _xdist_hooks(config, scope_all or paths)]
 
     code = [p for p in paths if guard.in_scope(config, p)]
     if config.reuse.catalog:
