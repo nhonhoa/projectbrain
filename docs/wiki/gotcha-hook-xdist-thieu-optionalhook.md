@@ -12,6 +12,7 @@ sources:
   - src/pbrain/templates/packs/test-speed.md
   - .github/workflows/ci.yml
 verified: 2026-12-10
+verified_hash: 36fc07c1782f8df6
 ---
 ## Ý định
 Gói `test-speed` bảo dự án viết hook `pytest_xdist_auto_num_workers` trong conftest gốc. Hook phải vô hại
