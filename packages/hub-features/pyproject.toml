@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hub-features"
+version = "0.1.0"
+description = "Shared Django feature kit. First feature: release gate (dev / pilot / public) for URLs and menus, with a management page, change log and usage stats."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["Django>=4.2"]
+
+[project.optional-dependencies]
+test = ["pytest", "pytest-django"]
+
+[tool.setuptools.packages.find]
+include = ["hub_features*"]
+
+[tool.setuptools.package-data]
+"hub_features.releases" = ["static/hub_features/*", "templates/hub_features/releases/*"]
+
+[tool.ruff]
+line-length = 110
+extend-exclude = ["**/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

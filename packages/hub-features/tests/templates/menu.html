@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% load hub_features %}{% block content %}
+{% if_feature "labs" %}<a id="labs-link">labs{% feature_badge "labs" %}</a>{% endif_feature %}
+{% if_feature "pub" %}<a id="pub-link">pub{% feature_badge "pub" %}</a>{% endif_feature %}
+{% endblock %}

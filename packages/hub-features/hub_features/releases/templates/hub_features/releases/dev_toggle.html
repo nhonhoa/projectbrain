@@ -1,0 +1,2 @@
+{% if show %}<a href="?{{ param }}=normal" class="hub-feat-toggle" id="hub-feat-toggle"
+   onclick="this.href=location.pathname+(function(){var p=new URLSearchParams(location.search);p.set('{{ param }}','normal');return '?'+p.toString();})()">Chế độ dev · Về chế độ thường</a>{% endif %}

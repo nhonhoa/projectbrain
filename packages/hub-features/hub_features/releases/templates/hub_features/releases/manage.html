@@ -1,0 +1,55 @@
+<h1>Phát hành tính năng</h1>
+<p>Người dùng cuối chỉ thấy tính năng đã phát hành. Chế độ dev: thêm <code>?{{ query_param }}=dev</code> vào địa chỉ (không cấp thêm quyền).</p>
+<table>
+  <thead>
+    <tr><th>Tính năng</th><th>Số URL</th><th>Trạng thái</th>{% if has_scope %}<th>Phạm vi pilot</th>{% endif %}
+        <th>Dùng 30 ngày</th><th>Người</th>{% if has_scope %}<th>Phạm vi</th>{% endif %}<th>Đổi trạng thái</th></tr>
+  </thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td><strong>{{ r.feature.label }}</strong><div><small>{{ r.feature.key }}</small></div></td>
+      <td>{{ r.feature.urls|length }}</td>
+      <td>{{ r.status }}<div><small>{% if r.overridden %}ghi đè{% else %}mặc định{% endif %}</small></div></td>
+      {% if has_scope %}<td>{% for s in r.pilot_scope_labels %}{{ s }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>{% endif %}
+      <td>{{ r.usage.count }}</td>
+      <td>{{ r.usage.users }}</td>
+      {% if has_scope %}<td>{{ r.usage.scopes }}</td>{% endif %}
+      <td>
+        <form method="post" style="display:flex;gap:6px;flex-wrap:wrap">
+          {% csrf_token %}
+          <input type="hidden" name="key" value="{{ r.feature.key }}">
+          <select name="status">
+            {% for value, label in statuses %}<option value="{{ value }}" {% if value == r.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          {% if has_scope %}
+          <select name="pilot_scopes" multiple size="3" title="Phạm vi pilot (khi chọn pilot)">
+            {% for value, label in scope_choices %}<option value="{{ value }}" {% if value in r.pilot_scopes %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          {% endif %}
+          <input name="note" placeholder="Ghi chú (bắt buộc)" required>
+          <button type="submit">Lưu</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<h2>Lịch sử thay đổi gần nhất</h2>
+<table>
+  <thead><tr><th>Thời điểm</th><th>Tính năng</th><th>Từ → sang</th>{% if has_scope %}<th>Phạm vi pilot</th>{% endif %}<th>Người đổi</th><th>Ghi chú</th></tr></thead>
+  <tbody>
+    {% for l in logs %}
+    <tr>
+      <td>{{ l.changed_at|date:"d/m/Y H:i" }}</td>
+      <td>{{ l.key }}</td>
+      <td>{{ l.old_status }} → {{ l.new_status }}</td>
+      {% if has_scope %}<td>{% for s in l.scope_labels %}{{ s }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>{% endif %}
+      <td>{{ l.changed_by|default:"—" }}</td>
+      <td>{{ l.note }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="6">Chưa có thay đổi nào.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
