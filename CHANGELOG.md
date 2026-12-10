@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-10
+### Added
+
+- Rule pack `dev-mode`: wire a Django project to the shared `hub-features` release gate (dev, pilot, public) and dev mode instead of writing one; seven integration steps and rules that keep the gate honest (dev mode grants no permission, every URL classified by a mandatory test, secondary URLs in the same feature, dev mode in `conftest` rather than a looser gate, hide UI only, optional-app seed migrations safe when the app is off, evidence note on status change).
+
 ## [0.18.2] - 2026-12-09
 ### Changed
 

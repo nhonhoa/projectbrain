@@ -27,7 +27,7 @@ nâng cấp có phá gì không. Quy ước:
 - Người dùng cài theo tag, không theo `main`; `main` là nhánh phát triển.
 - Phiên bản nằm ở hai nơi (`pyproject.toml` và `src/pbrain/__init__.py`), workflow release chặn
   nếu hai nơi không khớp với tag.
-- Tag `hub-ui-v*` là chuỗi phiên bản riêng của gói hub-ui, không dính tới chuỗi `v*` này.
+- Tag `hub-ui-v*` là chuỗi phiên bản riêng của gói hub-ui, không dính tới chuỗi `v*` này; tương tự `hub-features-v*` cho gói hub-features.
 
 ## Thực tế
 Đẩy tag `v*` kích hoạt `.github/workflows/release.yml`: lint, test, kiểm tag khớp hai nơi, build, rồi
@@ -49,5 +49,6 @@ tạo GitHub Release với ghi chú lấy từ mục tương ứng trong CHANGEL
 
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Dự án tự biết pbrain của mình đã cũ, nhắc lúc mở phiên để agent của dự án tự nâng](quyet-dinh-nhac-nang-pbrain-luc-mo-phien.md) (phụ thuộc)
+- được trỏ tới bởi: [hub-features là gói riêng, hộp nhiều tính năng dùng chung; phát hành tính năng là sub-app đầu tiên](quyet-dinh-hub-features-phat-hanh-tinh-nang.md) (xem thêm)
 - được trỏ tới bởi: [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md) (xem thêm)
 <!-- /pbrain:refs -->
