@@ -332,11 +332,20 @@
             return data;
         },
         /** Xóa một bản ghi bằng DELETE: hỏi xác nhận → gọi API → gỡ dòng #rowId → toast. Trả true nếu đã xóa.
-         *  opts: {confirm, success, rowId, okText = "Xóa"}. Lỗi hiện qua showError. */
+         *  opts: {confirm, success, rowId, okText = "Xóa", button}. Trong lúc chờ máy chủ, nút Xóa của dialog
+         *  và `button` (nút đã bấm, nếu có) hiện trạng thái chờ (HubBusy). Lỗi hiện qua showError. */
         async deleteItem(url, opts) {
-            if (!await UIDialog.confirm(opts.confirm, { variant: "danger", okText: opts.okText || "Xóa" })) return false;
+            const ask = { variant: "danger", okText: opts.okText || "Xóa" };
+            const call = () => (opts.button
+                ? HubBusy.during(opts.button, () => HubApi.request(url, { method: "DELETE" }))
+                : HubApi.request(url, { method: "DELETE" }));
             try {
-                await HubApi.request(url, { method: "DELETE" });
+                if (UIDialog.actions) {   // dialog chờ máy chủ xong mới đóng
+                    if (!await UIDialog.confirm(opts.confirm, Object.assign(ask, { action: call }))) return false;
+                } else {                  // ui_dialog.html cũ (app tự chép): hỏi rồi mới gọi
+                    if (!await UIDialog.confirm(opts.confirm, ask)) return false;
+                    await call();
+                }
                 const row = opts.rowId ? document.getElementById(opts.rowId) : null;
                 if (row) row.remove();
                 UIDialog.toast(opts.success, "success");
@@ -357,6 +366,138 @@
             return msg;
         },
     };
+
+    // ----------------------------------------------------------------- HubBusy
+    // Trạng thái "đang chờ" của một nút hoặc một vùng (popup, khung nội dung): người dùng thấy việc đang
+    // chạy thay vì nút im lặng, và không bấm lặp được. Dấu hiệu: thuộc tính data-hub-busy (kiểu: button,
+    // inner = nút đã có .spinner-border riêng, region = vùng), class is-loading, aria-busy; nút kiểu button
+    // thêm class hub-busy-btn để hub-ui.css vẽ spinner (không cần Bootstrap hay Tabler).
+    const HubBusy = (function () {
+        const BUTTON = "button, input[type=submit], input[type=button], input[type=reset], a, [role=button]";
+        const pending = new WeakMap();   // phần tử → Promise của during() đang chạy
+        const fromSubmit = new Set();    // nút bật do submit form (tắt khi trang quay lại từ bfcache)
+
+        function resolve(el) {
+            if (typeof el === "string") return document.getElementById(el) || document.querySelector(el);
+            return el || null;
+        }
+
+        /** Bật/tắt trạng thái chờ. Nút: disabled (hoặc aria-disabled với <a>), spinner trước chữ; tắt thì
+         *  trả disabled như trước khi bật. Vùng: lớp phủ "Đang tải..." của .hub-loading. Trả phần tử. */
+        function set(target, on = true) {
+            const el = resolve(target);
+            if (!el) return null;
+            on = !!on;
+            if (on === el.hasAttribute("data-hub-busy")) return el;
+            if (on) {
+                const button = el.matches(BUTTON);
+                const kind = !button ? "region" : (el.querySelector(".spinner-border") ? "inner" : "button");
+                el.setAttribute("data-hub-busy", kind);
+                el.setAttribute("aria-busy", "true");
+                el.classList.add("is-loading");
+                if (kind === "button") el.classList.add("hub-busy-btn");
+                if (!button) {
+                    el.__hubBusyClass = !el.classList.contains("hub-loading") && !el.classList.contains("hub-table-wrap");
+                    if (el.__hubBusyClass) el.classList.add("hub-loading");
+                } else if ("disabled" in el) {
+                    el.__hubBusyWas = el.disabled;
+                    el.disabled = true;
+                } else {
+                    el.__hubBusyWas = el.getAttribute("aria-disabled");
+                    el.setAttribute("aria-disabled", "true");
+                }
+                return el;
+            }
+            const kind = el.getAttribute("data-hub-busy");
+            el.removeAttribute("data-hub-busy");
+            el.removeAttribute("aria-busy");
+            el.classList.remove("is-loading", "hub-busy-btn");
+            fromSubmit.delete(el);
+            if (kind === "region") {
+                if (el.__hubBusyClass) el.classList.remove("hub-loading");
+            } else if ("disabled" in el) {
+                el.disabled = !!el.__hubBusyWas;
+            } else if (el.__hubBusyWas === null || el.__hubBusyWas === undefined) {
+                el.removeAttribute("aria-disabled");
+            } else {
+                el.setAttribute("aria-disabled", el.__hubBusyWas);
+            }
+            return el;
+        }
+
+        function isBusy(target) {
+            const el = resolve(target);
+            return !!el && el.hasAttribute("data-hub-busy");
+        }
+
+        /** Chờ trong khi `work` chạy: work là Promise hoặc hàm trả Promise. Tắt khi xong, kể cả khi lỗi
+         *  (lỗi vẫn ném ra cho nơi gọi). Phần tử đang chờ thì KHÔNG chạy work lần nữa: trả Promise đang
+         *  chạy (hoặc Promise rỗng nếu trạng thái do set() bật). */
+        function during(target, work) {
+            const el = resolve(target);
+            if (el && el.hasAttribute("data-hub-busy")) return pending.get(el) || Promise.resolve(undefined);
+            if (el) set(el, true);
+            let job;
+            try {
+                job = Promise.resolve(typeof work === "function" ? work() : work);
+            } catch (e) {
+                job = Promise.reject(e);
+            }
+            if (!el) return job;
+            const done = job.finally(() => { pending.delete(el); set(el, false); });
+            pending.set(el, done);
+            return done;
+        }
+
+        // Nút đang chờ không nhận bấm, kể cả <a> và [role=button] (không có disabled). Vùng đang chờ đã có
+        // lớp phủ chặn chuột.
+        function guard(ev) {
+            const el = ev.target && ev.target.closest
+                && ev.target.closest('[data-hub-busy="button"], [data-hub-busy="inner"]');
+            if (!el) return;
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+        }
+
+        /** Form hoặc nút submit có data-hub-busy-submit: nút vừa bấm hiện chờ. Bật sau một tick, khi trình
+         *  duyệt đã lấy name=value của nút; không bật nếu có handler đã preventDefault. Giá trị thuộc tính là
+         *  số mili giây tự tắt (cho submit tải file, mở tab mới: trang không đổi nên không ai tắt). */
+        function onSubmit(ev) {
+            const form = ev.target;
+            if (!form || form.nodeName !== "FORM") return;
+            let button = ev.submitter || null;
+            if (button && button.form !== form) button = null;
+            const owner = button && button.hasAttribute("data-hub-busy-submit") ? button
+                : form.hasAttribute("data-hub-busy-submit") ? form : null;
+            if (!owner) return;
+            if (!button) button = form.querySelector("button[type=submit], button:not([type]), input[type=submit]");
+            if (!button) return;
+            const ms = Number(owner.getAttribute("data-hub-busy-submit"));
+            setTimeout(() => {
+                if (ev.defaultPrevented || button.hasAttribute("data-hub-busy")) return;
+                set(button, true);
+                fromSubmit.add(button);
+                if (ms > 0) setTimeout(() => { if (fromSubmit.has(button)) set(button, false); }, ms);
+            }, 0);
+        }
+
+        /** Ô không hợp lệ (validate HTML5) chặn submit: nút của form đó không được ở trạng thái chờ. */
+        function onInvalid(ev) {
+            const form = ev.target && ev.target.form;
+            if (form) Array.from(fromSubmit).filter((b) => b.form === form).forEach((b) => set(b, false));
+        }
+
+        if (typeof document !== "undefined" && document.addEventListener) {
+            document.addEventListener("click", guard, true);
+            document.addEventListener("submit", onSubmit);
+            document.addEventListener("invalid", onInvalid, true);
+            // Back/Forward khôi phục trang (bfcache) với nút còn quay: trả về bình thường.
+            window.addEventListener("pageshow", (ev) => {
+                if (ev.persisted) Array.from(fromSubmit).forEach((b) => set(b, false));
+            });
+        }
+        return { set, during, isBusy };
+    })();
 
     // ------------------------------------------------------------------ HubDom
     const HubDom = {
@@ -483,9 +624,7 @@
         busy(root, on = true) {
             root = HubFilterBar.resolve(root);
             if (!root) return;
-            root.querySelectorAll(".btn[data-loading]").forEach((b) => {
-                b.classList.toggle("is-loading", !!on); b.disabled = !!on;
-            });
+            root.querySelectorAll(".btn[data-loading]").forEach((b) => HubBusy.set(b, on));
         },
         /** Thu gọn / mở rộng bằng code (chỉ có tác dụng khi ô lọc tràn quá 1 dòng). */
         collapse(root, on = true) {
@@ -1142,7 +1281,7 @@
             if (!btn) return;
             ev.preventDefault();
             HubApi.deleteItem(btn.dataset.hubDelete, {
-                confirm: btn.dataset.confirm, success: btn.dataset.success, rowId: btn.dataset.row,
+                confirm: btn.dataset.confirm, success: btn.dataset.success, rowId: btn.dataset.row, button: btn,
             });
         });
         HubDate.boot();
@@ -1179,4 +1318,5 @@
     window.HubTable = HubTable;
     window.HubPager = HubPager;
     window.HubFrame = HubFrame;
+    window.HubBusy = HubBusy;
 })();

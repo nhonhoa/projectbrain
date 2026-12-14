@@ -7,8 +7,8 @@ formatting by a declared locale (Vietnamese `1.234.567,89` or en-US). Vietnamese
 ## Install
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.1.0#subdirectory=packages/hub-ui"
-pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.1.0#subdirectory=packages/hub-ui"  # Django app
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.2.0#subdirectory=packages/hub-ui"
+pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.2.0#subdirectory=packages/hub-ui"  # Django app
 ```
 
 Since 0.5.0 Django is an optional extra (`[django]`): the JS/CSS and `hub_ui.static_dir()` work without it.
@@ -54,7 +54,7 @@ JS (`hub_ui/hub-ui.js`, all attached to `window`): `HubFmt` (number/date formatt
 `HubNumber` (number inputs, see "Numbers"), `HubState` (localStorage), `HubApi` (fetch with CSRF + errors),
 `HubDom`, `HubFilterBar` (collapsible filter bar), `HubDate`, `HubPeriod` (month/range/day picker),
 `HubTable` (viewport-fitting table, loading, empty state, sorting), `HubPager` (client-side pager),
-`HubFrame` (loading state for iframes).
+`HubFrame` (loading state for iframes), `HubBusy` (waiting state of buttons and popups).
 
 JS (`hub_ui/search-combobox.js`): `SearchCombobox` (`attach`, `picker`, `enhance`, `register`, `fromApi`).
 
@@ -157,6 +157,36 @@ Limits:
   for hidden helper frames.
 - A page that allows images only from listed sources (CSP `img-src`) must also allow `data:`.
 - Iframes inside a shadow root are not seen. Iframes already on a fully loaded page are left alone.
+
+## HubBusy: waiting state of buttons and popups
+
+A button that calls the server shows that it is waiting instead of doing nothing, and cannot be clicked twice.
+
+```js
+await HubBusy.during(button, () => HubApi.post(url, body));   // on, then off when done or failed; returns the result
+HubBusy.set(el, true); HubBusy.set(el, false);                // by hand; el = element, id or selector
+HubBusy.isBusy(el);
+const ok = await UIDialog.confirm("Chia sẻ?", { action: () => HubApi.post(url) });   // the dialog waits
+const why = await UIDialog.prompt("Lý do?", { action: (text) => HubApi.post(url, { text }) });
+```
+
+- A button, `<a>` or `[role=button]` gets `data-hub-busy="button"`, `aria-busy="true"`, `.is-loading`,
+  `.hub-busy-btn` (a spinner from `hub-ui.css` replaces its first icon; no Bootstrap or Tabler needed), and is
+  disabled (`aria-disabled` on `<a>`; clicks are swallowed). Off restores the previous `disabled`. A button
+  that already holds a `.spinner-border` (the filter bar's) keeps it (`data-hub-busy="inner"`). Any other
+  element is a region: the `.hub-loading` overlay ("Đang tải...") for a popup body or a panel.
+- `during(el, work)`: `work` is a promise or a function returning one. While `el` is busy a second call does
+  not run `work` again and returns the running promise. The error is rethrown after the state is cleared.
+- `UIDialog.confirm/prompt` with `action`: OK becomes busy, Cancel/Esc/Enter are locked until it settles; then
+  the dialog closes and resolves `true` (prompt: the text, also passed to `action`), or rejects with the error.
+  `UIDialog.actions === true` tells a page that the dialog understands `action`. `[data-hub-delete]` buttons
+  and `HubApi.deleteItem` use it.
+- Forms opt in with `data-hub-busy-submit` on the `<form>` or on one submit button: the button that submitted
+  shows the waiting state one tick after `submit` (so its `name=value` is still sent), not when a handler
+  called `preventDefault` or HTML validation blocked the submit, and it is cleared on Back/Forward (bfcache
+  `pageshow`). It is not on by default: a submit that downloads a file or opens another tab leaves the page in
+  place, so give those a timeout in ms, `data-hub-busy-submit="8000"`.
+- An `<input type=submit>` has no `::before`: it is disabled and shows the progress cursor only.
 
 ## HubGrid / HubDateRange
 
@@ -306,7 +336,7 @@ onClear(), presets: true, min, max})`; values are `YYYY-MM-DD` / `YYYY-MM-DDTHH:
 ## Use from a non-Django app
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.1.0#subdirectory=packages/hub-ui"
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.2.0#subdirectory=packages/hub-ui"
 ```
 
 ```python

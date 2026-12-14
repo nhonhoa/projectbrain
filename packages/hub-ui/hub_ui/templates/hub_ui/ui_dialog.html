@@ -10,6 +10,10 @@ API (đều trả Promise — dùng await trong hàm async):
   await UIDialog.alert(message, {title?, variant?, detail?})   // variant: info|success|warning|danger
   const ok = await UIDialog.confirm(message, {title?, okText?, cancelText?, variant?, detail?})
   UIDialog.toast(message, variant?)                            // thông báo nhỏ góc phải, tự ẩn 3s
+action (tùy chọn, confirm/prompt): hàm gọi máy chủ khi bấm nút xác nhận, trả Promise. Dialog KHÔNG đóng
+ngay: nút xác nhận hiện trạng thái chờ (HubBusy), nút hủy, Esc và Enter bị khóa tới khi xong. Xong thì đóng,
+confirm trả true, prompt trả chuỗi đã nhập (action nhận chuỗi đó). Lỗi thì đóng và Promise bị reject với
+lỗi đó (bắt bằng try/catch, vd HubApi.showError). UIDialog.actions === true: bản này hiểu action.
 Message hiện dạng text (gán bằng textContent: không bao giờ chèn HTML, giữ xuống dòng 
 ).
 detail (tùy chọn, alert/confirm/prompt): khối chi tiết dài hơn, chữ nhỏ, cuộn được, cũng là text thuần.
@@ -25,6 +29,9 @@ window.UIDialog = (function () {
     };
     let overlay = null;
     let pendingResolve = null;
+    let pendingReject = null;
+    let current = null;    // opts của dialog đang mở
+    let working = false;   // action đang chạy: không đóng, không chạy lại
 
     function build() {
         if (overlay) return;
@@ -63,12 +70,49 @@ window.UIDialog = (function () {
         });
     }
 
-    function finish(result) {
-        if (!overlay) return;
+    function close(result, error) {
         overlay.style.display = "none";
-        const resolve = pendingResolve;
-        pendingResolve = null;
-        if (resolve) resolve(result);
+        const resolve = pendingResolve, reject = pendingReject;
+        pendingResolve = pendingReject = current = null;
+        if (error !== undefined) { if (reject) reject(error); } else if (resolve) resolve(result);
+    }
+
+    function finish(result) {
+        if (!overlay || working || !pendingResolve) return;
+        if (result && current && typeof current.action === "function") { run(current); return; }
+        close(result);
+    }
+
+    function run(opts) {
+        const ok = overlay.querySelector("#ui-dialog-ok");
+        const cancel = overlay.querySelector("#ui-dialog-cancel");
+        const field = overlay.querySelector("#ui-dialog-input");
+        const value = opts.input ? (field.value || "").trim() : undefined;
+        if (opts.input && opts.required !== false && !value) { field.focus(); return; }
+        working = true;
+        cancel.disabled = true;
+        // Dialog khác mở đè trong lúc chờ thì kết quả chỉ trả cho dialog này, không đóng dialog kia.
+        const resolve = pendingResolve, reject = pendingReject;
+        const end = (result, error) => {
+            working = false;
+            cancel.disabled = false;
+            if (pendingResolve === resolve) close(result, error);
+            else if (error !== undefined) reject(error);
+            else resolve(result);
+        };
+        const work = () => opts.action(value);
+        let job;
+        if (window.HubBusy) {
+            job = window.HubBusy.during(ok, work);
+        } else {   // trang không nạp hub-ui.js: chỉ khóa nút
+            ok.disabled = true;
+            ok.setAttribute("aria-busy", "true");
+            job = Promise.resolve().then(work).finally(() => { ok.disabled = false; ok.removeAttribute("aria-busy"); });
+        }
+        job.then(
+            () => end(opts.input ? value : true),
+            (err) => end(undefined, err === undefined ? new Error("") : err),
+        );
     }
 
     function show(message, opts) {
@@ -92,9 +136,10 @@ window.UIDialog = (function () {
             field.placeholder = opts.input.placeholder || "";
             field.value = opts.input.value || "";
         }
+        current = opts;
         overlay.style.display = "flex";
         if (opts.input) setTimeout(() => field.focus(), 50); else ok.focus();
-        return new Promise((resolve) => { pendingResolve = resolve; });
+        return new Promise((resolve, reject) => { pendingResolve = resolve; pendingReject = reject; });
     }
 
     function alert(message, opts) {
@@ -109,6 +154,7 @@ window.UIDialog = (function () {
         return show(message, {
             title: opts.title ?? "Xác nhận", variant: opts.variant || "warning", showCancel: true,
             okText: opts.okText || "Đồng ý", cancelText: opts.cancelText || "Hủy", detail: opts.detail,
+            action: opts.action,
         });
     }
 
@@ -124,6 +170,7 @@ window.UIDialog = (function () {
             cancelText: opts.cancelText || "Đóng",
             detail: opts.detail,
             input: { placeholder: opts.placeholder || "", value: opts.value || "" },
+            action: opts.action, required: opts.required,
         }).then((ok) => {
             const value = (overlay.querySelector("#ui-dialog-input").value || "").trim();
             if (!ok) return null;
@@ -149,6 +196,6 @@ window.UIDialog = (function () {
         setTimeout(() => el.remove(), 3000);
     }
 
-    return { alert, confirm, prompt, toast };
+    return { alert, confirm, prompt, toast, actions: true };
 })();
 </script>

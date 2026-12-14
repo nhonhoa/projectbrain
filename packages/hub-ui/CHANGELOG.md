@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.2.0
+
+### Added
+
+- `HubBusy` in `hub-ui.js`: `set(el, on)`, `during(el, promiseOrFn)`, `isBusy(el)`. A waiting button gets
+  `data-hub-busy`, `aria-busy`, `.is-loading` and a spinner from `hub-ui.css` (`.hub-busy-btn`, no Bootstrap
+  needed), is disabled and ignores repeated clicks; any other element gets the `.hub-loading` overlay.
+- Forms opt in with `data-hub-busy-submit` (on the form or one submit button; a number = timeout in ms): the
+  submitter waits one tick after `submit`, keeps its `name=value`, is not marked when the submit is cancelled or
+  blocked by validation, and is cleared on bfcache `pageshow`.
+- `UIDialog.confirm/prompt(message, {action})`: the dialog stays open with a waiting OK button until `action`
+  settles, then resolves (prompt: the text) or rejects with its error; `UIDialog.actions === true`.
+- Showcase block `#sc-busy`.
+
+### Changed
+
+- `HubFilterBar.busy` goes through `HubBusy` (adds `aria-busy`; turning it off restores the previous
+  `disabled` instead of always enabling).
+- `[data-hub-delete]` / `HubApi.deleteItem`: the confirm dialog stays open with a waiting button until the
+  `DELETE` answers, and the clicked button waits too (option `button`). With an older `ui_dialog.html`
+  (no `UIDialog.actions`) it asks first and calls afterwards, as before.
+
 ## 2.1.0
 
 ### Added

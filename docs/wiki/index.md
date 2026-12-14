@@ -9,7 +9,7 @@
 - **Hook và tự động hoá** (4) - hook của Claude Code, agy và Codex: khi nào chạy, được phép chặn gì
 - **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
-- **Gói dùng chung** (10) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
+- **Gói dùng chung** (11) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
 - **Skill cho agent** (5) - skill dùng chung cho Claude Code, agy và Codex: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
@@ -92,6 +92,7 @@
 - [hub-embed tách lõi không phụ thuộc framework, Django và FastAPI là lớp mỏng bên trên](quyet-dinh-hub-embed-loi-khong-framework.md) - Từ 0.4.0 hub-embed có lõi không Django (token khởi chạy với kho cắm được, xác minh token SSO của bên gọi), Django thành extra giữ nguyên API, FastAPI là adapter chỉ dựng response; phần dùng chung không được viết lại trong từng app. `hub-embed` `iframe` `fastapi` `django` `sso`
 - [hub-features là gói riêng, hộp nhiều tính năng dùng chung; phát hành tính năng là sub-app đầu tiên](quyet-dinh-hub-features-phat-hanh-tinh-nang.md) - Cổng phát hành tính năng (dev, pilot, public) và chế độ dev nằm ở gói hub-features chứ không ở hub-ui, vì có model, migration và middleware; hub_features là hộp để thêm các tính năng dùng chung khác. `hub-features` `phat-hanh` `dev-mode` `django` `goi-dung-chung`
 - [hub-ui đọc số theo locale dự án khai, không khai thì không đụng vào ô nhập](quyet-dinh-hub-ui-doc-so-theo-locale.md) - Từ hub-ui 2.0.0, quy tắc đọc số (Python và JS giống nhau) chỉ bật khi dự án khai locale; không khai thì ô data-hub-number là ô chữ thường; không bao giờ lấy locale của trình duyệt hay hệ điều hành. `hub-ui` `so` `locale` `hubnumber` `parse-number` *(requested)*
+- [Nút và popup gọi máy chủ phải hiện trạng thái chờ, dùng HubBusy của hub-ui](quyet-dinh-hub-ui-trang-thai-cho-cua-nut.md) - Nút bấm và nút xác nhận của popup đang chờ máy chủ hiện spinner, aria-busy và không bấm lặp được, qua HubBusy (hub-ui 2.2.0); form submit chỉ bật khi trang khai data-hub-busy-submit. `hub-ui` `loading` `nut-bam` `popup` `giao-dien` *(requested)*
 - [Ô lọc chữ/số của HubGrid xóa bằng nút x trong ô, phễu chỉ hiện khi có phép so sánh](quyet-dinh-hub-grid-nut-x-trong-o-loc.md) - Ô lọc text/number của HubGrid có nút x ở mép phải trong ô để xóa lọc cột đó; nút phễu chỉ hiện khi menu có phép so sánh để chọn, không còn phễu chỉ chứa mỗi "Xóa lọc". `hub-ui` `hubgrid` `bo-loc` `giao-dien`
 - [Sổ đăng ký nơi dùng gói chung sinh bằng quét, phần khai tay để ngoài repo](quyet-dinh-so-dang-ky-noi-dung-goi.md) - pbrain consumers quét các dự án đã đăng ký trên máy để biết ai dùng một gói chung, bản nào và kiểm hồi quy ở đâu; chỉ phần quét không thấy mới khai tay, trong file của máy. `consumers` `hoi-quy` `registry`
 - [Trạng thái chờ của iframe xử lý một lần trong hub-ui, bằng ảnh nền](quyet-dinh-hub-ui-trang-thai-cho-cua-iframe.md) - Iframe tải chậm hiện "Đang tải…" nhờ HubFrame của hub-ui tự áp cho mọi iframe, bằng ảnh nền của chính iframe, không bọc hay phủ lớp lên nó. `hub-ui` `iframe` `loading` `giao-dien`

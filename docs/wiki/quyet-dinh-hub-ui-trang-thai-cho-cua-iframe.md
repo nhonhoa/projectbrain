@@ -6,8 +6,8 @@ summary: Iframe tải chậm hiện "Đang tải…" nhờ HubFrame của hub-ui
 tags: [hub-ui, iframe, loading, giao-dien]
 status: active
 trust: agreed
-verified: 2026-12-08
-verified_hash: 67ed77cf3eac88ad
+verified: 2026-12-14
+verified_hash: 692bd2458e53004c
 covers:
   - packages/hub-ui/hub_ui/static/hub_ui/hub-ui.js
   - packages/hub-ui/tests/test_frame_js.py
@@ -33,3 +33,7 @@ Module `HubFrame` trong `hub-ui.js`; ca kiểm ở `tests/test_frame_js.py`; gi�
 
 ## Liên quan
 - xem thêm: [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Nút và popup gọi máy chủ phải hiện trạng thái chờ, dùng HubBusy của hub-ui](quyet-dinh-hub-ui-trang-thai-cho-cua-nut.md) (xem thêm)
+<!-- /pbrain:refs -->

@@ -137,6 +137,17 @@
     border: .25em solid var(--hub-primary, #00468c); border-right-color: transparent; border-radius: 50%;
     animation: hub-spin .75s linear infinite; z-index: 6;
 }
+/* Nút đang chờ (HubBusy gắn .hub-busy-btn.is-loading): spinner trước chữ, thay icon đầu nút nếu có; không
+   cần Bootstrap. Nút đã có .spinner-border riêng (vd nút Xem của thanh lọc) giữ spinner của nó, không có class
+   này. <input type=submit> không có ::before: chỉ đổi con trỏ và bị disabled. */
+.hub-busy-btn.is-loading { cursor: progress; }
+.hub-busy-btn.is-loading::before {
+    content: ""; display: inline-block; width: .9em; height: .9em; margin-right: .4em; vertical-align: -.125em;
+    border: .15em solid currentColor; border-right-color: transparent; border-radius: 50%;
+    animation: hub-spin .75s linear infinite;
+}
+.hub-busy-btn.is-loading > .bi:first-child, .hub-busy-btn.is-loading > svg:first-child { display: none; }
+.hub-busy-btn.is-loading[aria-disabled="true"] { opacity: .65; }   /* <a>, [role=button]: không có :disabled */
 
 /* Trạng thái rỗng */
 .hub-empty { text-align: center; padding: 2.5rem 1rem; color: var(--hub-muted, #6c757d); }
@@ -207,7 +218,8 @@
     .hub-table-wrap { max-height: none; overflow: visible; border: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .hub-table-wrap.is-loading::before, .hub-loading.is-loading::before { animation: none; }
+    .hub-table-wrap.is-loading::before, .hub-loading.is-loading::before,
+    .hub-busy-btn.is-loading::before { animation: none; }
 }
 
 /* Khung hướng dẫn thu gọn đầu trang (page_guide.html của dự án) */

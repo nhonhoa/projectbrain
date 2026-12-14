@@ -6,8 +6,8 @@ summary: Sổ tay từng bước để thêm hay sửa control trong gói dùng 
 tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
 status: active
 trust: requested
-verified: 2026-12-08
-verified_hash: dd56e8775cf596dc
+verified: 2026-12-14
+verified_hash: 16a644fe5edd1717
 covers:
   - packages/hub-ui/pyproject.toml
   - packages/hub-ui/tests/test_showcase.py
@@ -63,6 +63,10 @@ thật. Với `hub-ui`:
    công cụ vẫn chụp trang của app đó mà không báo lỗi.
    Script tạm phải bật context processor `request` (thiếu thì trang là trang lỗi). Công cụ chỉ chụp
    2400px đầu: control nằm thấp hơn thì gọi trình duyệt headless với `--window-size` cao hơn.
+   Control phải chạy không cần Bootstrap thì thêm một file HTML tạm (ngoài repo) chỉ nạp `hub-ui.css` và
+   `hub-ui.js` qua `file:///`, bật trạng thái bằng script, rồi chụp bằng
+   `chrome --headless=new --user-data-dir=<thư mục tạm> --screenshot=...`. Khi Chrome của người dùng đang mở,
+   lệnh không có `--user-data-dir` riêng sẽ thoát mà không ra ảnh.
 4. Có nơi dùng: chạy test của nơi đó với bản mới và mở thật chức năng bị chạm
    ([Sổ đăng ký nơi dùng gói chung](quyet-dinh-so-dang-ky-noi-dung-goi.md)).
 
@@ -103,6 +107,7 @@ trong test đã phát hành khi lên bản) và tag ghim trong lệnh cài ở R
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Combobox của hub-ui luôn có mũi tên, ô lọc select của HubGrid dùng chung combobox đó](quyet-dinh-hub-ui-combobox-mui-ten-va-select-cua-grid.md)
 - được trỏ tới bởi: [hub-features là gói riêng, hộp nhiều tính năng dùng chung; phát hành tính năng là sub-app đầu tiên](quyet-dinh-hub-features-phat-hanh-tinh-nang.md) (xem thêm)
+- được trỏ tới bởi: [Nút và popup gọi máy chủ phải hiện trạng thái chờ, dùng HubBusy của hub-ui](quyet-dinh-hub-ui-trang-thai-cho-cua-nut.md) (phụ thuộc)
 - được trỏ tới bởi: [Ô lọc chữ/số của HubGrid xóa bằng nút x trong ô, phễu chỉ hiện khi có phép so sánh](quyet-dinh-hub-grid-nut-x-trong-o-loc.md) (xem thêm)
 - được trỏ tới bởi: [Trạng thái chờ của iframe xử lý một lần trong hub-ui, bằng ảnh nền](quyet-dinh-hub-ui-trang-thai-cho-cua-iframe.md) (xem thêm)
 <!-- /pbrain:refs -->
