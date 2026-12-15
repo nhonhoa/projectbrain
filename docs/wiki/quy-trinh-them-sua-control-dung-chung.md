@@ -6,8 +6,8 @@ summary: Sổ tay từng bước để thêm hay sửa control trong gói dùng 
 tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
 status: active
 trust: requested
-verified: 2026-12-14
-verified_hash: 16a644fe5edd1717
+verified: 2026-12-15
+verified_hash: 0bdde8dcd403f50b
 covers:
   - packages/hub-ui/pyproject.toml
   - packages/hub-ui/tests/test_showcase.py
