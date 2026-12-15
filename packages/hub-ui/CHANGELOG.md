@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.3.1
+
+### Fixed
+
+- `UIDialog` and the toast now work over a native `<dialog>` opened with `showModal()`. That dialog sits in the
+  browser's top layer and makes the rest of the page inert, so an overlay attached to `body` was hidden behind
+  it and could not be clicked. The overlay and the toast are now attached inside the open modal dialog (the one
+  holding the focus, else the last one). Escape in the overlay no longer reaches that dialog and closes it.
+- Enter in the prompt input no longer also presses OK of a dialog opened right after it (for example an error
+  alert after a rejected value): Enter's default action is now always prevented inside the dialog.
+- `data-hub-confirm`: when the confirmed resubmit is blocked by form validation, the next submit asks again.
+
 ## 2.3.0
 
 ### Added

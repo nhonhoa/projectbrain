@@ -149,6 +149,35 @@ function page(body, withDialog = true) {
     out.bootstrapLeft = /\b(d-none|card|btn-primary|btn-danger|d-flex|alert-|bi-)\b/.test(
         q("ui-dialog").outerHTML + toast.outerHTML);
 
+    // Dialog modal đang mở (top layer, phần còn lại inert): overlay và toast phải gắn vào trong nó; Esc không lọt ra.
+    const w3 = page(`<dialog id="m" open><button id="mb">Xóa</button></dialog>`);
+    const D3 = w3.document;
+    // jsdom không có showModal()/:modal: giả lập trình duyệt thật, dialog#m là modal đang mở.
+    const qsa = D3.querySelectorAll.bind(D3);
+    D3.querySelectorAll = (sel) => (sel === "dialog:modal" ? [D3.getElementById("m")] : qsa(sel));
+    D3.getElementById("mb").focus();
+    const p3 = w3.UIDialog.confirm("Xóa?");
+    const ov3 = D3.getElementById("ui-dialog");
+    const esc = new w3.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    let escReachedDialog = false;
+    D3.getElementById("m").addEventListener("keydown", () => { escReachedDialog = true; });
+    D3.getElementById("ui-dialog-cancel").dispatchEvent(esc);
+    const r3 = await p3;
+    w3.UIDialog.toast("Xong");
+    out.inModal = { parent: ov3.parentNode.id, escPrevented: esc.defaultPrevented, escReachedDialog, result: r3,
+        toastParent: D3.getElementById("ui-toast-wrap").parentNode.id };
+    // Enter trong ô nhập của prompt: chặn mặc định, để keypress không bấm nút OK của dialog mở ngay sau đó.
+    const w5 = page(``);
+    const p5 = w5.UIDialog.prompt("Kỳ?");
+    const in5 = w5.document.getElementById("ui-dialog-input");
+    in5.value = "x";
+    const enter5 = new w5.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    in5.dispatchEvent(enter5);
+    out.promptEnter = { prevented: enter5.defaultPrevented, value: await p5 };
+    const w4 = page(``);
+    w4.UIDialog.alert("A");
+    out.noModalParent = w4.document.getElementById("ui-dialog").parentNode.nodeName;
+
     process.stdout.write(JSON.stringify(out));
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

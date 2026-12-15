@@ -69,10 +69,16 @@ window.UIDialog = (function () {
         // dialog đè lên modal không gõ được. Chặn focusin nổi lên document để giữ focus trong dialog.
         overlay.addEventListener("focusin", (e) => e.stopPropagation());
         overlay.addEventListener("keydown", (e) => {
-            if (e.key === "Escape") finish(false);
+            if (e.key === "Escape") {
+                // Không để Esc lọt tới <dialog> chứa overlay (nó sẽ tự đóng cả popup phía sau).
+                e.preventDefault();
+                e.stopPropagation();
+                finish(false);
+            }
             else if (e.key === "Enter") {
-                // Enter bấm nút đang focus (nút Hủy thì hủy); chặn click mặc định để không lọt sang dialog kế tiếp.
-                if (e.target && e.target.nodeName === "BUTTON") e.preventDefault();
+                // Enter bấm nút đang focus (nút Hủy thì hủy). Luôn chặn mặc định, cả ở ô nhập: dialog kế tiếp mở
+                // ngay trong lúc xử lý phím này và focus nút OK của nó; không chặn thì keypress Enter bấm luôn nút đó.
+                e.preventDefault();
                 finish(!(e.target && e.target.id === "ui-dialog-cancel"));
             }
         });
@@ -123,6 +129,24 @@ window.UIDialog = (function () {
         );
     }
 
+    // <dialog> mở bằng showModal() nằm ở top layer và làm phần còn lại của trang inert: overlay gắn ở body sẽ
+    // bị che và không bấm được. Có dialog modal đang mở thì gắn overlay (và toast) vào trong dialog đó.
+    function host() {
+        let modals = [];
+        if (typeof document.querySelectorAll === "function") {
+            try { modals = Array.from(document.querySelectorAll("dialog:modal")); }
+            catch (e) { modals = Array.from(document.querySelectorAll("dialog[open]")); }
+        }
+        if (!modals.length) return document.body;
+        const active = document.activeElement;
+        return modals.find((m) => active && m.contains && m.contains(active)) || modals[modals.length - 1];
+    }
+
+    function attach(el) {
+        const h = host();
+        if (h && el.parentNode !== h) h.appendChild(el);
+    }
+
     function show(message, opts) {
         build();
         const variant = opts.variant || "info";
@@ -147,6 +171,7 @@ window.UIDialog = (function () {
             field.value = opts.input.value || "";
         }
         current = opts;
+        attach(overlay);
         overlay.style.display = "flex";
         if (opts.input) setTimeout(() => field.focus(), 50);
         else if (variant === "danger" && opts.showCancel) cancel.focus();   // xóa/hủy dữ liệu: Enter lỡ tay = Hủy
@@ -198,8 +223,8 @@ window.UIDialog = (function () {
             wrap = document.createElement("div");
             wrap.id = "ui-toast-wrap";
             wrap.style.cssText = "position:fixed; right:16px; bottom:16px; z-index:4100; display:flex; flex-direction:column; gap:8px;";
-            document.body.appendChild(wrap);
         }
+        attach(wrap);
         const el = document.createElement("div");
         el.className = `hub-toast hub-toast--${variant || "success"} ui-toast`;
         el.setAttribute("role", "status");

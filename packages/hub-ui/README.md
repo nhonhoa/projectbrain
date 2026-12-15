@@ -7,8 +7,8 @@ formatting by a declared locale (Vietnamese `1.234.567,89` or en-US). Vietnamese
 ## Install
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.0#subdirectory=packages/hub-ui"
-pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.0#subdirectory=packages/hub-ui"  # Django app
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.1#subdirectory=packages/hub-ui"
+pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.1#subdirectory=packages/hub-ui"  # Django app
 ```
 
 Since 0.5.0 Django is an optional extra (`[django]`): the JS/CSS and `hub_ui.static_dir()` work without it.
@@ -370,7 +370,7 @@ onClear(), presets: true, min, max})`; values are `YYYY-MM-DD` / `YYYY-MM-DDTHH:
 ## Use from a non-Django app
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.0#subdirectory=packages/hub-ui"
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.1#subdirectory=packages/hub-ui"
 ```
 
 ```python

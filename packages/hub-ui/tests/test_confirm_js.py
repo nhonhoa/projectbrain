@@ -92,3 +92,14 @@ def test_danger_confirm_focuses_cancel_and_enter_follows_focus(js):
 
 def test_toast_uses_hub_classes(js):
     assert js["toast"]["cls"].startswith("hub-toast hub-toast--danger") and js["toast"]["text"] == "Xong"
+
+
+def test_dialog_goes_inside_an_open_modal_dialog(js):
+    m = js["inModal"]
+    assert m["parent"] == "m" and m["toastParent"] == "m"
+    assert m["escPrevented"] is True and m["escReachedDialog"] is False and m["result"] is False
+    assert js["noModalParent"] == "BODY"
+
+
+def test_enter_in_prompt_input_does_not_leak_to_the_next_dialog(js):
+    assert js["promptEnter"] == {"prevented": True, "value": "x"}
