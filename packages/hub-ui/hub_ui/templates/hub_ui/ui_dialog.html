@@ -18,14 +18,19 @@ Message hiện dạng text (gán bằng textContent: không bao giờ chèn HTML
 ).
 detail (tùy chọn, alert/confirm/prompt): khối chi tiết dài hơn, chữ nhỏ, cuộn được, cũng là text thuần.
 Selector ổn định cho automation: #ui-dialog, #ui-dialog-message, #ui-dialog-ok, #ui-dialog-cancel.
+Không cần Bootstrap hay font `bi`: giao diện là các class .hub-dialog* / .hub-toast* trong hub-ui.css, icon là
+SVG nhúng sẵn, phần ẩn dùng thuộc tính `hidden`. Bàn phím: Esc = hủy; Enter bấm nút đang focus (ô nhập: xác nhận).
+confirm variant "danger" focus nút Hủy lúc mở (Enter lỡ tay không xóa dữ liệu); các variant khác focus nút OK.
 {% endcomment %}
 <script>
 window.UIDialog = (function () {
+    // Icon SVG nhúng sẵn (chuỗi cố định của package, không chứa dữ liệu người dùng); màu theo class variant.
+    const SVG = (body) => '<svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false">' + body + "</svg>";
     const VARIANT_ICON = {
-        info: "bi-info-circle-fill text-primary",
-        success: "bi-check-circle-fill text-success",
-        warning: "bi-exclamation-triangle-fill text-warning",
-        danger: "bi-x-octagon-fill text-danger",
+        info: SVG('<path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.93-9.41-1 4.7c-.07.34.04.5.3.5.19 0 .46-.07.62-.2l-.08.38c-.24.28-.77.5-1.23.5-.6 0-.87-.36-.7-1.12l.73-3.41c.06-.26 0-.34-.26-.4l-.4-.08.07-.35 2.95-.37zM8 4.5a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8z"/>'),
+        success: SVG('<path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.02L7.48 9.4 5.3 7.22a.75.75 0 0 0-1.06 1.06l2.7 2.7a.75.75 0 0 0 1.07-.02l4.04-5.05a.75.75 0 0 0-.02-.96z"/>'),
+        warning: SVG('<path d="M8.98 1.57a1.15 1.15 0 0 0-1.96 0L.17 13.43A1.15 1.15 0 0 0 1.15 15h13.7a1.15 1.15 0 0 0 .98-1.57L8.98 1.57zM8 5c.54 0 .95.46.9.99l-.35 3.5a.55.55 0 0 1-1.1 0l-.35-3.5A.9.9 0 0 1 8 5zm0 6.2a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/>'),
+        danger: SVG('<path d="M4.54.15A.5.5 0 0 1 4.9 0h6.2a.5.5 0 0 1 .36.15l4.39 4.39a.5.5 0 0 1 .15.36v6.2a.5.5 0 0 1-.15.36l-4.39 4.39a.5.5 0 0 1-.36.15H4.9a.5.5 0 0 1-.36-.15L.15 11.46A.5.5 0 0 1 0 11.1V4.9a.5.5 0 0 1 .15-.36L4.54.15zM8 4a.9.9 0 0 0-.9.99l.35 3.5a.55.55 0 0 0 1.1 0l.35-3.5A.9.9 0 0 0 8 4zm0 6.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>'),
     };
     let overlay = null;
     let pendingResolve = null;
@@ -40,22 +45,21 @@ window.UIDialog = (function () {
         overlay.setAttribute("role", "dialog");
         overlay.setAttribute("aria-modal", "true");
         overlay.style.cssText = "position:fixed; inset:0; z-index:4000; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center;";
+        overlay.className = "hub-dialog";
         overlay.innerHTML = `
-            <div class="card border-0 shadow-lg" style="width:min(520px, 92vw);">
-                <div class="card-body p-4">
-                    <div class="d-flex align-items-start gap-3">
-                        <i id="ui-dialog-icon" class="bi fs-3"></i>
-                        <div class="flex-grow-1">
-                            <h6 id="ui-dialog-title" class="fw-bold mb-2"></h6>
-                            <div id="ui-dialog-message" style="white-space:pre-wrap; word-break:break-word;"></div>
-                            <pre id="ui-dialog-detail" class="small text-muted mt-2 mb-0 d-none" style="white-space:pre-wrap; word-break:break-word; max-height:40vh; overflow:auto; font-family:inherit;"></pre>
-                            <input type="text" id="ui-dialog-input" class="form-control form-control-sm mt-3 d-none" autocomplete="off">
-                        </div>
+            <div class="hub-dialog-box" style="width:min(520px, 92vw); background:var(--hub-surface, #fff); color:var(--hub-text, #212529);">
+                <div class="hub-dialog-body">
+                    <span id="ui-dialog-icon" class="hub-dialog-icon" aria-hidden="true"></span>
+                    <div class="hub-dialog-main">
+                        <h6 id="ui-dialog-title" class="hub-dialog-title"></h6>
+                        <div id="ui-dialog-message" style="white-space:pre-wrap; word-break:break-word;" class="hub-dialog-message"></div>
+                        <pre id="ui-dialog-detail" class="hub-dialog-detail" hidden></pre>
+                        <input type="text" id="ui-dialog-input" class="hub-dialog-input" autocomplete="off" hidden>
                     </div>
                 </div>
-                <div class="card-footer bg-light border-0 d-flex justify-content-end gap-2 py-2">
-                    <button type="button" id="ui-dialog-cancel" class="btn btn-outline-secondary btn-sm px-3"></button>
-                    <button type="button" id="ui-dialog-ok" class="btn btn-primary btn-sm px-4 fw-bold"></button>
+                <div class="hub-dialog-foot">
+                    <button type="button" id="ui-dialog-cancel" class="hub-dialog-btn hub-dialog-btn--secondary"></button>
+                    <button type="button" id="ui-dialog-ok" class="hub-dialog-btn hub-dialog-btn--primary"></button>
                 </div>
             </div>`;
         document.body.appendChild(overlay);
@@ -66,7 +70,11 @@ window.UIDialog = (function () {
         overlay.addEventListener("focusin", (e) => e.stopPropagation());
         overlay.addEventListener("keydown", (e) => {
             if (e.key === "Escape") finish(false);
-            else if (e.key === "Enter") finish(true);
+            else if (e.key === "Enter") {
+                // Enter bấm nút đang focus (nút Hủy thì hủy); chặn click mặc định để không lọt sang dialog kế tiếp.
+                if (e.target && e.target.nodeName === "BUTTON") e.preventDefault();
+                finish(!(e.target && e.target.id === "ui-dialog-cancel"));
+            }
         });
     }
 
@@ -118,27 +126,31 @@ window.UIDialog = (function () {
     function show(message, opts) {
         build();
         const variant = opts.variant || "info";
-        overlay.querySelector("#ui-dialog-icon").className = `bi fs-3 ${VARIANT_ICON[variant] || VARIANT_ICON.info}`;
+        const icon = overlay.querySelector("#ui-dialog-icon");
+        icon.className = `hub-dialog-icon hub-dialog-icon--${VARIANT_ICON[variant] ? variant : "info"}`;
+        icon.innerHTML = VARIANT_ICON[variant] || VARIANT_ICON.info;
         overlay.querySelector("#ui-dialog-title").textContent = opts.title || "";
         overlay.querySelector("#ui-dialog-message").textContent = message == null ? "" : String(message);
         const detail = overlay.querySelector("#ui-dialog-detail");
         detail.textContent = opts.detail == null ? "" : String(opts.detail);
-        detail.classList.toggle("d-none", opts.detail == null || opts.detail === "");
+        detail.hidden = opts.detail == null || opts.detail === "";
         const ok = overlay.querySelector("#ui-dialog-ok");
         const cancel = overlay.querySelector("#ui-dialog-cancel");
         ok.textContent = opts.okText || "OK";
-        ok.className = `btn btn-sm px-4 fw-bold ${variant === "danger" ? "btn-danger" : "btn-primary"}`;
+        ok.className = `hub-dialog-btn hub-dialog-btn--${variant === "danger" ? "danger" : "primary"}`;
         cancel.textContent = opts.cancelText || "Hủy";
         cancel.style.display = opts.showCancel ? "" : "none";
         const field = overlay.querySelector("#ui-dialog-input");
-        field.classList.toggle("d-none", !opts.input);
+        field.hidden = !opts.input;
         if (opts.input) {
             field.placeholder = opts.input.placeholder || "";
             field.value = opts.input.value || "";
         }
         current = opts;
         overlay.style.display = "flex";
-        if (opts.input) setTimeout(() => field.focus(), 50); else ok.focus();
+        if (opts.input) setTimeout(() => field.focus(), 50);
+        else if (variant === "danger" && opts.showCancel) cancel.focus();   // xóa/hủy dữ liệu: Enter lỡ tay = Hủy
+        else ok.focus();
         return new Promise((resolve, reject) => { pendingResolve = resolve; pendingReject = reject; });
     }
 
@@ -189,7 +201,7 @@ window.UIDialog = (function () {
             document.body.appendChild(wrap);
         }
         const el = document.createElement("div");
-        el.className = `alert alert-${variant || "success"} shadow-sm py-2 px-3 mb-0 small ui-toast`;
+        el.className = `hub-toast hub-toast--${variant || "success"} ui-toast`;
         el.setAttribute("role", "status");
         el.textContent = message;
         wrap.appendChild(el);

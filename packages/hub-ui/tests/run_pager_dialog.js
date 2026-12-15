@@ -59,13 +59,13 @@ out.html.multi = H.html(H.range(120, 50, 2), [50, 100, 300]);
     const detail = overlay.children["#ui-dialog-detail"];
     out.dialog = {
         message: msg.textContent, messageInnerHtmlTouched: msg.innerHTML !== "",
-        detail: detail.textContent, detailHidden: detail.classList.set.has("d-none"),
+        detail: detail.textContent, detailHidden: detail.hidden,
         whiteSpaceInTemplate: /id="ui-dialog-message" style="white-space:pre-(wrap|line)/.test(html),
     };
     overlay.children["#ui-dialog-ok"].listeners.click[0]();
     await p;
     const p2 = sandbox.UIDialog.confirm("plain");
-    out.dialog.detailHiddenWhenAbsent = detail.classList.set.has("d-none");
+    out.dialog.detailHiddenWhenAbsent = detail.hidden;
     overlay.children["#ui-dialog-cancel"].listeners.click[0]();
     out.dialog.confirmResult = await p2;
     process.stdout.write(JSON.stringify(out));

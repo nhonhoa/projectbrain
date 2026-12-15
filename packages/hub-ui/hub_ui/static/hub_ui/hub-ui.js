@@ -1273,6 +1273,99 @@
         return { apply, clear };
     })();
 
+    // --------------------------------------------------------------- HubConfirm
+    // Thay confirm() native bằng UIDialog cho (1) htmx hx-confirm và (2) form/nút submit có data-hub-confirm.
+    // Không có UIDialog thì htmx giữ confirm() native của nó; form dùng window.confirm. Biến thể và chữ nút:
+    // data-hub-confirm-variant (info|success|warning|danger) và data-hub-confirm-ok, đặt trên chính phần tử.
+    const HubConfirm = (function () {
+        const HTMX_ATTRS = ["hx-get", "hx-post", "hx-put", "hx-patch", "hx-delete"];
+        const confirmed = new WeakSet();   // form vừa được xác nhận: lần submit kế tiếp đi thẳng (một lần)
+        const asking = new WeakSet();      // form đang hiện dialog (không hỏi chồng)
+
+        function options(els, fallbackVariant) {
+            const out = { variant: fallbackVariant };
+            els.forEach((el) => {
+                if (!el || !el.getAttribute) return;
+                if (el.getAttribute("data-hub-confirm-variant")) out.variant = el.getAttribute("data-hub-confirm-variant");
+                if (el.getAttribute("data-hub-confirm-ok")) out.okText = el.getAttribute("data-hub-confirm-ok");
+            });
+            return out;
+        }
+
+        /** Sự kiện htmx:confirm: hỏi bằng UIDialog, đồng ý thì htmx gửi request (issueRequest(true)); nút
+         *  chờ (HubBusy) tới htmx:afterRequest của chính phần tử đó. */
+        function onHtmx(evt) {
+            const d = evt.detail;
+            if (!d || !d.question || !window.UIDialog) return;
+            evt.preventDefault();
+            const elt = d.elt;
+            UIDialog.confirm(d.question, options([elt], "warning")).then((ok) => {
+                if (!ok) return;
+                if (elt && window.HubBusy && elt.addEventListener) {
+                    HubBusy.set(elt, true);
+                    elt.addEventListener("htmx:afterRequest", () => HubBusy.set(elt, false), { once: true });
+                }
+                d.issueRequest(true);
+            });
+        }
+
+        /** Form hoặc nút submit có data-hub-confirm="câu hỏi" (nút thắng form). Chạy ở pha capture, trước mọi
+         *  handler khác (kể cả data-hub-busy-submit): đồng ý thì gửi lại bằng requestSubmit(nút) để name=value
+         *  của nút đi cùng; handler khác chỉ thấy lần gửi đã xác nhận. Form htmx (hx-post...) dùng hx-confirm. */
+        function onSubmit(ev) {
+            const form = ev.target;
+            if (!form || form.nodeName !== "FORM") return;
+            if (confirmed.has(form)) { confirmed.delete(form); return; }
+            if (HTMX_ATTRS.some((a) => form.hasAttribute(a))) return;
+            let button = ev.submitter || null;
+            if (button && button.form !== form) button = null;
+            const owner = button && button.hasAttribute("data-hub-confirm") ? button
+                : form.hasAttribute("data-hub-confirm") ? form : null;
+            const question = owner && owner.getAttribute("data-hub-confirm");
+            if (!question) return;
+            if (!window.UIDialog) {
+                if (!window.confirm(question)) ev.preventDefault();
+                return;
+            }
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            if (asking.has(form)) return;
+            asking.add(form);
+            UIDialog.confirm(question, options([form, button], "danger")).then((ok) => {
+                asking.delete(form);
+                if (ok) resubmit(form, button);
+            }, () => asking.delete(form));
+        }
+
+        function resubmit(form, button) {
+            confirmed.add(form);
+            try {
+                if (typeof form.requestSubmit === "function") {
+                    // submit phát đồng bộ; form không hợp lệ thì không có submit → bỏ cờ để lần sau vẫn hỏi.
+                    form.requestSubmit(button || undefined);
+                    confirmed.delete(form);
+                    return;
+                }
+                if (button && button.name) {   // trình duyệt cũ: mang name=value của nút bằng ô ẩn
+                    const hidden = document.createElement("input");
+                    hidden.type = "hidden"; hidden.name = button.name; hidden.value = button.value;
+                    form.appendChild(hidden);
+                }
+                confirmed.delete(form);
+                form.submit();
+            } catch (e) {
+                confirmed.delete(form);
+                throw e;
+            }
+        }
+
+        if (typeof document !== "undefined" && document.addEventListener) {
+            document.addEventListener("htmx:confirm", onHtmx);
+            document.addEventListener("submit", onSubmit, true);
+        }
+        return { onHtmx, onSubmit };
+    })();
+
     // ------------------------------------------------------------ Khởi tạo
     function boot() {
         // Nút [data-hub-delete]: xóa bản ghi theo data-attribute (xem HubApi.deleteItem).
@@ -1319,4 +1412,5 @@
     window.HubPager = HubPager;
     window.HubFrame = HubFrame;
     window.HubBusy = HubBusy;
+    window.HubConfirm = HubConfirm;
 })();

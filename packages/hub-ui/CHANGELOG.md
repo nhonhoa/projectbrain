@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.3.0
+
+### Added
+
+- `HubConfirm` in `hub-ui.js`: bridges htmx `hx-confirm` (`htmx:confirm`) to `UIDialog.confirm`; OK calls
+  `issueRequest(true)` and the element waits (`HubBusy`) until its `htmx:afterRequest`. Without a question or
+  without `UIDialog` htmx is left alone.
+- `data-hub-confirm="question"` on a `<form>` or a submit button/input (button wins), with
+  `data-hub-confirm-variant` (default `danger` for forms, `warning` for htmx) and `data-hub-confirm-ok`. The
+  form is resubmitted with `requestSubmit(submitter)` after OK so the button's `name=value` is kept; works with
+  `data-hub-busy-submit`; forms with `hx-*` request attributes are skipped.
+- Showcase block `#sc-confirm`.
+
+### Changed
+
+- `UIDialog` and its toast no longer need Bootstrap or the `bi` icon font: own classes `.hub-dialog*` and
+  `.hub-toast*` in `hub-ui.css`, inline SVG icons, the `hidden` attribute instead of `d-none`. Element ids,
+  the API and `actions` are unchanged. Apps on Bootstrap: the look changes slightly (own buttons, toast colours).
+- A `variant: "danger"` confirm opens with Cancel focused (was OK). Enter now presses the focused button
+  (Enter on Cancel cancels) and no longer lets the key's click reach a dialog opened right after.
+
 ## 2.2.0
 
 ### Added

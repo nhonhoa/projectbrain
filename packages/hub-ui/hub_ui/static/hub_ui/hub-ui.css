@@ -297,3 +297,51 @@
 
 /* HubNumber: ô nhập số sai (zero specificity: Bootstrap / CSS của app vẫn thắng). */
 :where(.hub-number-invalid) { border-color: #dc3545; }
+
+/* UIDialog / toast (2.3.0): own classes, no Bootstrap and no `bi` font needed. The overlay's layout is also
+   inline in ui_dialog.html, so the dialog still opens if this file is missing. Zero-specificity :where() for
+   the look: the app's own CSS wins. */
+:where(.hub-dialog-box) {
+    box-sizing: border-box; overflow: hidden; border-radius: var(--hub-radius, 8px);
+    box-shadow: 0 1rem 3rem rgba(0, 0, 0, .3); font-size: .95rem;
+}
+:where(.hub-dialog-body) { display: flex; align-items: flex-start; gap: 1rem; padding: 1.5rem; }
+:where(.hub-dialog-icon) { flex: none; font-size: 1.75rem; line-height: 1; color: var(--hub-primary, #0d6efd); }
+:where(.hub-dialog-icon > svg) { display: block; }
+:where(.hub-dialog-icon--success) { color: var(--hub-success, #198754); }
+:where(.hub-dialog-icon--warning) { color: var(--hub-warning, #e0a800); }
+:where(.hub-dialog-icon--danger) { color: var(--hub-danger, #dc3545); }
+:where(.hub-dialog-main) { flex: 1 1 auto; min-width: 0; }
+:where(.hub-dialog-title) { margin: 0 0 .5rem; font-size: 1rem; font-weight: 700; }
+:where(.hub-dialog-detail) {
+    margin: .5rem 0 0; font: inherit; font-size: .85em; color: var(--hub-muted, #6c757d);
+    white-space: pre-wrap; word-break: break-word; max-height: 40vh; overflow: auto;
+}
+:where(.hub-dialog-input) {
+    box-sizing: border-box; width: 100%; margin-top: .75rem; padding: .25rem .5rem; font: inherit;
+    color: var(--hub-text, #212529); background: var(--hub-surface, #fff);
+    border: 1px solid var(--hub-line, #ced4da); border-radius: var(--hub-radius, .25rem);
+}
+:where(.hub-dialog-input:focus) { outline: 2px solid var(--hub-primary, #0d6efd); outline-offset: -1px; }
+.hub-dialog-detail[hidden], .hub-dialog-input[hidden] { display: none; }
+:where(.hub-dialog-foot) {
+    display: flex; justify-content: flex-end; gap: .5rem; padding: .5rem 1rem;
+    background: var(--hub-surface-2, #f1f4f7);
+}
+:where(.hub-dialog-btn) {
+    font: inherit; font-size: .875rem; padding: .3rem 1rem; cursor: pointer; border-radius: var(--hub-radius, .25rem);
+    border: 1px solid transparent; color: #fff;
+}
+:where(.hub-dialog-btn:disabled) { opacity: .65; cursor: default; }
+:where(.hub-dialog-btn:focus-visible) { outline: 2px solid var(--hub-primary, #0d6efd); outline-offset: 2px; }
+:where(.hub-dialog-btn--primary) { font-weight: 700; background: var(--hub-primary, #0d6efd); border-color: var(--hub-primary, #0d6efd); }
+:where(.hub-dialog-btn--danger) { font-weight: 700; background: var(--hub-danger, #dc3545); border-color: var(--hub-danger, #dc3545); }
+:where(.hub-dialog-btn--secondary) { background: transparent; color: var(--hub-muted, #6c757d); border-color: var(--hub-line, #ced4da); }
+:where(.hub-toast) {
+    padding: .5rem .85rem; font-size: .85rem; border: 1px solid var(--hub-line, #dfe5ec); border-radius: var(--hub-radius, .375rem);
+    color: var(--hub-text, #212529); background: var(--hub-surface, #fff); box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .15);
+}
+:where(.hub-toast--success) { background: #d1e7dd; border-color: #badbcc; color: #0f5132; }
+:where(.hub-toast--info) { background: #cff4fc; border-color: #b6effb; color: #055160; }
+:where(.hub-toast--warning) { background: #fff3cd; border-color: #ffecb5; color: #664d03; }
+:where(.hub-toast--danger) { background: #f8d7da; border-color: #f5c2c7; color: #842029; }

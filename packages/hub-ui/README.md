@@ -7,8 +7,8 @@ formatting by a declared locale (Vietnamese `1.234.567,89` or en-US). Vietnamese
 ## Install
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.2.0#subdirectory=packages/hub-ui"
-pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.2.0#subdirectory=packages/hub-ui"  # Django app
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.0#subdirectory=packages/hub-ui"
+pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.0#subdirectory=packages/hub-ui"  # Django app
 ```
 
 Since 0.5.0 Django is an optional extra (`[django]`): the JS/CSS and `hub_ui.static_dir()` work without it.
@@ -188,6 +188,40 @@ const why = await UIDialog.prompt("Lý do?", { action: (text) => HubApi.post(url
   place, so give those a timeout in ms, `data-hub-busy-submit="8000"`.
 - An `<input type=submit>` has no `::before`: it is disabled and shows the progress cursor only.
 
+## HubConfirm: UIDialog instead of native confirm()
+
+Replaces every native `confirm()` without Bootstrap, the `bi` icon font or any app code: `UIDialog` and the
+`.hub-dialog*` / `.hub-toast*` classes of `hub-ui.css` are enough.
+
+```html
+<!-- htmx: the hx-confirm question goes through UIDialog.confirm -->
+<button hx-post="/xoa/1" hx-confirm="Xóa bản ghi?" data-hub-confirm-variant="danger" data-hub-confirm-ok="Xóa">Xóa</button>
+<!-- plain form, or one submit button (the button's attribute wins over the form's) -->
+<form method="post" data-hub-confirm="Áp dụng thay đổi?" data-hub-confirm-ok="Áp dụng" data-hub-confirm-variant="warning">
+    <button name="apply" value="1">Áp dụng</button>
+    <button name="apply" value="del" data-hub-confirm="Xóa hết?">Xóa</button>
+</form>
+```
+
+- htmx (`htmx:confirm`, htmx 1.9.x): with a question and `window.UIDialog` present the event is cancelled and
+  `UIDialog.confirm(question, {variant, okText})` runs; OK calls `issueRequest(true)`, Cancel does nothing. The
+  element waits (`HubBusy.set`) until its own `htmx:afterRequest`. No question, or no `UIDialog` on the page:
+  htmx behaves as before.
+- Attributes: `data-hub-confirm="question"` (form or submit button/input), `data-hub-confirm-variant`
+  (`info|success|warning|danger`; default `warning` for htmx, `danger` for forms), `data-hub-confirm-ok`
+  (OK text, default "Đồng ý"). On a form the button's own attributes override the form's.
+- Forms: handled in the capture phase of `submit`, before any other handler. The first submit is cancelled;
+  on OK the form is submitted again with `requestSubmit(submitter)`, so the button's `name=value` is sent
+  and `data-hub-busy-submit` marks the button on that confirmed submit only. Cancel does nothing. Without
+  `requestSubmit` the button's name/value goes in a hidden input and `form.submit()` is used. Forms with
+  `hx-get/post/put/patch/delete` are skipped (use `hx-confirm`). Without `UIDialog` a native `confirm()` is used.
+- Keys: Esc cancels; Enter presses the focused button. A `danger` confirm opens with **Cancel** focused (a stray
+  Enter does not destroy data); other variants focus OK.
+- UIDialog and the toast no longer need Bootstrap: classes `.hub-dialog`, `.hub-dialog-box`, `.hub-dialog-icon`,
+  `.hub-dialog-foot`, `.hub-dialog-btn(--primary|--danger|--secondary)`, `.hub-toast(--success|--info|--warning|--danger)`,
+  inline SVG icons, and the `hidden` attribute instead of `d-none`. Theme with `--hub-primary`, `--hub-danger`,
+  `--hub-success`, `--hub-warning`, `--hub-surface`, `--hub-line`... ids and the JS API are unchanged.
+
 ## HubGrid / HubDateRange
 
 `hub-grid.js` + `hub-grid.css` (standalone: no `hub-ui.js` needed; uses `window.HubFmt` when present).
@@ -336,7 +370,7 @@ onClear(), presets: true, min, max})`; values are `YYYY-MM-DD` / `YYYY-MM-DDTHH:
 ## Use from a non-Django app
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.2.0#subdirectory=packages/hub-ui"
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.0#subdirectory=packages/hub-ui"
 ```
 
 ```python

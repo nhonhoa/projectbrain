@@ -407,6 +407,22 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
         <button type="button" class="btn btn-outline-secondary btn-sm mt-2" id="sc-busy-region-btn">Bật vùng chờ 1,5 giây</button>
         <div class="sc-demo-out mt-2" id="sc-busy-out"></div>
     </section>
+
+    <section class="sc-demo-section" id="sc-confirm">
+        <h2>HubConfirm <small>hx-confirm của htmx và data-hub-confirm của form dùng UIDialog thay confirm() native</small></h2>
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <!-- htmx không nạp ở trang mẫu: nút này chỉ có thuộc tính; có htmx thì htmx:confirm được HubConfirm bắt -->
+            <button type="button" class="btn btn-outline-danger btn-sm" hx-post="/demo" hx-confirm="Xóa bản ghi mẫu?" data-hub-confirm-variant="danger" data-hub-confirm-ok="Xóa">Nút hx-confirm (danger)</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="sc-confirm-htmx">Mô phỏng sự kiện htmx:confirm</button>
+        </div>
+        <iframe name="sc-confirm-sink" title="Đích form mẫu" data-hub-frame="off" hidden></iframe>
+        <form class="mt-2 d-flex gap-2 align-items-center" id="sc-confirm-form" action="about:blank" target="sc-confirm-sink" data-hub-confirm="Áp dụng thay đổi này?" data-hub-confirm-variant="warning" data-hub-confirm-ok="Áp dụng" data-hub-busy-submit="1500">
+            <input type="text" name="q" class="form-control form-control-sm w-auto" value="mẫu">
+            <button type="submit" class="btn btn-outline-primary btn-sm" name="apply" value="1">Gửi (data-hub-confirm trên form)</button>
+            <button type="submit" class="btn btn-outline-danger btn-sm" name="apply" value="delete" data-hub-confirm="Xóa vĩnh viễn?" data-hub-confirm-ok="Xóa">Xóa (nút ghi đè câu hỏi)</button>
+        </form>
+        <div class="sc-demo-out mt-2" id="sc-confirm-out"></div>
+    </section>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
@@ -535,6 +551,18 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
             },
             onClear: () => { drState[id] = null; inp.value = ""; $("sc-dr-out").textContent = id + " đã xóa"; },
         }));
+    });
+
+    // --- HubConfirm
+    $("sc-confirm-htmx").addEventListener("click", () => {
+        const evt = new CustomEvent("htmx:confirm", { bubbles: true, cancelable: true, detail: {
+            question: "Mô phỏng hx-confirm: tiếp tục?", elt: $("sc-confirm-htmx"), issueRequest: (skip) => { $("sc-confirm-out").textContent = "issueRequest(" + skip + ") được gọi"; },
+        } });
+        document.dispatchEvent(evt);
+        if (!evt.defaultPrevented) $("sc-confirm-out").textContent = "không có UIDialog: htmx tự hỏi";
+    });
+    $("sc-confirm-form").addEventListener("submit", (ev) => {
+        $("sc-confirm-out").textContent = "form gửi: " + new URLSearchParams(new FormData(ev.target, ev.submitter)).toString() + " (HubConfirm " + (window.HubConfirm ? "có" : "thiếu") + ")";
     });
 
     // --- UIDialog
