@@ -6,8 +6,8 @@ summary: Nút bấm và nút xác nhận của popup đang chờ máy chủ hi�
 tags: [hub-ui, loading, nut-bam, popup, giao-dien]
 status: active
 trust: requested
-verified: 2026-12-15
-verified_hash: ccc7745467235d2a
+verified: 2026-12-18
+verified_hash: 4f4e7da4bad4db06
 covers:
   - packages/hub-ui/hub_ui/static/hub_ui/hub-ui.js::HubBusy
   - packages/hub-ui/hub_ui/static/hub_ui/ui-dialog.js
