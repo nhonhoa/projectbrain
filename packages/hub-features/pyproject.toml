@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hub-features"
-version = "0.1.0"
-description = "Shared Django feature kit. First feature: release gate (dev / pilot / public) for URLs and menus, with a management page, change log and usage stats."
+version = "0.2.0"
+description = "Shared Django feature kit: release gate (dev / pilot / public) for URLs and menus, and one menu registry for the navbar, a user guide and a permission-filtered quick search."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
@@ -19,6 +19,7 @@ include = ["hub_features*"]
 
 [tool.setuptools.package-data]
 "hub_features.releases" = ["static/hub_features/*", "templates/hub_features/releases/*"]
+"hub_features.nav" = ["static/hub_features/nav/*", "templates/hub_features/nav/*"]
 
 [tool.ruff]
 line-length = 110

@@ -1,0 +1,6 @@
+{% load static %}{% if show %}<div class="hub-nav-search" data-hub-nav-search data-guide-url="{{ guide_url }}" data-empty-text="{{ empty_text }}" data-guide-text="{{ guide_text }}" data-entries-id="hub-nav-search-data">
+  <input type="search" class="hub-nav-search__input form-control" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hub-nav-search-results">
+  <div class="hub-nav-search__results" id="hub-nav-search-results" role="listbox" hidden></div>
+  {{ entries|json_script:"hub-nav-search-data" }}
+</div>
+<script src="{% static 'hub_features/nav/search.js' %}" defer></script>{% endif %}

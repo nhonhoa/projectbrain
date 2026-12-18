@@ -22,7 +22,7 @@ def test_builtin_packs_are_complete(tmp_path):
     found = packs.available(load(tmp_path))
     wanted = {
         "core", "refactor-safe", "generalize", "data-safety", "web", "pdk", "sdk", "api",
-        "test-speed", "dev-mode",
+        "test-speed", "dev-mode", "menu-registry",
     }
     assert wanted <= set(found)
     assert [n for n, p in found.items() if p.always] == ["core"]

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+
+- Rule pack `menu-registry`: declare every page once in a menu registry that drives the navbar, the user guide and a permission-filtered quick search; a Django project uses `hub_features.nav` (hub-features 0.2.0) instead of writing one, and one test (`assert_nav_consistent`) keeps routes, permissions and menu in step.
 
 ## [0.19.1] - 2026-12-10
 ### Fixed
