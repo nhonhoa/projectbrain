@@ -97,6 +97,8 @@ class PacksConfig:
     dir: str = "docs/agent-rules"
     # Rule files that get the block; empty = those that have it, else the first one present.
     files: tuple[str, ...] = ()
+    # `[[packs.override]]` tables: inherited rules this project replaces or drops, with the reason.
+    override: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)

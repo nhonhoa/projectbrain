@@ -433,7 +433,30 @@ A project does not change by itself. When a newer pbrain (or a pack in an `exten
 from what is written, session start and `pbrain check` say so; `pbrain packs sync` applies it.
 Hand-edited generated files are kept unless `--force` is given. A knowledge repo adds its own packs
 as `packs/<name>.md` with `title`, `summary` and `load: always` or `when: <situation>` in the front
-matter; its pack replaces a built-in one of the same name.
+matter; its pack replaces a built-in one of the same name. With `merge: append` (and only a body)
+it is added after the built-in pack instead, under "Additions (<repo>)" ("private share" in a
+public project). When two `extends` repos replace the same pack, the first one wins and
+`pbrain packs list` and `pbrain check` say which one is hidden.
+
+A rule that something must point at ends with `{#slug}`; its id is `<pack>/<slug>`, written as
+`(#slug)`. `pbrain packs show NAME` lists the ids with the fingerprint of their text
+(`pbrain.packs.rule_fingerprint(config, "pack/slug")` gives it to a project's own tests). A project
+that does not follow an inherited rule says so in `pbrain.toml`:
+
+```toml
+[[packs.override]]
+rule = "test-speed/some-rule"
+action = "replace"            # or "drop"
+text = "What this project does instead."
+reason = "Why."
+approved = "who, when"
+seen = "0123456789"           # written by `pbrain packs confirm test-speed/some-rule`
+```
+
+`pbrain packs sync` writes the override in place of the rule with its reason. `pbrain check`
+fails on an override that names no rule or gives no reason, and warns (drift) while `seen` differs
+from the current text of the rule: review the override, then run `pbrain packs confirm`. A
+departure written as free text outside the markers is allowed but not tracked.
 
 ## Agent skills and `skillkit`
 

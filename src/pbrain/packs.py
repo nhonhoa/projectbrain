@@ -2,7 +2,16 @@
 
 A pack is one markdown file with front matter (``title``, ``summary``, and either ``load: always``
 or ``when: <situation>``). Packs ship with pbrain; a repo listed in ``extends`` may add its own in
-``packs/``, and replaces a pbrain pack of the same name.
+``packs/``. Its pack replaces a pbrain pack of the same name, or, with ``merge: append``, is added
+after it under "Additions (<repo>)". The first ``extends`` repo that replaces a name wins; the
+packs it hides in later repos are reported (``resolution_notes``).
+
+A rule (one list item) that something must point at ends with ``{#slug}``: its id is
+``<pack>/<slug>``, rendered as ``(#slug)``, and ``rule_fingerprint`` is the hash of its text. A
+project departs from an inherited rule with ``[[packs.override]]`` in ``pbrain.toml`` (``rule``,
+``action`` replace|drop, ``text``, ``reason``, ``approved``, ``seen``); ``seen`` is the fingerprint
+of the rule when the override was last reviewed, so a change of the parent rule shows as drift
+until ``pbrain packs confirm`` records the new one.
 
 ``[packs]`` in ``pbrain.toml`` names the chosen packs. ``sync`` writes them into the project: the
 text of the always-loaded packs goes between markers in the agent rule files, the others become
@@ -15,10 +24,12 @@ Nothing changes in a project until someone runs ``add``, ``remove`` or ``sync``:
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import os
 import re
 import sys
+import tomllib
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -38,6 +49,15 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 HEADER = re.compile(r"^<!-- pbrain:pack (\S+) version=(\S+) hash=([0-9a-f]+)\b.*-->$")
 BLOCK_VERSION = re.compile(r"<!-- pbrain:packs-version (\S+) -->")
 STAMP = re.compile(r"(packs-version |version=)\S+")
+APPEND = "append"
+PRIVATE_LABEL = "private share"  # what a public project prints instead of a repo name
+RULE_MARK = re.compile(r"[ \t]*\{#([a-z0-9][a-z0-9-]*)\}")
+LIST_ITEM = re.compile(r"^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+")
+RULE_ID = re.compile(r"^([a-z0-9][a-z0-9-]*)/([a-z0-9][a-z0-9-]*)$")
+ACTIONS = ("replace", "drop")
+OVERRIDE_HEADER = re.compile(
+    r"(?m)^[ \t]*\[\[[ \t]*packs[ \t]*\.[ \t]*override[ \t]*\]\][ \t]*(?:#.*)?$"
+)
 
 
 @dataclass(frozen=True)
@@ -49,6 +69,8 @@ class Pack:
     always: bool
     body: str
     source: str  # "pbrain" or the name of an `extends` repo
+    merge: str = "replace"  # "append": added after the pack of the same name further down
+    additions: tuple[tuple[str, str], ...] = ()  # (extends repo, body) appended to ``body``
 
 
 def _parse(name: str, text: str, source: str) -> Pack | None:
@@ -59,22 +81,25 @@ def _parse(name: str, text: str, source: str) -> Pack | None:
     body = text.split("\n---", 1)[1].split("\n", 1)[-1].strip()
     always = str(meta.get("load") or "") == "always"
     when = str(meta.get("when") or "")
-    if not body or not (always or when):
+    merge = APPEND if str(meta.get("merge") or "") == APPEND else "replace"
+    if not body or not (always or when or merge == APPEND):
         return None
     return Pack(
         name=name,
-        title=str(meta.get("title") or name),
+        # An addition keeps the title of the pack it joins, so leave it empty when not given.
+        title=str(meta.get("title") or ("" if merge == APPEND else name)),
         summary=str(meta.get("summary") or ""),
         when=when,
         always=always,
         body=body,
         source=source,
+        merge=merge,
     )
 
 
-def available(config) -> dict[str, Pack]:
-    """Every pack this project can choose; the first ``extends`` repo that has a name wins."""
-    found: dict[str, Pack] = {}
+def _resolve(config) -> tuple[dict[str, Pack], list[tuple[str, str]]]:
+    """``(packs by name, [(name, note)])``: replacement and additions applied, in source order."""
+    candidates: dict[str, list[Pack]] = {}
     folders = [(s["name"], s["path"] / SOURCE_DIR) for s in ecosystem.sources(config)]
     folders.append((BUILTIN, resources.files("pbrain").joinpath("templates", "packs")))
     for source, folder in folders:
@@ -85,8 +110,188 @@ def available(config) -> dict[str, Pack]:
                 continue
             pack = _parse(item.name[:-3], item.read_text(encoding="utf-8"), source)
             if pack:
-                found.setdefault(pack.name, pack)
-    return found
+                candidates.setdefault(pack.name, []).append(pack)
+    found: dict[str, Pack] = {}
+    notes: list[tuple[str, str]] = []
+    for name, items in candidates.items():
+        base = next((p for p in items if p.merge != APPEND), None)
+        if base is None:
+            where = ", ".join(p.source for p in items)
+            notes.append((name, f"pack {name} in {where} has `merge: append` but nothing to "
+                                "append to; ignored"))  # fmt: skip
+            continue
+        stop = items.index(base)
+        adds = items[:stop]
+        for hidden in items[stop + 1 :]:
+            if hidden.source != BUILTIN:
+                notes.append((name, f"pack {name} of {hidden.source} is not used: {base.source} "
+                                    "replaces it first (order of `extends`)"))  # fmt: skip
+        if adds:
+            # An addition may give its own title, summary or situation; the first one given wins.
+            fields = {
+                field: next((getattr(p, field) for p in adds if getattr(p, field)), None)
+                for field in ("title", "summary", "when")
+            }
+            base = dataclasses.replace(
+                base,
+                **{k: v for k, v in fields.items() if v},
+                additions=tuple((p.source, p.body) for p in adds),
+            )
+        found[name] = base
+    return found, notes
+
+
+def available(config) -> dict[str, Pack]:
+    """Every pack this project can choose, with the additions of ``extends`` repos applied."""
+    return _resolve(config)[0]
+
+
+def resolution_notes(config) -> list[tuple[str, str]]:
+    """``(pack name, note)``: a pack hidden by another ``extends`` repo, or with nothing to join."""
+    return _resolve(config)[1]
+
+
+# ---------------------------------------------------------------- rules and overrides
+
+
+def fingerprint(text: str) -> str:
+    """Hash (10 hex chars) of a rule's text, whitespace normalized."""
+    return hashlib.sha256(" ".join(text.split()).encode("utf-8")).hexdigest()[:10]
+
+
+def _items(lines: list[str]) -> list[tuple[int, int, str]]:
+    """``(first line, end line, indent)`` of each list item: a bullet and its indented lines."""
+    items, current = [], None
+    for number, line in enumerate(lines):
+        bullet = LIST_ITEM.match(line)
+        if bullet:
+            if current:
+                items.append(current)
+            current = (number, number + 1, bullet.group(1))
+        elif current and line.strip() and len(line) - len(line.lstrip()) > len(current[2]):
+            current = (current[0], number + 1, current[2])
+        elif current:
+            items.append(current)
+            current = None
+    if current:
+        items.append(current)
+    return items
+
+
+def _rules_in(text: str) -> dict[str, tuple[int, int, str, str]]:
+    """``{slug: (first line, end line, indent, rule text)}`` of the items that carry ``{#slug}``."""
+    lines = text.split("\n")
+    rules = {}
+    for first, end, indent in _items(lines):
+        chunk = "\n".join(lines[first:end])
+        mark = RULE_MARK.search(chunk)
+        if mark and mark.group(1) not in rules:
+            plain = LIST_ITEM.sub("", RULE_MARK.sub("", chunk), count=1)
+            rules[mark.group(1)] = (first, end, indent, plain)
+    return rules
+
+
+def _composed(config, pack: Pack, level: int) -> str:
+    """The pack body with its additions, each under a heading of ``level``."""
+    parts = [pack.body]
+    for source, body in pack.additions:
+        label = PRIVATE_LABEL if config.privacy.public else source
+        parts += [f"{'#' * level} Additions ({label})", body]
+    return "\n\n".join(parts)
+
+
+def pack_rules(config, pack: Pack) -> dict[str, str]:
+    """``{slug: rule text}`` of the rules of ``pack`` that have an id."""
+    return {slug: rule[3] for slug, rule in _rules_in(_composed(config, pack, 2)).items()}
+
+
+def rule_fingerprint(config, rule_id: str) -> str | None:
+    """Fingerprint of the current text of rule ``<pack>/<slug>``; None if there is no such rule.
+
+    A project's own register (tests, a rules file) can pin it, to turn red when the rule changes.
+    """
+    match = RULE_ID.match(rule_id)
+    pack = available(config).get(match.group(1)) if match else None
+    text = pack_rules(config, pack).get(match.group(2)) if pack else None
+    return fingerprint(text) if text is not None else None
+
+
+def _check_overrides(config, packs: dict[str, Pack]):
+    """``(valid overrides by rule id, errors, drift warnings)``."""
+    valid: dict[str, dict] = {}
+    errors: list[str] = []
+    drift: list[str] = []
+    for entry in config.packs.override:
+        if not isinstance(entry, dict):
+            errors.append("override: each [[packs.override]] must be a table")
+            continue
+        rule_id = str(entry.get("rule") or "")
+        match = RULE_ID.match(rule_id)
+        if not match:
+            errors.append(f"override {rule_id or '?'}: `rule` must be <pack>/<slug>")
+            continue
+        name, slug = match.groups()
+        action = str(entry.get("action") or "replace")
+        if rule_id in valid:
+            errors.append(f"override {rule_id}: given more than once")
+        elif name not in config.packs.use:
+            errors.append(f"override {rule_id}: pack {name} is not chosen in [packs] use")
+        elif name not in packs:
+            continue  # an unknown chosen pack is reported (and blocks sync) on its own
+        elif slug not in (rules := pack_rules(config, packs[name])):
+            errors.append(f"override {rule_id}: pack {name} has no rule {{#{slug}}}")
+        elif action not in ACTIONS:
+            errors.append(f"override {rule_id}: `action` must be replace or drop, not {action}")
+        elif not str(entry.get("reason") or "").strip():
+            errors.append(f"override {rule_id}: give the `reason` for not following the rule")
+        elif action == "replace" and not str(entry.get("text") or "").strip():
+            errors.append(f'override {rule_id}: `action = "replace"` needs the `text` to follow')
+        else:
+            valid[rule_id] = {**entry, "action": action}
+            seen, now = str(entry.get("seen") or ""), fingerprint(rules[slug])
+            if not seen:
+                drift.append(
+                    f"override {rule_id}: DRIFT: not reviewed against the inherited rule yet; "
+                    f"review it, then `pbrain packs confirm {rule_id}`"
+                )
+            elif seen != now:
+                drift.append(
+                    f"override {rule_id}: DRIFT: inherited rule changed since the review "
+                    f"(seen {seen}, now {now}); review it, then `pbrain packs confirm {rule_id}`"
+                )
+    return valid, errors, drift
+
+
+def findings(config) -> tuple[list[str], list[str]]:
+    """``(errors, warnings)`` about the layering of the chosen packs, for ``pbrain check``."""
+    packs, notes = _resolve(config)
+    warnings = [note for name, note in notes if name in config.packs.use]
+    if not config.packs.override:
+        return [], warnings
+    _, errors, drift = _check_overrides(config, packs)
+    return errors, warnings + drift
+
+
+def _render(config, pack: Pack, level: int) -> str:
+    """Text of ``pack`` as written into a project: additions, short ids and overrides applied."""
+    text = _composed(config, pack, level)
+    overrides = _check_overrides(config, {pack.name: pack})[0] if config.packs.override else {}
+    mine = {r.split("/", 1)[1]: o for r, o in overrides.items() if r.startswith(pack.name + "/")}
+    if mine:
+        lines = text.split("\n")
+        rules = _rules_in(text)
+        for slug, (first, end, indent, _) in sorted(rules.items(), key=lambda r: -r[1][0]):
+            entry = mine.get(slug)
+            if entry is None:
+                continue
+            reason = " ".join(str(entry["reason"]).split())
+            if entry["action"] == "drop":
+                said = "Not followed in this project"
+            else:
+                said = "Project override: " + " ".join(str(entry["text"]).split())
+            lines[first:end] = [f"{indent}- ~~(#{slug})~~ {said} (reason: {reason})"]
+        text = "\n".join(lines)
+    return RULE_MARK.sub(lambda m: f" (#{m.group(1)})", text)
 
 
 def _digest(text: str) -> str:
@@ -102,9 +307,9 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def pack_file(pack: Pack) -> str:
+def pack_file(config, pack: Pack) -> str:
     """Text of the generated file of an on-demand pack, with a header that proves we wrote it."""
-    body = f"# {pack.title}\n\nRead when {pack.when}.\n\n{pack.body}\n"
+    body = f"# {pack.title}\n\nRead when {pack.when}.\n\n{_render(config, pack, 2)}\n"
     return (
         f"<!-- pbrain:pack {pack.name} version={__version__} hash={_digest(body)} "
         "generated by `pbrain packs sync`, do not edit -->\n" + body
@@ -128,7 +333,7 @@ def render_block(config, chosen: list[Pack], rule_file: str) -> str:
         "markers. Rules of this project and instructions of the user win over these.",
     ]
     for pack in (p for p in chosen if p.always):
-        lines += ["", f"### {pack.title}", "", pack.body]
+        lines += ["", f"### {pack.title}", "", _render(config, pack, 4)]
     linked = [p for p in chosen if not p.always]
     if linked:
         lines += ["", "Before the matching work, read the linked file:", ""]
@@ -188,6 +393,10 @@ def plan(config, force: bool = False) -> tuple[dict[Path, str | None], list[str]
     if missing:
         # Rewriting without them would silently drop rules (an `extends` repo not fetched yet).
         return {}, [f"unknown pack(s): {', '.join(missing)}; nothing written (try `pbrain sync`)"]
+    if config.packs.override:
+        errors = _check_overrides(config, packs)[1]
+        if errors:  # rewriting would silently drop or misplace the project's own departures
+            return {}, [f"{e}; nothing written" for e in errors]
     chosen = [packs[n] for n in config.packs.use]
     files = target_files(config) if chosen else []
     for name in sorted({*files, *RULE_FILES, *config.packs.files}):
@@ -219,7 +428,7 @@ def plan(config, force: bool = False) -> tuple[dict[Path, str | None], list[str]
         if name not in wanted:
             changes[path] = None
             continue
-        new = pack_file(wanted[name])
+        new = pack_file(config, wanted[name])
         if not _same(text, new):
             changes[path] = new
     return changes, notes
@@ -297,12 +506,52 @@ def remove(config, names: list[str]) -> list[str]:
     return [f"chosen   {', '.join(use) or 'none'} ({CONFIG_NAME})", *sync(config)]
 
 
-def listing(config) -> list[str]:
+def confirm(config, rule_ids: list[str]) -> list[str]:
+    """Record the current fingerprint as ``seen`` in each override of ``rule_ids``."""
+    path = config.root / CONFIG_NAME
+    text = _read(path)
     lines = []
-    for pack in available(config).values():
+    for rule_id in rule_ids:
+        now = rule_fingerprint(config, rule_id)
+        if now is None:
+            raise ValueError(f"no rule {rule_id} in the available packs (`pbrain packs show`)")
+        rule_line = re.compile(rf"(?m)^[ \t]*rule[ \t]*=[ \t]*([\"']){re.escape(rule_id)}\1.*$")
+        for header in list(OVERRIDE_HEADER.finditer(text)):
+            stop = re.compile(r"(?m)^[ \t]*\[").search(text, header.end())
+            end = stop.start() if stop else len(text)
+            body = text[header.end() : end]
+            found = rule_line.search(body)
+            if not found:
+                continue
+            entry = f'seen = "{now}"'
+            body, count = re.subn(r"(?m)^[ \t]*seen[ \t]*=.*$", entry, body, count=1)
+            if not count:
+                body = body[: found.end()] + "\n" + entry + body[found.end() :]
+            text = text[: header.end()] + body + text[end:]
+            break
+        else:
+            raise ValueError(f'no [[packs.override]] with rule = "{rule_id}" in {CONFIG_NAME}')
+        lines.append(f"confirmed {rule_id} (seen = {now})")
+    try:
+        written = tomllib.loads(text).get("packs", {}).get("override", [])
+    except tomllib.TOMLDecodeError:
+        written = []
+    seen = {str(o.get("rule")): o.get("seen") for o in written if isinstance(o, dict)}
+    if any(seen.get(r) != rule_fingerprint(config, r) for r in rule_ids):
+        raise ValueError(f"cannot edit {CONFIG_NAME} safely: set `seen` in the override by hand")
+    _write(path, text)
+    return lines
+
+
+def listing(config) -> list[str]:
+    packs, notes = _resolve(config)
+    lines = []
+    for pack in packs.values():
         mark = "*" if pack.name in config.packs.use else " "
         load = "always loaded" if pack.always else f"read when {pack.when}"
-        lines.append(f"{mark} {pack.name:16} {pack.summary} [{pack.source}; {load}]")
+        source = "+".join([pack.source, *(s for s, _ in pack.additions)])
+        lines.append(f"{mark} {pack.name:16} {pack.summary} [{source}; {load}]")
+    lines += [f"! {note}" for _, note in notes]
     return [*lines, "* = chosen. `pbrain packs show NAME`, `pbrain packs add NAME...`"]
 
 
@@ -314,9 +563,16 @@ def _run(args, config) -> int:
             packs = available(config)
             if args.name not in packs:
                 raise ValueError(f"unknown pack: {args.name}")
-            lines = [f"# {packs[args.name].title}", "", packs[args.name].body]
+            pack = packs[args.name]
+            lines = [f"# {pack.title}", "", _render(config, pack, 2)]
+            rules = pack_rules(config, pack)
+            if rules:
+                lines += ["", "Rule ids (fingerprint):"]
+                lines += [f"- {pack.name}/{s} {fingerprint(t)}" for s, t in rules.items()]
         elif args.action == "add":
             lines = add(config, args.names)
+        elif args.action == "confirm":
+            lines = confirm(config, args.rules)
         elif args.action == "remove":
             lines = remove(config, args.names)
         else:
@@ -338,6 +594,9 @@ def add_parser(subparsers) -> None:
     actions.add_parser("show", help="Print one pack.").add_argument("name")
     for name, text in (("add", "Choose packs and write them."), ("remove", "Drop packs.")):
         actions.add_parser(name, help=text).add_argument("names", nargs="+")
+    actions.add_parser(
+        "confirm", help="Record that overrides were reviewed against the current inherited rules."
+    ).add_argument("rules", nargs="+", metavar="PACK/SLUG")
     sync_parser = actions.add_parser("sync", help="Rewrite the chosen packs; review the diff.")
     sync_parser.add_argument("--check", action="store_true", help="Only report; exit 1 if stale.")
     sync_parser.add_argument(

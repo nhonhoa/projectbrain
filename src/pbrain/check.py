@@ -8,7 +8,9 @@ Steps, in order:
 4. Wiki lint; wiki pages whose covered code changed (warning).
 5. Behavior cases.
 6. Agent rule files: dead links in the moved block (error), files over the token budget (warning).
-7. Shared rule packs waiting for `pbrain packs sync` (warning).
+7. Shared rule packs waiting for `pbrain packs sync`, a pack hidden by another ``extends`` repo, an
+   override not reviewed against the current inherited rule (warning); a ``[[packs.override]]``
+   naming no rule or without a reason (error).
 8. conftest files with an xdist hook not marked ``optionalhook=True`` (error).
 9. Public repo (``[privacy] public = true``): changed files that name a private term (error);
    with ``--staged`` the content read is the one in the index.
@@ -129,9 +131,12 @@ def run(
         warnings += consumers.check_warnings(config, paths)
     except Exception:  # noqa: BLE001
         pass
-    try:  # an update waiting is advice, never a failure
+    try:  # an update waiting is advice, never a failure; a broken override is an error
         from . import packs
 
+        pack_errors, pack_warnings = packs.findings(config)
+        errors += [f"packs: {line}" for line in pack_errors]
+        warnings += [f"packs: {line}" for line in pack_warnings]
         stale = packs.outdated(config)
         if stale:
             warnings.append(
