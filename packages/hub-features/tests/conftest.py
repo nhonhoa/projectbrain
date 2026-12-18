@@ -6,7 +6,17 @@ try:
 except ImportError:  # pragma: no cover
     django = None
 
-HUB_FEATURES = {"REGISTRY": "tests.registry", "BASE_TEMPLATE": "base.html"}
+HUB_FEATURES = {
+    "REGISTRY": "tests.registry",
+    "BASE_TEMPLATE": "base.html",
+    "NAV": {
+        "MENU": "tests.nav_conf.MENU",
+        "EXTRA_PAGES": "tests.nav_conf.EXTRA_PAGES",
+        "ALLOWED_CODES": "tests.nav_conf.allowed",
+        "PERMISSIONS": "tests.nav_conf.PERMISSIONS",
+        "PUBLIC_URL_NAMES": "tests.nav_conf.PUBLIC_URL_NAMES",
+    },
+}
 
 
 def pytest_configure():
@@ -26,12 +36,14 @@ def pytest_configure():
             "django.contrib.messages",
             "django.contrib.staticfiles",
             "hub_features.releases",
+            "hub_features.nav",
         ],
         MIDDLEWARE=[
             "django.contrib.sessions.middleware.SessionMiddleware",
             "django.contrib.auth.middleware.AuthenticationMiddleware",
             "django.contrib.messages.middleware.MessageMiddleware",
             "hub_features.releases.middleware.FeatureGateMiddleware",
+            "hub_features.nav.middleware.NavPermissionMiddleware",
         ],
         DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
         STATIC_URL="/static/",
@@ -46,6 +58,7 @@ def pytest_configure():
                         "django.template.context_processors.request",
                         "django.contrib.messages.context_processors.messages",
                         "hub_features.releases.context_processors.feature_flags",
+                        "hub_features.nav.context_processors.nav",
                     ]
                 },
             }
@@ -60,11 +73,14 @@ def pytest_configure():
 
 @pytest.fixture(autouse=True)
 def _fresh_registry():
+    from hub_features.nav import conf as nav_conf
     from hub_features.releases import registry
 
     registry.clear_cache()
+    nav_conf.clear_cache()
     yield
     registry.clear_cache()
+    nav_conf.clear_cache()
 
 
 @pytest.fixture
@@ -90,3 +106,13 @@ def admin(django_user_model):
 def user_client(client, user):
     client.force_login(user)
     return client
+
+
+@pytest.fixture
+def nav_settings(settings):
+    """Replace the ``NAV`` settings: ``nav_settings(MENU=..., PERMISSIONS=...)``."""
+
+    def apply(**nav):
+        settings.HUB_FEATURES = {**HUB_FEATURES, "NAV": {**HUB_FEATURES["NAV"], **nav}}
+
+    return apply

@@ -1,0 +1,23 @@
+.hub-nav-search { position: relative; min-width: 220px; }
+.hub-nav-search__input { width: 100%; box-sizing: border-box; padding: 4px 10px; font: inherit; }
+.hub-nav-search__results {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 1050; margin-top: 4px; min-width: 320px;
+  background: #fff; color: #212529; border: 1px solid #ced4da; border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .18); overflow: hidden;
+}
+.hub-nav-search__results[hidden] { display: none; }
+.hub-nav-search__item { display: block; padding: 6px 12px; color: inherit; text-decoration: none; }
+.hub-nav-search__item:hover, .hub-nav-search__item.is-active { background: #e9f1fb; }
+.hub-nav-search__label { display: block; font-weight: 600; }
+.hub-nav-search__brief, .hub-nav-search__path { display: block; font-size: 12px; color: #6c757d; }
+.hub-nav-search__empty, .hub-nav-search__footer { padding: 6px 12px; font-size: 12px; color: #6c757d; }
+.hub-nav-search__footer { border-top: 1px solid #e9ecef; }
+.hub-nav-label { cursor: default; }
+.hub-nav-guide__filter { width: 100%; max-width: 420px; box-sizing: border-box; padding: 6px 10px; margin: 8px 0 16px; font: inherit; }
+.hub-nav-guide__item { padding: 10px 0; border-bottom: 1px solid #e9ecef; scroll-margin-top: 70px; }
+.hub-nav-guide__item:target { background: #fff8e1; }
+.hub-nav-guide__item h3 { margin: 0 0 2px; font-size: 1.05rem; }
+.hub-nav-guide__permalink { margin-left: 6px; color: #adb5bd; text-decoration: none; font-weight: normal; }
+.hub-nav-guide__path { font-size: 12px; color: #6c757d; }
+.hub-nav-badge { display: inline-block; margin: 2px 4px 0 0; padding: 1px 8px; border-radius: 10px; background: #f1f3f5; color: #495057; font-size: 11px; }
+.hub-nav-guide [hidden] { display: none; }

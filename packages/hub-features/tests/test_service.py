@@ -70,6 +70,6 @@ def test_usage_merged_per_day_and_scope(user):
 def test_release_overview_lists_every_feature(admin):
     svc.set_status("labs", "public", [], "x", admin)
     rows = {r["feature"].key: r for r in svc.release_overview()}
-    assert set(rows) == {"pub", "labs", "trial"}
+    assert set(rows) == {"pub", "labs", "trial", "beta_report"}
     assert rows["labs"]["overridden"] and rows["labs"]["status"] == "public"
     assert not rows["trial"]["overridden"] and rows["trial"]["status"] == "dev"

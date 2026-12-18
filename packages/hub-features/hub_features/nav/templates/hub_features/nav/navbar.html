@@ -1,0 +1,4 @@
+{% for group in menu %}<li class="nav-item dropdown">
+  <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">{% if group.icon %}<i class="{{ group.icon }}" aria-hidden="true"></i> {% endif %}{{ group.menu_label }}</a>
+  <ul class="dropdown-menu">{% include "hub_features/nav/_navbar_items.html" with nodes=group.children depth=0 %}</ul>
+</li>{% endfor %}

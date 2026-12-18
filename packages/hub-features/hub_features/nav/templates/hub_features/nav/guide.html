@@ -1,0 +1,17 @@
+{% load static %}<div class="hub-nav-guide" data-hub-nav-guide>
+  <h1>{{ text.title }}</h1>
+  <p>{{ text.count }}</p>
+  <input type="search" class="hub-nav-guide__filter form-control" placeholder="{{ text.filter }}" aria-label="{{ text.filter }}" autocomplete="off">
+  <p class="hub-nav-guide__empty" hidden>{{ text.empty }}</p>
+  {% for group in groups %}<section class="hub-nav-guide__group">
+    <h2>{% if group.icon %}<i class="{{ group.icon }}" aria-hidden="true"></i> {% endif %}{{ group.label }}</h2>
+    {% for item in group.items %}<article class="hub-nav-guide__item" id="{{ item.anchor }}">
+      <h3><a href="{{ item.url }}">{% if item.icon %}<i class="{{ item.icon }}" aria-hidden="true"></i> {% endif %}{{ item.label }}</a>
+        <a class="hub-nav-guide__permalink" href="#{{ item.anchor }}" aria-label="{{ item.permalink_label }}">#</a></h3>
+      <div class="hub-nav-guide__path">{{ item.path }}</div>
+      <p>{{ item.desc }}</p>
+      <div class="hub-nav-guide__keywords">{% for kw in item.keywords %}<span class="hub-nav-badge badge text-bg-light">{{ kw }}</span> {% endfor %}</div>
+    </article>{% endfor %}
+  </section>{% endfor %}
+</div>
+<script src="{% static 'hub_features/nav/guide.js' %}" defer></script>
