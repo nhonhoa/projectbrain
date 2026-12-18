@@ -60,7 +60,11 @@ JS (`hub_ui/search-combobox.js`): `SearchCombobox` (`attach`, `picker`, `enhance
 
 CSS: `hub_ui/hub-ui-base.css` (look) and `hub_ui/hub-ui.css` (components).
 
-Templates (`hub_ui/...`): `ui_dialog.html` (`UIDialog.alert/confirm/prompt/toast`),
+JS (`hub_ui/ui-dialog.js`, 2.4.0): `UIDialog.alert/confirm/prompt/toast`. Plain script, no Django and no Bootstrap;
+load it right after `hub-ui.js`. A non-Django app (FastAPI + Jinja...) mounts `hub_ui.static_dir()` and adds
+`<script src="/hub-ui/static/hub-ui.js"></script>` then `<script src="/hub-ui/static/ui-dialog.js"></script>`.
+
+Templates (`hub_ui/...`): `ui_dialog.html` (Django: only loads `ui-dialog.js`),
 `empty_state.html`, `pagination.html`, `period_filter.html`, `date_range_filter.html`.
 
 Client-side pager for lists built in JS (same look as `pagination.html`; Vietnamese labels, page

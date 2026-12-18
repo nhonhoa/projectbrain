@@ -1,11 +1,11 @@
-// HubConfirm (hub-ui.js) and the Bootstrap-free UIDialog (ui_dialog.html) under jsdom. Prints JSON results.
-// Usage: node run_confirm.js <hub-ui.js> <ui_dialog.html>
+// HubConfirm (hub-ui.js) and the Bootstrap-free UIDialog (ui-dialog.js) under jsdom. Prints JSON results.
+// Usage: node run_confirm.js <hub-ui.js> <ui-dialog.js>
 // Not covered here (needs a real browser): the look of the dialog, a real htmx request.
 const fs = require("fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
 
 const hubUi = fs.readFileSync(process.argv[2], "utf8");
-const dialog = fs.readFileSync(process.argv[3], "utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+const dialog = fs.readFileSync(process.argv[3], "utf8");
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 
 function page(body, withDialog = true) {

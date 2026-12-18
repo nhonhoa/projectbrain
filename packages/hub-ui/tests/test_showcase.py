@@ -40,7 +40,7 @@ def test_renders_with_debug():
                   "hub-grid.css", "hub-grid.js"):
         assert f"hub_ui/{asset}" in html
     assert "1.234.567,89" in html  # server-side formatting ran
-    assert "Trang 3/13" in html and "window.UIDialog" in html
+    assert "Trang 3/13" in html and "hub_ui/ui-dialog.js" in html
 
 
 @override_settings(DEBUG=True)
@@ -87,8 +87,6 @@ def test_js_module_list_matches_window_exports():
     exported = set()
     for js in (PKG / "static" / "hub_ui").glob("*.js"):
         exported |= set(re.findall(r"window\.(\w+)\s*=", js.read_text(encoding="utf-8")))
-    dialog = (TEMPLATES / "ui_dialog.html").read_text(encoding="utf-8")
-    exported |= set(re.findall(r"window\.(\w+)\s*=", dialog))
     new = exported - set(JS_MODULES)
     assert not new, f"new public JS modules must be added to the showcase and JS_MODULES: {sorted(new)}"
 

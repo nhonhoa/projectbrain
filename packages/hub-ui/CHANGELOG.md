@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.4.0
+
+### Added
+
+- `hub_ui/ui-dialog.js`: the whole `UIDialog` script (alert / confirm / prompt / toast, `action`, `detail`,
+  `#ui-dialog*` selectors) as a static file, behaviour unchanged. Apps without Django (FastAPI + Jinja2...) load
+  `hub-ui.js` then `ui-dialog.js`; no Bootstrap needed. `HubConfirm` (`data-hub-confirm`) and `HubBusy` pick it up.
+
+### Changed
+
+- `ui_dialog.html` now only loads `ui-dialog.js` (`{% static %}`). Django apps keep the same include, nothing to change.
+- `HubBusy`: a waiting button also hides a Font Awesome first icon (`i.fa`, `i[class*="fa-"]`), like `.bi` / `svg`.
+
+No API change.
+
 ## 2.3.1
 
 ### Fixed

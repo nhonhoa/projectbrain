@@ -1,12 +1,12 @@
-// HubBusy (hub-ui.js) and the `action` option of UIDialog (ui_dialog.html) under jsdom. Prints JSON results.
-// Usage: node run_busy.js <hub-ui.js> <ui_dialog.html>
+// HubBusy (hub-ui.js) and the `action` option of UIDialog (ui-dialog.js) under jsdom. Prints JSON results.
+// Usage: node run_busy.js <hub-ui.js> <ui-dialog.js>
 // Not covered here (needs a real browser): the spinner's look, a real navigation after submit, bfcache itself
 // (a `pageshow` with persisted=true is dispatched by hand).
 const fs = require("fs");
 const { JSDOM, VirtualConsole } = require("jsdom");
 
 const hubUi = fs.readFileSync(process.argv[2], "utf8");
-const dialog = fs.readFileSync(process.argv[3], "utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+const dialog = fs.readFileSync(process.argv[3], "utf8");
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 
 function page(body) {

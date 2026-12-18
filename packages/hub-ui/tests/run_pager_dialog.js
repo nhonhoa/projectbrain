@@ -1,5 +1,5 @@
-// Runs hub-ui.js (HubPager) and the UIDialog script of ui_dialog.html under node with a tiny DOM stub
-// and prints JSON results. Usage: node run_pager_dialog.js <hub-ui.js> <ui_dialog.html>
+// Runs hub-ui.js (HubPager) and the UIDialog script ui-dialog.js under node with a tiny DOM stub
+// and prints JSON results. Usage: node run_pager_dialog.js <hub-ui.js> <ui-dialog.js>
 // Not covered here (needs a real browser): HubPager click handling / markup in the DOM, the dialog look.
 const fs = require("fs");
 const vm = require("vm");
@@ -32,8 +32,7 @@ const sandbox = Object.assign(window, { document, localStorage: storage, console
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), sandbox);
 const html = fs.readFileSync(process.argv[3], "utf8");
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-vm.runInContext(script, sandbox);
+vm.runInContext(html, sandbox);
 
 const out = { ranges: [], lists: [], html: {}, dialog: {} };
 for (const [total, size, page] of [[0, 50, 1], [1, 50, 1], [50, 50, 1], [51, 50, 1], [51, 50, 2], [51, 50, 99], [120, 50, 3],

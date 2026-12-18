@@ -146,7 +146,8 @@
     border: .15em solid currentColor; border-right-color: transparent; border-radius: 50%;
     animation: hub-spin .75s linear infinite;
 }
-.hub-busy-btn.is-loading > .bi:first-child, .hub-busy-btn.is-loading > svg:first-child { display: none; }
+.hub-busy-btn.is-loading > .bi:first-child, .hub-busy-btn.is-loading > svg:first-child,
+.hub-busy-btn.is-loading > i.fa:first-child, .hub-busy-btn.is-loading > i[class*="fa-"]:first-child { display: none; }
 .hub-busy-btn.is-loading[aria-disabled="true"] { opacity: .65; }   /* <a>, [role=button]: không có :disabled */
 
 /* Trạng thái rỗng */
@@ -299,7 +300,7 @@
 :where(.hub-number-invalid) { border-color: #dc3545; }
 
 /* UIDialog / toast (2.3.0): own classes, no Bootstrap and no `bi` font needed. The overlay's layout is also
-   inline in ui_dialog.html, so the dialog still opens if this file is missing. Zero-specificity :where() for
+   inline in ui-dialog.js, so the dialog still opens if this file is missing. Zero-specificity :where() for
    the look: the app's own CSS wins. */
 :where(.hub-dialog-box) {
     box-sizing: border-box; overflow: hidden; border-radius: var(--hub-radius, 8px);

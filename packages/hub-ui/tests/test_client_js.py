@@ -12,7 +12,7 @@ from django.core.paginator import Paginator
 
 HERE = pathlib.Path(__file__).parent
 STATIC = HERE.parent / "hub_ui" / "static" / "hub_ui"
-DIALOG = HERE.parent / "hub_ui" / "templates" / "hub_ui" / "ui_dialog.html"
+DIALOG = STATIC / "ui-dialog.js"
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 

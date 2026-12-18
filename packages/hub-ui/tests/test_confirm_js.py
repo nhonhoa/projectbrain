@@ -22,7 +22,7 @@ def js():
         pytest.skip("jsdom not available")
     proc = subprocess.run(
         ["node", str(HERE / "run_confirm.js"), str(PKG / "static" / "hub_ui" / "hub-ui.js"),
-         str(PKG / "templates" / "hub_ui" / "ui_dialog.html")],
+         str(PKG / "static" / "hub_ui" / "ui-dialog.js")],
         capture_output=True, text=True, encoding="utf-8", env=env, timeout=180,
     )
     assert proc.returncode == 0, proc.stderr

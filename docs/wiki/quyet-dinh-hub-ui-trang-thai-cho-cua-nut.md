@@ -10,7 +10,7 @@ verified: 2026-12-15
 verified_hash: ccc7745467235d2a
 covers:
   - packages/hub-ui/hub_ui/static/hub_ui/hub-ui.js::HubBusy
-  - packages/hub-ui/hub_ui/templates/hub_ui/ui_dialog.html
+  - packages/hub-ui/hub_ui/static/hub_ui/ui-dialog.js
   - packages/hub-ui/tests/test_busy_js.py
 ---
 ## Ý định
@@ -29,8 +29,8 @@ chia sẻ). Áp cho cả nút bấm và popup, và làm trong gói dùng chung �
   trình duyệt còn gửi `name=value` của nút, không bật khi submit bị chặn, và tắt khi quay lại bằng bfcache.
 
 ## Thực tế
-`hub-ui.js` (`HubBusy`, `HubFilterBar.busy`, `HubApi.deleteItem`), `ui_dialog.html` (`action`,
-`UIDialog.actions`), `hub-ui.css` (`.hub-busy-btn.is-loading`); test `tests/test_busy_js.py` +
+`hub-ui.js` (`HubBusy`, `HubFilterBar.busy`, `HubApi.deleteItem`), `ui-dialog.js` (`action`,
+`UIDialog.actions`), `hub-ui.css` (`.hub-busy-btn.is-loading`, từ 2.4.0 ẩn cả icon Font Awesome đầu nút; `UIDialog` nằm ở file tĩnh `ui-dialog.js`, `ui_dialog.html` chỉ nạp nó, để app Jinja dùng được); test `tests/test_busy_js.py` +
 `run_busy.js` (jsdom); trang trưng bày `#sc-busy`.
 
 ## Chỗ lệch

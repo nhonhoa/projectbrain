@@ -10,7 +10,7 @@ def request():
 
 def test_ui_dialog_renders():
     html = render_to_string("hub_ui/ui_dialog.html")
-    assert "window.UIDialog" in html
+    assert "hub_ui/ui-dialog.js" in html and "<script src=" in html
 
 
 def test_empty_state_renders():
