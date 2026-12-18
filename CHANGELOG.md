@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.20.0] - 2026-12-19
 ### Added
 
 - Packs: a pack in an `extends` repo with `merge: append` is added after the pack of the same name ("Additions (<repo>)", "private share" in a public project) instead of replacing it; a pack hidden because an earlier `extends` repo replaces it, or an append with nothing to join, is reported by `pbrain packs list` and `pbrain check`.
