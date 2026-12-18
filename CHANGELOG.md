@@ -11,11 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Packs: a pack in an `extends` repo with `merge: append` is added after the pack of the same name ("Additions (<repo>)", "private share" in a public project) instead of replacing it; a pack hidden because an earlier `extends` repo replaces it, or an append with nothing to join, is reported by `pbrain packs list` and `pbrain check`.
 - Rule ids: a list item ending with `{#slug}` is rule `<pack>/<slug>`, written as `(#slug)`; `pbrain packs show` lists ids with fingerprints, `pbrain.packs.rule_fingerprint` returns one.
 - `[[packs.override]]` in `pbrain.toml` (`rule`, `action` replace|drop, `text`, `reason`, `approved`, `seen`): sync writes the project's departure with its reason in place of the rule; `pbrain check` errors on an override that names no rule or lacks a reason (and sync then writes nothing), and reports drift until `pbrain packs confirm <pack/slug>` records the reviewed fingerprint.
+- Rule pack `menu-registry`: declare every page once in a menu registry that drives the navbar, the user guide and a permission-filtered quick search; a Django project uses `hub_features.nav` (hub-features 0.2.0) instead of writing one, and one test (`assert_nav_consistent`) keeps routes, permissions and menu in step.
 
 ### Changed
 
 - `packs.pack_file` takes the config as first argument.
-- Rule pack `menu-registry`: declare every page once in a menu registry that drives the navbar, the user guide and a permission-filtered quick search; a Django project uses `hub_features.nav` (hub-features 0.2.0) instead of writing one, and one test (`assert_nav_consistent`) keeps routes, permissions and menu in step.
 
 ## [0.19.1] - 2026-12-10
 ### Fixed
