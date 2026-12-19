@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+Fixed
+- Popups inside an embedded page were off screen: the iframe is as tall as its content, so a `position: fixed`
+  modal sits at the top of the iframe, outside the viewport when the parent page is scrolled down.
+
+Added
+- Frame: `init()` detects modals (MutationObserver; default selector `.modal.show, [aria-modal="true"],
+  dialog[open]`, plus `body.modal-open`) and posts `{type: 'hub-embed:modal', open, top}`. Options `modal: false`
+  and `modalSelector`. Manual API `HubEmbedFrame.modal(open, {top})` for other popups.
+- Host: on `open` scrolls the popup into view, on close restores the scroll unless the user scrolled; options
+  `scrollOnModal: false` and `restoreScrollOnModal: false`; `onEvent('modal', {open, top})`.
+- Node + jsdom tests for both scripts (`tests/run_embed.js`, `tests/test_embed_js.py`).
+
+Unchanged: the other messages, Python API.
+
 ## 0.6.0
 
 Fixed (security)

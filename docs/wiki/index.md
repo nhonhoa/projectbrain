@@ -9,7 +9,7 @@
 - **Hook và tự động hoá** (4) - hook của Claude Code, agy và Codex: khi nào chạy, được phép chặn gì
 - **Behavior case** (2) - cặp vào/ra của hàm thuần, ghi lại hay quyết định
 - **Trang review** (1) - trang web cục bộ cho người duyệt tri thức
-- **Gói dùng chung** (11) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
+- **Gói dùng chung** (12) - gói phát hành cho nhiều dự án: ai đang dùng, bản nào, kiểm hồi quy ở đâu
 - **Skill cho agent** (5) - skill dùng chung cho Claude Code, agy và Codex: một nguồn, sinh bản theo agent, cài bằng skillkit
 
 ## Nguyên tắc thiết kế
@@ -100,6 +100,7 @@
 ### Gotcha
 
 - [Hook xdist trong conftest làm pytest chết khi máy không cài xdist](gotcha-hook-xdist-thieu-optionalhook.md) - pytest_xdist_auto_num_workers phải có optionalhook=True và phụ thuộc test khai một chỗ (extra test), nếu không CI cài thiếu xdist sẽ hỏng cả bộ test. `test-speed` `ci` `pytest`
+- [Iframe nhúng cao bằng nội dung nên popup position fixed nằm ở đầu iframe, ngoài màn hình](gotcha-hub-embed-popup-trong-iframe-cao-bang-noi-dung.md) - HubEmbed đặt iframe cao bằng nội dung nên iframe không cuộn, popup fixed bám đầu iframe và lọt khỏi màn hình khi trang cha đã cuộn xuống; từ hub-embed 0.7.0 frame báo hub-embed:modal và host tự cuộn tới popup. `hub-embed` `iframe` `modal` `popup` `postMessage` *(requested)*
 
 ## Skill cho agent
 

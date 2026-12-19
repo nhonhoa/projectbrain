@@ -107,6 +107,7 @@ trong test đã phát hành khi lên bản) và tag ghim trong lệnh cài ở R
 <!-- pbrain:refs -->
 - được trỏ tới bởi: [Combobox của hub-ui luôn có mũi tên, ô lọc select của HubGrid dùng chung combobox đó](quyet-dinh-hub-ui-combobox-mui-ten-va-select-cua-grid.md)
 - được trỏ tới bởi: [hub-features là gói riêng, hộp nhiều tính năng dùng chung; phát hành tính năng là sub-app đầu tiên](quyet-dinh-hub-features-phat-hanh-tinh-nang.md) (xem thêm)
+- được trỏ tới bởi: [Iframe nhúng cao bằng nội dung nên popup position fixed nằm ở đầu iframe, ngoài màn hình](gotcha-hub-embed-popup-trong-iframe-cao-bang-noi-dung.md) (xem thêm)
 - được trỏ tới bởi: [Nút và popup gọi máy chủ phải hiện trạng thái chờ, dùng HubBusy của hub-ui](quyet-dinh-hub-ui-trang-thai-cho-cua-nut.md) (phụ thuộc)
 - được trỏ tới bởi: [Ô lọc chữ/số của HubGrid xóa bằng nút x trong ô, phễu chỉ hiện khi có phép so sánh](quyet-dinh-hub-grid-nut-x-trong-o-loc.md) (xem thêm)
 - được trỏ tới bởi: [Trạng thái chờ của iframe xử lý một lần trong hub-ui, bằng ảnh nền](quyet-dinh-hub-ui-trang-thai-cho-cua-iframe.md) (xem thêm)

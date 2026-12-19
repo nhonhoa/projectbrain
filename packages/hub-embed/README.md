@@ -17,8 +17,8 @@ Three layers (0.4.0):
 ## Install
 
 ```
-pip install "hub-embed[django] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.6.0#subdirectory=packages/hub-embed"
-pip install "hub-embed[fastapi] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.6.0#subdirectory=packages/hub-embed"
+pip install "hub-embed[django] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.7.0#subdirectory=packages/hub-embed"
+pip install "hub-embed[fastapi] @ git+https://github.com/nhonhoa/projectbrain@hub-embed-v0.7.0#subdirectory=packages/hub-embed"
 ```
 
 Since 0.4.0 Django is an extra: a Django project must install `hub-embed[django]` (plain `hub-embed` installs
@@ -171,6 +171,7 @@ button (`hub-embed:refresh`). The host only accepts messages from the iframe's o
 | `{type: 'hub-embed:refresh'}` | click on `[data-hub-embed-refresh]` | `getLaunchUrl()` again, reloads |
 | `{type: 'hub-embed:navigate', path}` | `init()` on load and on `popstate` (pathname + search) | `onEvent('navigate', {path})` |
 | `{type: 'hub-embed:event', name, data}` | `HubEmbedFrame.emit(name, data)` | `onEvent(name, data)` |
+| `{type: 'hub-embed:modal', open, top}` | `init()` when a modal opens/closes; `HubEmbedFrame.modal(open)` | scrolls the popup into view / restores, then `onEvent('modal', {open, top})` |
 
 ```js
 // frame
@@ -183,6 +184,29 @@ HubEmbed.mount(iframe, {getLaunchUrl, onEvent: (name, data) => { if (name === 'n
 Pass `parentOrigin` whenever a message may carry anything sensitive: without it messages go to `'*'`.
 `init({navigate: false})` turns off the navigate messages. The embeddable error pages emit `error` with
 `{status, error_code}`. Old hosts ignore the new message types; old frames never send them.
+
+### Popups inside the iframe (0.7.0)
+
+Gotcha: the host makes the iframe as tall as its content, so the iframe never scrolls and its viewport is the
+whole iframe. A `position: fixed` popup (Bootstrap modal, `<dialog>`, any overlay) is placed against that
+viewport: at the TOP of the iframe (or in the middle of it when centered), which is off screen once the parent
+page is scrolled down. On a phone the user sees the backdrop flash and nothing else.
+
+The package handles it on both sides:
+
+- Frame: `init()` watches the DOM (MutationObserver) and posts `hub-embed:modal` when something matching
+  `modalSelector` (default `.modal.show, [aria-modal="true"], dialog[open]`, hidden elements ignored) or
+  `body.modal-open` appears or goes away. `top` is the distance from the top of the document to the popup box
+  (`.modal-dialog` when there is one). `init({modal: false})` turns detection off;
+  `init({modalSelector: '.my-popup.open'})` replaces the selector.
+- Popups the detector does not see: `HubEmbedFrame.modal(true, {top: 120})` / `HubEmbedFrame.modal(false)`.
+- Host: on `open` it scrolls the popup into view when it is not already in the upper part of the screen
+  (`iframe.scrollIntoView({block: 'start'})`, then by `top`), and on close puts the page back where it was
+  unless the user scrolled meanwhile. `mount(iframe, {scrollOnModal: false})` turns both off,
+  `{restoreScrollOnModal: false}` only the restore. A sticky header on the host page: give the iframe
+  `scroll-margin-top: <header height>`. Hosts can also react in `onEvent('modal', {open, top})`.
+
+Both sides must be 0.7.0 or later: an old frame never sends `hub-embed:modal`, an old host ignores it.
 
 ## Claims and data scope
 

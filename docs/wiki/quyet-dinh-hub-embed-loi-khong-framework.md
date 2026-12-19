@@ -60,5 +60,6 @@ tự skip). Trang lỗi Django (`embed_error.html`) vẫn là template riêng, c
 - [Sổ đăng ký nội dung gói](quyet-dinh-so-dang-ky-noi-dung-goi.md)
 
 <!-- pbrain:refs -->
+- được trỏ tới bởi: [Iframe nhúng cao bằng nội dung nên popup position fixed nằm ở đầu iframe, ngoài màn hình](gotcha-hub-embed-popup-trong-iframe-cao-bang-noi-dung.md) (xem thêm)
 - được trỏ tới bởi: [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md)
 <!-- /pbrain:refs -->
