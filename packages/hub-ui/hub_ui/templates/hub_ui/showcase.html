@@ -361,6 +361,14 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
         <div class="sc-demo-out mt-2" id="sc-dr-out"></div>
     </section>
 
+    <section class="sc-demo-section" id="sc-lazy">
+        <h2>HubLazyRows <small>tải đoạn kế khi còn 15 dòng nữa là hết, không đợi chạm dòng cuối</small></h2>
+        <div id="sc-lazy-box" class="border" style="max-height: 160px; overflow-y: auto;">
+            <table class="table table-sm mb-0"><tbody id="sc-lazy-list"></tbody></table>
+        </div>
+        <div class="small text-muted mt-1" id="sc-lazy-count"></div>
+    </section>
+
     <section class="sc-demo-section" id="sc-frame">
         <h2>HubFrame <small>iframe chưa tải xong hiện "Đang tải…" (tự chạy, không cần khai gì)</small></h2>
         <div class="d-flex flex-wrap gap-3 align-items-start">
@@ -497,6 +505,26 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
     HubTable.empty("sc-table-empty-body", 3, "Không có dữ liệu", "Thử đổi bộ lọc.");
     HubTable.loading("sc-table-loading", true);
     $("sc-table-filter").addEventListener("input", () => HubDom.filterRows("sc-table-filter", "#sc-table-data tbody tr"));
+
+    // --- HubLazyRows: 20 dòng mỗi đoạn, tối đa 100
+    (function () {
+        const list = $("sc-lazy-list"), count = $("sc-lazy-count");
+        const add = () => {
+            const n = list.children.length;
+            for (let i = n; i < n + 20; i++) {
+                const tr = document.createElement("tr");
+                tr.innerHTML = "<td>Dòng " + (i + 1) + "</td>";
+                list.appendChild(tr);
+            }
+            count.textContent = list.children.length + "/100 dòng";
+            lazy.observe();
+        };
+        const lazy = HubLazyRows.attach({
+            list: list, row: "tr", scroller: "#sc-lazy-box", prefetchRows: 5,
+            hasMore: () => list.children.length < 100, load: add,
+        });
+        add();
+    })();
 
     // --- HubFrame: iframe tự được theo dõi; apply() chỉ để xem lại trạng thái chờ
     $("sc-frame-load").addEventListener("click", () => { $("sc-frame-demo").srcdoc = "<p style='font-family:sans-serif'>Nội dung đã tải.</p>"; });

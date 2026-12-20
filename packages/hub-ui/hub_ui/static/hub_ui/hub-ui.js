@@ -1391,6 +1391,38 @@
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
     let resizeTimer = null;
+    // HubLazyRows: lazy loading ahead of the end of a long list. Watches the row `prefetchRows` from the
+    // bottom (not the last one) so the next chunk is already on its way when the user gets near the end.
+    //   const lazy = HubLazyRows.attach({
+    //       list: tbody, row: "tr.row-link", scroller: ".table-responsive",
+    //       hasMore: () => more, load: () => fetchNextChunk().then(() => lazy.observe()),
+    //   });
+    //   lazy.observe();   // call after every change of the rows (first page, appended chunk, reload)
+    // `scroller` is a selector: when the closest match really scrolls (overflow-y auto/scroll) it is the observer
+    // root, else the viewport is (a page that scrolls as a whole, e.g. phones). Defaults: 15 rows, "600px 0px".
+    const HubLazyRows = {
+        attach(opts) {
+            const o = Object.assign({ row: "tr", prefetchRows: 15, margin: "600px 0px", scroller: null }, opts || {});
+            let io = null;
+            const disconnect = () => { if (io) { io.disconnect(); io = null; } };
+            const root = () => {
+                const box = o.scroller ? o.list.closest(o.scroller) : null;
+                return box && /(auto|scroll)/.test(window.getComputedStyle(box).overflowY) ? box : null;
+            };
+            const observe = () => {
+                disconnect();
+                if (typeof IntersectionObserver === "undefined" || !o.hasMore()) return;
+                const rows = o.list.querySelectorAll(o.row);
+                if (!rows.length) return;
+                io = new IntersectionObserver((entries) => {
+                    if (entries.some((e) => e.isIntersecting)) o.load();
+                }, { root: root(), rootMargin: o.margin });
+                io.observe(rows[Math.max(0, rows.length - o.prefetchRows)]);
+            };
+            return { observe, disconnect };
+        },
+    };
+
     window.addEventListener("resize", () => {
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(() => {
@@ -1413,4 +1445,5 @@
     window.HubFrame = HubFrame;
     window.HubBusy = HubBusy;
     window.HubConfirm = HubConfirm;
+    window.HubLazyRows = HubLazyRows;
 })();

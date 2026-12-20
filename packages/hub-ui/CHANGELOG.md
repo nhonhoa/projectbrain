@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.5.0
+
+### Added
+
+- `HubLazyRows` (`hub-ui.js`): lazy loading ahead of the end of a long list. `HubLazyRows.attach({list, row,
+  scroller, hasMore, load, prefetchRows = 15, margin = "600px 0px"})` watches the row `prefetchRows` from the
+  bottom with an `IntersectionObserver` and calls `load()` when it comes near, so the next chunk is already on
+  its way before the user reaches the last row (no stall at the end). `observe()` re-targets after each change
+  of the rows. The observer root is the closest `scroller` when it really scrolls, else the viewport.
+
+No change to existing modules.
+
 ## 2.4.0
 
 ### Added

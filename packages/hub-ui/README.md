@@ -54,7 +54,8 @@ JS (`hub_ui/hub-ui.js`, all attached to `window`): `HubFmt` (number/date formatt
 `HubNumber` (number inputs, see "Numbers"), `HubState` (localStorage), `HubApi` (fetch with CSRF + errors),
 `HubDom`, `HubFilterBar` (collapsible filter bar), `HubDate`, `HubPeriod` (month/range/day picker),
 `HubTable` (viewport-fitting table, loading, empty state, sorting), `HubPager` (client-side pager),
-`HubFrame` (loading state for iframes), `HubBusy` (waiting state of buttons and popups).
+`HubFrame` (loading state for iframes), `HubBusy` (waiting state of buttons and popups),
+`HubLazyRows` (load the next chunk of a long list before the last row is reached).
 
 JS (`hub_ui/search-combobox.js`): `SearchCombobox` (`attach`, `picker`, `enhance`, `register`, `fromApi`).
 
@@ -144,6 +145,22 @@ leaves `1.25`, which is 1.25 (shown as `1,25` once the field is left).
 
 A new locale is one line in `NUMBER_LOCALES` of `hub_ui/formatting.py`, one in `hub-ui.js` and one in
 `DECIMAL_MARKS` of `hub-grid.js` (a test compares the three).
+
+## HubLazyRows: load the next chunk before the end
+
+```js
+const lazy = HubLazyRows.attach({
+    list: tbody, row: "tr.row-link", scroller: ".table-responsive",   // scroller: selector, optional
+    hasMore: () => more,
+    load: () => fetchNextChunk().then(() => lazy.observe()),
+});
+lazy.observe();   // after every change of the rows: first page, appended chunk, reload
+```
+
+It watches the row 15 from the bottom (`prefetchRows`) with `rootMargin` `600px 0px` (`margin`), so loading starts
+while the user still sees rows ahead. Guard `load` against double calls yourself (a `loading` flag) and stale
+answers (a request counter). Where `scroller` does not scroll (a page that scrolls as a whole) the viewport is
+the root. Without `IntersectionObserver` nothing happens.
 
 ## HubFrame: loading state for iframes
 
