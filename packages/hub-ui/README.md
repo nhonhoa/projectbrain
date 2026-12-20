@@ -7,8 +7,8 @@ formatting by a declared locale (Vietnamese `1.234.567,89` or en-US). Vietnamese
 ## Install
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.1#subdirectory=packages/hub-ui"
-pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.1#subdirectory=packages/hub-ui"  # Django app
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.6.0#subdirectory=packages/hub-ui"
+pip install "hub-ui[django] @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.6.0#subdirectory=packages/hub-ui"  # Django app
 ```
 
 Since 0.5.0 Django is an optional extra (`[django]`): the JS/CSS and `hub_ui.static_dir()` work without it.
@@ -56,6 +56,8 @@ JS (`hub_ui/hub-ui.js`, all attached to `window`): `HubFmt` (number/date formatt
 `HubTable` (viewport-fitting table, loading, empty state, sorting), `HubPager` (client-side pager),
 `HubFrame` (loading state for iframes), `HubBusy` (waiting state of buttons and popups),
 `HubLazyRows` (load the next chunk of a long list before the last row is reached).
+
+JS (`hub_ui/hub-select.js`, 2.6.0): `HubSelect` (row selection with "select all", see below).
 
 JS (`hub_ui/search-combobox.js`): `SearchCombobox` (`attach`, `picker`, `enhance`, `register`, `fromApi`).
 
@@ -243,6 +245,47 @@ Replaces every native `confirm()` without Bootstrap, the `bi` icon font or any a
   inline SVG icons, and the `hidden` attribute instead of `d-none`. Theme with `--hub-primary`, `--hub-danger`,
   `--hub-success`, `--hub-warning`, `--hub-surface`, `--hub-line`... ids and the JS API are unchanged.
 
+## HubSelect: row selection with "select all"
+
+`hub-select.js` (2.6.0; standalone: no `hub-ui.js`, `hub-grid.js`, jQuery or CSS needed). Load it after `hub-grid.js`
+when the table sits in a grid; the observer also initialises tables added to the page later.
+
+```html
+<div id="bar" hidden><span id="n"></span> <button>Ký</button></div>
+<table data-hub-select="input.row-cb" data-hub-select-bar="#bar" data-hub-select-count="#n"
+       data-hub-select-scope="filter" data-hub-select-ids-url="/invoices/api/ids/">
+  <thead><tr><th data-hub-select-all></th>...</tr></thead>
+  <tbody><tr><td><input type="checkbox" class="row-cb" value="123"></td>...</tr></tbody>
+</table>
+```
+
+- `data-hub-select` = selector of the row checkboxes (value = `input.value`, always a string). The header cell
+  `[data-hub-select-all]` gets the checkbox (unchecked / indeterminate / checked; a click on indeterminate selects
+  everything). Mobile cards: any element with `data-hub-select-all data-hub-select-for="#tableId"` (or a checkbox
+  with those attributes) drives the same table.
+- `data-hub-select-bar` is hidden with the `hidden` attribute (plus inline `display: none`, so `d-flex` cannot show
+  it) while nothing is selected; `data-hub-select-count` receives "Đã chọn N".
+- `data-hub-select-scope="visible"` (default): select all = the rows that are shown and not disabled. Shown = no
+  `hidden` / inline `display: none` on the checkbox or an ancestor, and, when the page has a layout, the checkbox has
+  a box (`getClientRects().length > 0`), so rows hidden by a client-mode grid, `d-none` or a media query are skipped.
+  A table layout and a card layout in one frame can share the checkbox class: twins with the same value are kept
+  equal and counted once, and a (debounced) `resize` recounts. If the table itself has no box (jsdom, hidden tab)
+  only the inline check applies. The state is the DOM: rows loaded later are not selected, a replaced `tbody` drops
+  its ticks.
+- `data-hub-select-scope="filter"`: select all = every row matching the current filter, loaded or not. The module
+  `GET`s `data-hub-select-ids-url` (relative to the page) with the params of the grid around the table
+  (`grid.params()`, `fixedParams` included; `data-hub-select-grid="#root"` names another grid root) and expects
+  `{"ids": [...], "total": N}` (other fields ignored). The selection is a `Set` of strings: rows loaded later are
+  ticked when their value is in it, unticking a row removes it, "select none" empties it. The count reads
+  "Đã chọn N (theo bộ lọc)". The endpoint must apply the same filters as the list and return every matching id,
+  not one page. Without an ids url the loaded rows go into the Set. A request that fails changes nothing and fires
+  `hub-select:error`; an answer that arrives after the filters changed is ignored.
+- A `hubgrid:change` of the surrounding grid (not the `initial` one) clears the selection in both scopes. A page
+  change that is not a grid param (`after`, `offset`) keeps a filter-scope selection.
+- API: `HubSelect.get(tableOrSelector)` -> array of strings; `HubSelect.clear(tableOrSelector)`;
+  `HubSelect.init(root)`. Events on the table (they bubble): `hub-select:change` with `detail = {count, values,
+  scope}` (not fired for the first paint) and `hub-select:error` with `detail = {error}`.
+
 ## HubGrid / HubDateRange
 
 `hub-grid.js` + `hub-grid.css` (standalone: no `hub-ui.js` needed; uses `window.HubFmt` when present).
@@ -391,7 +434,7 @@ onClear(), presets: true, min, max})`; values are `YYYY-MM-DD` / `YYYY-MM-DDTHH:
 ## Use from a non-Django app
 
 ```
-pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.3.1#subdirectory=packages/hub-ui"
+pip install "hub-ui @ git+https://github.com/nhonhoa/projectbrain@hub-ui-v2.6.0#subdirectory=packages/hub-ui"
 ```
 
 ```python

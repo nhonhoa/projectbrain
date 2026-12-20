@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.6.0
+
+### Added
+
+- `hub_ui/hub-select.js`: `HubSelect`, a row-selection column with a "select all / none" checkbox in the header
+  (standalone, loaded like `hub-grid.js`: `<script src=".../hub-select.js">`; no CSS file). Declared with attributes:
+  `table[data-hub-select="<row checkbox selector>"]`, `th[data-hub-select-all]` (checkbox is inserted; any element
+  with `data-hub-select-all` + `data-hub-select-for="#tableId"` outside the table drives the same table),
+  `data-hub-select-bar="#id"` (shown with `hidden` only while something is selected), `data-hub-select-count="#id"`
+  ("Đã chọn N"). Two scopes, `data-hub-select-scope`: `visible` (default; the shown, enabled rows; rows loaded later
+  are not selected) and `filter` (every row matching the current filter, loaded or not: GET
+  `data-hub-select-ids-url` with the params of the surrounding `HubGrid` (`grid.params()`), answer
+  `{"ids": [...], "total": N}`; the selection is a Set of values, rows loaded later are ticked, count reads
+  "Đã chọn N (theo bộ lọc)"). A `hubgrid:change` (not the initial one) clears the selection. API:
+  `HubSelect.get(tableOrSelector)`, `HubSelect.clear(...)`, `HubSelect.init(root)`; events on the table
+  `hub-select:change` (`detail {count, values, scope}`) and `hub-select:error` (`detail {error}`).
+  A checkbox counts as shown when no `hidden` / inline `display: none` applies and, where the page has a layout
+  (the table itself has a box), it has a box too (`getClientRects().length > 0`): a table layout and a card layout
+  sharing one frame and one checkbox class, one hidden by `d-none` or a media query, no longer count a row twice
+  (twins with the same value are kept equal and counted once; a debounced `resize` recounts). Without a layout
+  (jsdom, hidden tab) only the inline check decides.
+  Supersedes `HubDom.selectAll` / `syncBulkBar` (fixed element ids), which stay unchanged.
+
+No change to existing modules.
+
 ## 2.5.1
 
 ### Fixed

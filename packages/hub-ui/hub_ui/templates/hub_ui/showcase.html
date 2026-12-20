@@ -369,6 +369,37 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
         <div class="small text-muted mt-1" id="sc-lazy-count"></div>
     </section>
 
+    <section class="sc-demo-section" id="sc-select">
+        <h2>HubSelect <small>cột chọn dòng + "chọn tất cả" ở tiêu đề (hub-select.js), hai phạm vi</small></h2>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="small text-muted mb-1">visible (mặc định): chỉ các dòng đang hiện và chưa bị khóa</div>
+                <div id="sc-select-bar-v" class="small mb-1" hidden><span id="sc-select-n-v"></span></div>
+                <table class="table table-sm" id="sc-select-v" data-hub-select="input.sc-select-cb" data-hub-select-bar="#sc-select-bar-v" data-hub-select-count="#sc-select-n-v">
+                    <thead><tr><th data-hub-select-all></th><th>Dòng</th></tr></thead>
+                    <tbody>
+                        <tr><td><input type="checkbox" class="form-check-input sc-select-cb" value="1"></td><td>Mẫu 1</td></tr>
+                        <tr><td><input type="checkbox" class="form-check-input sc-select-cb" value="2"></td><td>Mẫu 2</td></tr>
+                        <tr><td><input type="checkbox" class="form-check-input sc-select-cb" value="3" disabled></td><td>Mẫu 3 (khóa)</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <div class="small text-muted mb-1">filter: mọi dòng thỏa bộ lọc (25 dòng, mới nạp 2) lấy từ ids-url</div>
+                <div id="sc-select-bar-f" class="small mb-1" hidden><span id="sc-select-n-f"></span></div>
+                <table class="table table-sm" id="sc-select-f" data-hub-select="input.sc-select-cb" data-hub-select-scope="filter" data-hub-select-ids-url="/hub-ui/showcase-ids/" data-hub-select-bar="#sc-select-bar-f" data-hub-select-count="#sc-select-n-f">
+                    <thead><tr><th data-hub-select-all></th><th>Dòng</th></tr></thead>
+                    <tbody id="sc-select-f-body">
+                        <tr><td><input type="checkbox" class="form-check-input sc-select-cb" value="1"></td><td>Mẫu 1</td></tr>
+                        <tr><td><input type="checkbox" class="form-check-input sc-select-cb" value="2"></td><td>Mẫu 2</td></tr>
+                    </tbody>
+                </table>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="sc-select-more">Nạp thêm 2 dòng</button>
+            </div>
+        </div>
+        <div class="sc-demo-out mt-2" id="sc-select-out"></div>
+    </section>
+
     <section class="sc-demo-section" id="sc-frame">
         <h2>HubFrame <small>iframe chưa tải xong hiện "Đang tải…" (tự chạy, không cần khai gì)</small></h2>
         <div class="d-flex flex-wrap gap-3 align-items-start">
@@ -437,6 +468,7 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
 <script src="{% static 'hub_ui/hub-ui.js' %}"></script>
 <script src="{% static 'hub_ui/search-combobox.js' %}"></script>
 <script src="{% static 'hub_ui/hub-grid.js' %}"></script>
+<script src="{% static 'hub_ui/hub-select.js' %}"></script>
 <script>
 (function () {
     "use strict";
@@ -524,6 +556,29 @@ Bootstrap 5.3 + Bootstrap Icons nạp từ CDN (package không đóng gói chún
             hasMore: () => list.children.length < 100, load: add,
         });
         add();
+    })();
+
+    // --- HubSelect: phạm vi filter lấy danh sách giá trị từ ids-url (ở đây là fetch giả, không có máy chủ)
+    (function () {
+        const realFetch = window.fetch;
+        window.fetch = function (url, init) {
+            if (String(url).indexOf("/hub-ui/showcase-ids/") < 0) return realFetch.apply(this, arguments);
+            const ids = Array.from({ length: 25 }, (_, i) => String(i + 1));
+            return Promise.resolve({ ok: true, json: () => Promise.resolve({ ids: ids, total: ids.length }) });
+        };
+        const out = $("sc-select-out");
+        document.addEventListener("hub-select:change", (ev) => {
+            const d = ev.detail;
+            out.textContent = ev.target.id + " (" + d.scope + "): " + d.count + " đã chọn, HubSelect.get = [" + HubSelect.get(ev.target).slice(0, 6).join(", ") + (d.count > 6 ? ", …" : "") + "]";
+        });
+        $("sc-select-more").addEventListener("click", () => {
+            const body = $("sc-select-f-body"), n = body.children.length;
+            for (let i = n + 1; i <= n + 2; i++) {
+                const tr = document.createElement("tr");
+                tr.innerHTML = '<td><input type="checkbox" class="form-check-input sc-select-cb" value="' + i + '"></td><td>Mẫu ' + i + "</td>";
+                body.appendChild(tr);
+            }
+        });
     })();
 
     // --- HubFrame: iframe tự được theo dõi; apply() chỉ để xem lại trạng thái chờ

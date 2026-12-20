@@ -21,7 +21,7 @@ SHOWCASE = TEMPLATES / "showcase.html"
 JS_MODULES = [
     "HubFmt", "HubNumber", "HubState", "HubTabs", "HubApi", "HubDom", "HubFilterBar", "HubDate",
     "HubPeriod", "HubTable", "HubPager", "SearchCombobox", "UIDialog", "HubGrid", "HubDateRange",
-    "HubFrame", "HubBusy", "HubConfirm", "HubLazyRows",
+    "HubFrame", "HubBusy", "HubConfirm", "HubLazyRows", "HubSelect",
 ]
 
 
@@ -37,7 +37,7 @@ def test_renders_with_debug():
     html = response.content.decode()
     assert response.status_code == 200
     for asset in ("hub-ui-base.css", "hub-ui.css", "hub-ui.js", "search-combobox.js",
-                  "hub-grid.css", "hub-grid.js"):
+                  "hub-grid.css", "hub-grid.js", "hub-select.js"):
         assert f"hub_ui/{asset}" in html
     assert "1.234.567,89" in html  # server-side formatting ran
     assert "Trang 3/13" in html and "hub_ui/ui-dialog.js" in html

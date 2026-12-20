@@ -6,8 +6,8 @@ summary: Sổ tay từng bước để thêm hay sửa control trong gói dùng 
 tags: [hub-ui, hub-embed, control, phat-hanh, so-tay]
 status: active
 trust: requested
-verified: 2026-12-18
-verified_hash: 7a7eca82bcab320f
+verified: 2026-12-20
+verified_hash: 019277d80cce7437
 covers:
   - packages/hub-ui/pyproject.toml
   - packages/hub-ui/tests/test_showcase.py
@@ -105,6 +105,7 @@ trong test đã phát hành khi lên bản) và tag ghim trong lệnh cài ở R
 - xem thêm: [Phiên bản và phát hành](quyet-dinh-phien-ban-va-release.md)
 
 <!-- pbrain:refs -->
+- được trỏ tới bởi: [Chọn dòng trong bảng có hai phạm vi, visible và filter, dùng HubSelect của hub-ui](quyet-dinh-hub-ui-chon-dong-hai-pham-vi.md) (phụ thuộc)
 - được trỏ tới bởi: [Combobox của hub-ui luôn có mũi tên, ô lọc select của HubGrid dùng chung combobox đó](quyet-dinh-hub-ui-combobox-mui-ten-va-select-cua-grid.md)
 - được trỏ tới bởi: [hub-features là gói riêng, hộp nhiều tính năng dùng chung; phát hành tính năng là sub-app đầu tiên](quyet-dinh-hub-features-phat-hanh-tinh-nang.md) (xem thêm)
 - được trỏ tới bởi: [Iframe nhúng cao bằng nội dung nên popup position fixed nằm ở đầu iframe, ngoài màn hình](gotcha-hub-embed-popup-trong-iframe-cao-bang-noi-dung.md) (xem thêm)

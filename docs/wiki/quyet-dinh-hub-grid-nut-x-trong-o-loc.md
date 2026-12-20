@@ -32,3 +32,7 @@ bằng `input.nextSibling`, nên nút x được đặt sau phễu và định v
 
 ## Liên quan
 - xem thêm: [Quy trình thêm hoặc sửa control trong gói dùng chung](quy-trinh-them-sua-control-dung-chung.md)
+
+<!-- pbrain:refs -->
+- được trỏ tới bởi: [Chọn dòng trong bảng có hai phạm vi, visible và filter, dùng HubSelect của hub-ui](quyet-dinh-hub-ui-chon-dong-hai-pham-vi.md) (xem thêm)
+<!-- /pbrain:refs -->
