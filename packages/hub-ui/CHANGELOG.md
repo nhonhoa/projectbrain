@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.1
+
+### Fixed
+
+- `HubLazyRows`: `scroller` also matches a descendant of `list` (a table whose scrolling box lives inside the
+  container that is refreshed), not only an ancestor.
+
 ## 2.5.0
 
 ### Added

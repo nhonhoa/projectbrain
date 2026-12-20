@@ -50,3 +50,7 @@ def test_nothing_observed_without_more_rows(js):
 
 def test_short_list_watches_the_first_row_and_viewport_is_root(js):
     assert js["clamped"] == {"target": "r0", "rootIsNull": True}
+
+
+def test_scroller_may_be_a_descendant_of_the_list(js):
+    assert js["descendantRoot"] is True

@@ -1398,7 +1398,7 @@
     //       hasMore: () => more, load: () => fetchNextChunk().then(() => lazy.observe()),
     //   });
     //   lazy.observe();   // call after every change of the rows (first page, appended chunk, reload)
-    // `scroller` is a selector: when the closest match really scrolls (overflow-y auto/scroll) it is the observer
+    // `scroller` is a selector (an ancestor of `list`, else a descendant): when the match really scrolls (overflow-y auto/scroll) it is the observer
     // root, else the viewport is (a page that scrolls as a whole, e.g. phones). Defaults: 15 rows, "600px 0px".
     const HubLazyRows = {
         attach(opts) {
@@ -1406,7 +1406,7 @@
             let io = null;
             const disconnect = () => { if (io) { io.disconnect(); io = null; } };
             const root = () => {
-                const box = o.scroller ? o.list.closest(o.scroller) : null;
+                const box = o.scroller ? (o.list.closest(o.scroller) || o.list.querySelector(o.scroller)) : null;
                 return box && /(auto|scroll)/.test(window.getComputedStyle(box).overflowY) ? box : null;
             };
             const observe = () => {
